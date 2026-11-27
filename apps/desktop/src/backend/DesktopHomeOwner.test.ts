@@ -120,3 +120,110 @@ describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
     ),
   );
 });
+
+const writeSshLaunchRecord = (
+  userdata: string,
+  stateKey: string,
+  record: { readonly pid: string; readonly managed: string },
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    // The launch records live beside `userdata`, which is where the code looks.
+    const dir = `${userdata}/../ssh-launch/${stateKey}`;
+    yield* fs.makeDirectory(dir, { recursive: true });
+    yield* fs.writeFileString(`${dir}/pid`, record.pid);
+    yield* fs.writeFileString(`${dir}/managed`, record.managed);
+    yield* fs.writeFileString(`${dir}/port`, "3773");
+    yield* fs.writeFileString(`${dir}/launcher`, "a".repeat(32));
+    yield* fs.writeFileString(`${dir}/run-t3.sh`, "#!/bin/sh\n");
+    return dir;
+  });
+
+describe("DesktopHomeOwner.findSshLaunchedServer", () => {
+  it.effect("finds a managed record naming the server's pid", () =>
+    withTempHome((userdata) =>
+      Effect.gen(function* () {
+        yield* writeSshLaunchRecord(userdata, "key-a", { pid: "4242\n", managed: "managed" });
+        const found = yield* DesktopHomeOwner.findSshLaunchedServer(4242);
+        assert.deepStrictEqual(found, [{ pid: 4242, stateKey: "key-a" }]);
+      }),
+    ),
+  );
+
+  it.effect("reports every managed record naming one pid", () =>
+    withTempHome((userdata) =>
+      Effect.gen(function* () {
+        yield* writeSshLaunchRecord(userdata, "key-a", { pid: "4242", managed: "managed" });
+        yield* writeSshLaunchRecord(userdata, "key-b", { pid: "4242", managed: "managed" });
+        const found = yield* DesktopHomeOwner.findSshLaunchedServer(4242);
+        assert.deepStrictEqual([...found].map((server) => server.stateKey).sort(), [
+          "key-a",
+          "key-b",
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("ignores an external record, a foreign pid and a malformed pid", () =>
+    withTempHome((userdata) =>
+      Effect.gen(function* () {
+        yield* writeSshLaunchRecord(userdata, "borrowed", { pid: "4242", managed: "external" });
+        yield* writeSshLaunchRecord(userdata, "other", { pid: "99", managed: "managed" });
+        yield* writeSshLaunchRecord(userdata, "garbage", { pid: "4242x", managed: "managed" });
+
+        assert.deepStrictEqual(yield* DesktopHomeOwner.findSshLaunchedServer(4242), []);
+        assert.deepStrictEqual(yield* DesktopHomeOwner.findSshLaunchedServer(1234), []);
+      }),
+    ),
+  );
+
+  it.effect("reports none when no launch record exists", () =>
+    withTempHome((_userdata) =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* DesktopHomeOwner.findSshLaunchedServer(4242), []);
+      }),
+    ),
+  );
+});
+
+describe("DesktopHomeOwner.terminateSshLaunchedServer", () => {
+  it.effect("clears every launch record but keeps the launcher and runner", () =>
+    withTempHome((userdata) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const first = yield* writeSshLaunchRecord(userdata, "key-a", {
+          // A pid that cannot be running, so termination is only the cleanup path.
+          pid: "2147483647",
+          managed: "managed",
+        });
+        const second = yield* writeSshLaunchRecord(userdata, "key-b", {
+          pid: "2147483647",
+          managed: "managed",
+        });
+
+        assert.isTrue(
+          yield* DesktopHomeOwner.terminateSshLaunchedServer([
+            { pid: 2147483647, stateKey: "key-a" },
+            { pid: 2147483647, stateKey: "key-b" },
+          ]),
+        );
+        for (const dir of [first, second]) {
+          assert.isFalse(yield* fs.exists(`${dir}/pid`));
+          assert.isFalse(yield* fs.exists(`${dir}/port`));
+          assert.isFalse(yield* fs.exists(`${dir}/managed`));
+          // A remote device reconnecting later reuses these to adopt the new server.
+          assert.isTrue(yield* fs.exists(`${dir}/launcher`));
+          assert.isTrue(yield* fs.exists(`${dir}/run-t3.sh`));
+        }
+      }),
+    ),
+  );
+
+  it.effect("refuses an empty record list", () =>
+    withTempHome((_userdata) =>
+      Effect.gen(function* () {
+        assert.isFalse(yield* DesktopHomeOwner.terminateSshLaunchedServer([]));
+      }),
+    ),
+  );
+});

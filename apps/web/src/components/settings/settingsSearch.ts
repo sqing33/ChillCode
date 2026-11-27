@@ -1383,6 +1383,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "auto-take-over-ssh-server",
+    title: msg("Take over remote services automatically"),
+    to: "/settings/connections",
+    searchTerms: [
+      msg("ssh remote device background service conflict home lock takeover start conflict"),
+    ],
+    desktopOnly: true,
+  },
+  {
     id: "network-access",
     title: msg("Network access"),
     to: "/settings/access",

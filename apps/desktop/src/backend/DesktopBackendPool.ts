@@ -26,6 +26,7 @@ import { ChildProcessSpawner } from "effect/process";
 import * as DesktopBackendConfiguration from "./DesktopBackendConfiguration.ts";
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
 import * as DesktopBackendRecoveryProcess from "./DesktopBackendRecoveryProcess.ts";
+import * as DesktopHomeConflict from "./DesktopHomeConflict.ts";
 import * as DesktopHomeOwner from "./DesktopHomeOwner.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
@@ -156,8 +157,15 @@ export const layer = Layer.effect(
     // Parent instance scopes to the pool so shutdown runs stop finalizers before the OS kills backends.
     const layerScope = yield* Scope.Scope;
     const factoryContext = yield* Effect.context<BackendInstanceFactoryRequirements>();
+    // `onStateDirOwned` can fire before this scope closes, so it cannot close over
+    // `primary` directly without making its own initializer circular.
+    const primaryInstance = yield* Deferred.make<DesktopBackendInstance>();
     const homeOwnerContext = yield* Effect.context<
-      FileSystem.FileSystem | Path.Path | DesktopEnvironment.DesktopEnvironment
+      | FileSystem.FileSystem
+      | Path.Path
+      | DesktopEnvironment.DesktopEnvironment
+      | DesktopAppSettings.DesktopAppSettings
+      | ElectronDialog.ElectronDialog
     >();
 
     const updateMarkerPath = environment.path.join(
@@ -286,15 +294,22 @@ export const layer = Layer.effect(
       onStateDirOwned: () =>
         DesktopHomeOwner.readLiveHomeOwner().pipe(
           Effect.flatMap((owner) =>
-            electronDialog.showErrorBox(
-              m(msg("This T3 home is unavailable")),
-              DesktopHomeOwner.homeOwnedMessage(owner),
+            DesktopHomeConflict.resolveHomeOwnershipConflict(owner).pipe(
+              Effect.flatMap((resolution) =>
+                // The manager cleared `desiredRunning` before reporting the owned
+                // home, so a takeover has to start the backend again itself.
+                resolution === "quit"
+                  ? electronApp.quit
+                  : Effect.flatMap(Deferred.await(primaryInstance), (instance) => instance.start),
+              ),
             ),
           ),
           Effect.provideContext(homeOwnerContext),
-          Effect.andThen(electronApp.quit),
+          // A dialog that fails to open must not take the app down with it.
+          Effect.orDie,
         ),
     });
+    yield* Deferred.succeed(primaryInstance, primary);
 
     const instancesRef = yield* SynchronizedRef.make<
       ReadonlyMap<BackendInstanceId, RegisteredInstance>

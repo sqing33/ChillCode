@@ -64,6 +64,11 @@ const isHomeOwnershipLocked = Effect.fn("DesktopHomeOwner.isHomeOwnershipLocked"
 const HOME_OWNERSHIP_RELEASE_GRACE = Duration.sum(BACKEND_QUIT_STOP_TIMEOUT, Duration.seconds(3));
 const HOME_OWNERSHIP_RELEASE_POLL_INTERVAL = Duration.millis(250);
 
+// The SSH launcher's stop script waits this long for a SIGTERMed server, which
+// needs the time to checkpoint its WAL before the lock is released.
+const SSH_OWNER_TERMINATE_POLL_INTERVAL = Duration.millis(100);
+const SSH_OWNER_TERMINATE_TIMEOUT = Duration.seconds(10);
+
 /** Whether the ownership lock is free, or frees within the grace a shutting-down server needs. */
 export const awaitHomeOwnershipRelease = Effect.fn("DesktopHomeOwner.awaitHomeOwnershipRelease")(
   function* () {
@@ -90,6 +95,97 @@ export const readLiveHomeOwner = Effect.fn("DesktopHomeOwner.readLiveHomeOwner")
     Option.filter((owner) => isProcessAlive(owner.pid)),
   );
 });
+
+/** A server the SSH launcher started for this T3 home, as recorded under `<baseDir>/ssh-launch/<key>`. */
+export interface SshLaunchedServer {
+  readonly pid: number;
+  /** The `ssh-launch/<key>` directory holding this server's launch record. */
+  readonly stateKey: string;
+}
+
+/**
+ * Every launch record naming this PID as a server the SSH launcher started itself.
+ *
+ * Only `managed` records qualify: an `external` one describes a server this
+ * machine's desktop started and a remote device borrowed. Several keys can name
+ * one server, so this returns all of them.
+ */
+export const findSshLaunchedServer = Effect.fn("DesktopHomeOwner.findSshLaunchedServer")(function* (
+  pid: number,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
+  // The launch records live beside `userdata`, not inside it.
+  const sshLaunchDir = path.join(path.dirname(stateDir), "ssh-launch");
+  const entries = yield* fs.readDirectory(sshLaunchDir).pipe(Effect.option);
+  // A home no remote device ever launched a server for has no records at all.
+  if (Option.isNone(entries)) return [];
+
+  const matches: Array<SshLaunchedServer> = [];
+  for (const stateKey of entries.value) {
+    const recordDir = path.join(sshLaunchDir, stateKey);
+    const readRecord = (name: string) =>
+      fs.readFileString(path.join(recordDir, name)).pipe(Effect.option);
+    const [recordedPid, managed] = yield* Effect.all([readRecord("pid"), readRecord("managed")]);
+    if (Option.isNone(recordedPid) || Option.isNone(managed)) continue;
+    // A trailing newline is normal; anything else means the file is not a PID.
+    const trimmedPid = recordedPid.value.trim();
+    if (!/^[0-9]+$/u.test(trimmedPid) || Number(trimmedPid) !== pid) continue;
+    if (managed.value.trim() !== "managed") continue;
+    matches.push({ pid, stateKey });
+  }
+  // Several launch records can name one server; the caller clears them all.
+  return matches;
+});
+
+/**
+ * Stop an SSH-launched server and clear the launch records naming it.
+ *
+ * The removed files mirror the SSH launcher's own stop script; `launcher` and
+ * `run-t3.sh` stay, because a reconnecting device reuses them.
+ */
+export const terminateSshLaunchedServer = Effect.fn("DesktopHomeOwner.terminateSshLaunchedServer")(
+  function* (servers: ReadonlyArray<SshLaunchedServer>) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
+    const sshLaunchDir = path.join(path.dirname(stateDir), "ssh-launch");
+    const [first] = servers;
+    if (first === undefined) return false;
+
+    if (isProcessAlive(first.pid)) {
+      yield* Effect.sync(() => {
+        try {
+          process.kill(first.pid, "SIGTERM");
+        } catch {
+          // Already gone between the liveness check and the signal.
+        }
+      });
+      const exited = yield* Effect.gen(function* () {
+        while (isProcessAlive(first.pid)) {
+          yield* Effect.sleep(SSH_OWNER_TERMINATE_POLL_INTERVAL);
+        }
+        return true;
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: SSH_OWNER_TERMINATE_TIMEOUT,
+          orElse: () => Effect.succeed(false),
+        }),
+      );
+      // A server that ignored SIGTERM still holds the lock; leave its record for the SSH launcher.
+      if (!exited) return false;
+    }
+
+    for (const server of servers) {
+      const recordDir = path.join(sshLaunchDir, server.stateKey);
+      for (const name of ["pid", "port", "managed"]) {
+        yield* fs.remove(path.join(recordDir, name)).pipe(Effect.ignore);
+      }
+    }
+    return true;
+  },
+);
 
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
   Option.match(owner, {
