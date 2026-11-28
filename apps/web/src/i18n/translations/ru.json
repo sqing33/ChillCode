@@ -13018,5 +13018,7 @@
   ],
   "5cc15a2b9046f8a9": "T3 prompts on",
   "b0ee23d5c870f424": "T3 prompts off",
-  "5df90000f38330ec": "T3 prompts"
+  "5df90000f38330ec": "T3 prompts",
+  "eeb41caa238af343": "Показать меньше проектов",
+  "bf17621f80060e87": "{count, plural, one {Показать ещё {count} проект} few {Показать ещё {count} проекта} many {Показать ещё {count} проектов} other {Показать ещё {count} проекта}}"
 }

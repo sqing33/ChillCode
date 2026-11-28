@@ -12952,5 +12952,7 @@
   ],
   "5cc15a2b9046f8a9": "T3 prompts on",
   "b0ee23d5c870f424": "T3 prompts off",
-  "5df90000f38330ec": "T3 prompts"
+  "5df90000f38330ec": "T3 prompts",
+  "eeb41caa238af343": "프로젝트 접기",
+  "bf17621f80060e87": "{count, plural, other {프로젝트 {count}개 더 표시}}"
 }

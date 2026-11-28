@@ -574,3 +574,118 @@ describe("sidebar settled pagination", () => {
     expect(screen.container.querySelectorAll("[data-thread-item]")).toHaveLength(loadedRows);
   });
 });
+
+describe("sidebar project folder overflow", () => {
+  const PROJECT_FOLDERS_EXPANDED_KEY = "t3code:sidebar:project-folders-expanded";
+
+  // The stack belongs to the test: a `using` inside this helper would dispose on return
+  // and hand the settings back before the render.
+  function setupFolders(
+    stack: DisposableStack,
+    count: number,
+    options: { readonly openProjectIndex?: number } = {},
+  ) {
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const previousExpanded = window.localStorage.getItem(PROJECT_FOLDERS_EXPANDED_KEY);
+    stack.defer(() => {
+      if (previousExpanded === null) window.localStorage.removeItem(PROJECT_FOLDERS_EXPANDED_KEY);
+      else window.localStorage.setItem(PROJECT_FOLDERS_EXPANDED_KEY, previousExpanded);
+    });
+    window.localStorage.removeItem(PROJECT_FOLDERS_EXPANDED_KEY);
+
+    const projects = Array.from({ length: count }, (_, index) => project(`p${index}`));
+    const threads = projects.map((candidate, index) => threadShell(candidate.id, index));
+    const openIndex = options.openProjectIndex ?? 0;
+    const threadRef = scopeThreadRef(threads[openIndex]!.environmentId, threads[openIndex]!.id);
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(projects[0]!.environmentId);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([projects[0]!.environmentId]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          projects[0]!.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useProjects).mockReturnValue(projects);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+  }
+
+  // The folder label is uppercased by CSS; compare the text the markup carries.
+  const folderNames = (screen: { container: HTMLElement }) =>
+    Array.from(screen.container.querySelectorAll('[data-testid="sidebar-project-folder"]')).map(
+      (row) => row.querySelector("span")?.textContent?.trim().toLowerCase() ?? "",
+    );
+  const overflowRow = (screen: { container: HTMLElement }) =>
+    screen.container.querySelector('[data-sidebar-row="projects:more"]');
+
+  it("shows no overflow row within the limit", async () => {
+    using stack = new DisposableStack();
+    setupFolders(stack, 5);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    expect(folderNames(screen)).toHaveLength(5);
+    expect(overflowRow(screen)).toBeNull();
+  });
+
+  it("folds folders past the limit behind one row and lists them on click", async () => {
+    using stack = new DisposableStack();
+    setupFolders(stack, 8);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    expect(folderNames(screen)).toHaveLength(5);
+    const more = screen.getByRole("button", { name: "Show 3 more projects", exact: true });
+    await expect.element(more).toBeInTheDocument();
+    // A folded folder's threads must not stay in the list, or a jump would land off-screen.
+    expect(screen.container.textContent).not.toContain("Thread 6");
+
+    await userEvent.click(more);
+    expect(folderNames(screen)).toHaveLength(8);
+    await expect.element(screen.getByText("Thread 6").first()).toBeInTheDocument();
+
+    // The way in needs a way out.
+    const fewer = screen.getByRole("button", { name: "Show fewer projects", exact: true });
+    await userEvent.click(fewer);
+    expect(folderNames(screen)).toHaveLength(5);
+  });
+
+  it("keeps the open thread's folder listed when it falls past the limit", async () => {
+    using stack = new DisposableStack();
+    setupFolders(stack, 8, { openProjectIndex: 6 });
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    // Five from the head plus the one holding the open thread, which leaves two to reveal.
+    expect(folderNames(screen)).toEqual(["p0", "p1", "p2", "p3", "p4", "p6"]);
+    await expect
+      .element(screen.getByRole("button", { name: "Show 2 more projects", exact: true }))
+      .toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 6").first()).toBeInTheDocument();
+  });
+});
