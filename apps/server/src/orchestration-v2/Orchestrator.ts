@@ -123,6 +123,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as ComparisonGroupStore from "./ComparisonGroupStore.ts";
 import {
   isCheckpointRestoreIsolated,
   SHARED_WORKSPACE_RESTORE_MESSAGE,
@@ -1662,6 +1663,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
   const taskFolderStore = yield* TaskFolderStore.TaskFolderStore;
+  const comparisonGroups = yield* ComparisonGroupStore.ComparisonGroupStore;
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
   const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
@@ -4125,6 +4127,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
+
+    // A comparison member is a child of its group's lead, so the group decides its lineage.
+    let comparisonLineage: OrchestrationV2AppThread["lineage"] | null = null;
+    if (command.comparisonGroupId !== undefined) {
+      const group = yield* comparisonGroups.get(command.comparisonGroupId).pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+        ),
+      );
+      if (group === null) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Comparison group ${command.comparisonGroupId} does not exist.`,
+        });
+      }
+      const lead = yield* findThread(group.leadThreadId);
+      if (lead === null || lead.archivedAt !== null || lead.projectId !== command.projectId) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Comparison group ${command.comparisonGroupId} has no usable lead thread in this project.`,
+        });
+      }
+      comparisonLineage = {
+        parentThreadId: group.leadThreadId,
+        relationshipToParent: "comparison",
+        rootThreadId: lead.lineage.rootThreadId,
+      };
+    }
+
     const thread: OrchestrationV2AppThread = {
       createdBy: command.createdBy,
       creationSource: command.creationSource,
@@ -4146,7 +4179,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? {}
         : { delegatedFrom: command.delegatedFrom }),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
-      lineage: {
+      lineage: comparisonLineage ?? {
         parentThreadId: null,
         relationshipToParent: null,
         rootThreadId: command.threadId,
@@ -17719,6 +17752,7 @@ export const layer: Layer.Layer<
   | RuntimePolicyV2
   | ServerSettings.ServerSettingsService
   | TaskFolderStore.TaskFolderStore
+  | ComparisonGroupStore.ComparisonGroupStore
   | ThreadForkServiceV2
 > = Layer.effect(OrchestratorV2, makeOrchestrator()).pipe(
   // Layers memoize by reference, so this is the tracker ThreadLaunchService holds workspaces in.

@@ -68,6 +68,8 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as ComparisonGroupStore from "./ComparisonGroupStore.ts";
+import * as ComparisonService from "./ComparisonService.ts";
 
 export const layerEventInfrastructure = Layer.mergeAll(
   OrchestrationEventStore.layer,
@@ -255,6 +257,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       IdAllocator.layer,
       ProjectStore.layer,
       TaskFolderStore.layer,
+      ComparisonGroupStore.layer,
       ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
       // Reuse the continuation worker's layer reference so memoization shares one request queue.
       ProviderContinuationRequests.layer,
@@ -319,6 +322,18 @@ const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );
+/** The fan-out the composer and the compare_* MCP tools share. */
+const layerComparisonServiceProvided = ComparisonService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadLaunchProvided,
+      ComparisonGroupStore.layer,
+      ProjectionStore.layer,
+      ProjectStore.layer,
+    ).pipe(Layer.provideMerge(layerProjectService)),
+  ),
+);
+
 const layerWorkflowsProvided = WorkflowRuntime.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -441,6 +456,7 @@ export const layerProduction = Layer.mergeAll(
   layer,
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,
+  layerComparisonServiceProvided,
   layerScheduledTaskProvided,
   layerWorkflowsProvided,
   layerScratchThreadPromotionProvided,

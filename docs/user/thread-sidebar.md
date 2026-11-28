@@ -19,7 +19,16 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 ### Start in the background and multi-model runs
 
 - **Background start** (web/desktop): Press `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) in a new thread to submit it and immediately open another draft with the same workspace mode and base branch.
-- **Same prompt, multiple models** (web/desktop, Git projects): `Shift`-click models in a new thread's model picker to select several. Sending starts a separate thread and worktree for each model.
+- **Same prompt, multiple models** (web/desktop, Git projects): `Shift`-click models in a new thread's model picker to select several. Sending starts a **comparison group**: one lead thread plus one member thread and worktree per model. The sidebar shows a single row for the group; open **Comparison** in the right panel to watch every member's status, model and changed-file count side by side.
+
+### Work with a comparison group
+
+A comparison group's lead thread starts empty and never runs on its own. It owns the merge, and its worktree is where merged code lands.
+
+- **Run another with the same prompt**: opens a new draft prefilled with the group's prompt. Pick a model and send; the new thread joins the group.
+- **Merge these implementations**: fills the lead's composer with a reference to each member plus a short instruction, and sends nothing. Review it, edit it, then send. The lead's agent reads each member itself, so it sees the reasoning behind a change, not only its diff.
+- **View diff** on a member row opens that member's diff against the group's base ref.
+- Comparison groups are environment-local. Members on another machine cannot join a group here.
 
 ## Sidebar layout and organization
 

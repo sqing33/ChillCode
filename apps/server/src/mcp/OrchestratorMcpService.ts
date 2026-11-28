@@ -37,7 +37,14 @@ import {
   type OrchestratorMcpUpdateScheduledTaskInput,
   type OrchestratorMcpListScheduledTasksInput,
   type ProjectId,
+  GitRefName,
   type OrchestratorMcpThreadDetail,
+  type OrchestratorMcpCompareAddInput,
+  type OrchestratorMcpCompareAddResult,
+  type OrchestratorMcpCompareKey,
+  type OrchestratorMcpCompareReadResult,
+  type OrchestratorMcpCompareStartInput,
+  type OrchestratorMcpCompareStartResult,
   type OrchestratorMcpThreadInterruptInput,
   type OrchestratorMcpThreadInterruptResult,
   type OrchestratorMcpThreadListInput,
@@ -140,6 +147,7 @@ import {
 } from "./delegatedTaskModes.ts";
 import { assertTargetWithinLimits, isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
+import * as ComparisonService from "../orchestration-v2/ComparisonService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
@@ -239,6 +247,19 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadInterruptInput,
   ) => Effect.Effect<OrchestratorMcpThreadInterruptResult, OrchestratorMcpFailure>;
+  /** Resolves each target to a model, then hands the whole fan-out to `ComparisonService`. */
+  readonly startComparison: (
+    scope: McpInvocationScope,
+    input: OrchestratorMcpCompareStartInput,
+  ) => Effect.Effect<OrchestratorMcpCompareStartResult, OrchestratorMcpFailure>;
+  readonly addComparisonMember: (
+    scope: McpInvocationScope,
+    input: OrchestratorMcpCompareAddInput,
+  ) => Effect.Effect<OrchestratorMcpCompareAddResult, OrchestratorMcpFailure>;
+  readonly getComparisonGroup: (
+    scope: McpInvocationScope,
+    key: OrchestratorMcpCompareKey,
+  ) => Effect.Effect<OrchestratorMcpCompareReadResult, OrchestratorMcpFailure>;
 }
 
 export class OrchestratorMcpService extends Context.Service<
@@ -2455,6 +2476,16 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const comparisonGroups = yield* ComparisonService.ComparisonService;
+
+  const comparisonFailure = (cause: unknown): OrchestratorMcpFailure =>
+    failure("orchestration_error", errorMessage(cause));
+
+  const comparisonGroupKey = (input: OrchestratorMcpCompareKey) => ({
+    ...(input.groupId === undefined ? {} : { groupId: input.groupId }),
+    ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+  });
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
@@ -3962,6 +3993,120 @@ const make = Effect.gen(function* () {
         status: result.type === "already_terminal" ? result.run.status : "interrupt_requested",
       } satisfies OrchestratorMcpThreadInterruptResult;
     }),
+
+    startComparison: Effect.fn("OrchestratorMcpService.startComparison")(function* (scope, input) {
+      const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+      const projectId = yield* resolveProjectTarget(parent, input.projectId);
+      yield* assertLiveCallerForOtherProject(scope, parent, projectId);
+      const project = yield* requireProject(projectId);
+      const providers = yield* loadProviders;
+      const baseRef =
+        input.baseRef ?? (yield* resolveScheduledTaskBaseRef(project.workspaceRoot));
+
+      // Each member resolves its own target, so a group can span models and providers.
+      const members: Array<ComparisonService.ComparisonMemberRequest> = [];
+      for (const target of input.targets) {
+        const resolved = yield* resolveTargetRechecking({
+          parent: parent ?? { thread: { projectId } as never },
+          target,
+          providers,
+          cwd: project.workspaceRoot,
+        });
+        members.push({ modelSelection: resolved.modelSelection });
+      }
+      const runtimeMode = yield* resolveRuntimeMode(
+        parent?.thread.runtimeMode ?? limits.runtimeMode,
+        input.runtimeMode,
+        { modelSelection: members[0]!.modelSelection, supportedRuntimeModes: undefined },
+      );
+      const interactionMode = yield* resolveInteractionMode(
+        parent?.thread.interactionMode ?? limits.interactionMode,
+        input.interactionMode,
+      );
+      return yield* comparisonGroups
+        .startComparison({
+          projectId,
+          prompt: input.prompt,
+          members,
+          baseRef: GitRefName.make(baseRef),
+          ...(input.title === undefined ? {} : { title: input.title }),
+          runtimeMode,
+          interactionMode,
+          createdBy: "agent",
+          creationSource: "mcp",
+          ...(input.clientRequestId === undefined
+            ? {}
+            : { clientRequestId: input.clientRequestId }),
+        })
+        .pipe(Effect.mapError(comparisonFailure));
+    }),
+
+    addComparisonMember: Effect.fn("OrchestratorMcpService.addComparisonMember")(
+      function* (scope, input) {
+        const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+        const providers = yield* loadProviders;
+        const view = yield* comparisonGroups
+          .getComparisonGroup(comparisonGroupKey(input))
+          .pipe(Effect.mapError(comparisonFailure));
+        if (view.group === null) {
+          return yield* failure(
+            "invalid_request",
+            "No comparison group matches. Pass its groupId, or a member or lead threadId.",
+          );
+        }
+        const project = yield* requireProject(view.group.projectId);
+        const resolved = yield* resolveTargetRechecking({
+          parent: parent ?? { thread: { projectId: view.group.projectId } as never },
+          target: input.target,
+          providers,
+          cwd: project.workspaceRoot,
+        });
+        const runtimeMode = yield* resolveRuntimeMode(
+          parent?.thread.runtimeMode ?? limits.runtimeMode,
+          input.runtimeMode,
+          { modelSelection: resolved.modelSelection, supportedRuntimeModes: undefined },
+        );
+        const interactionMode = yield* resolveInteractionMode(
+          parent?.thread.interactionMode ?? limits.interactionMode,
+          input.interactionMode,
+        );
+        return yield* comparisonGroups
+          .addComparisonMember({
+            ...comparisonGroupKey(input),
+            modelSelection: resolved.modelSelection,
+            ...(input.title === undefined ? {} : { title: input.title }),
+            runtimeMode,
+            interactionMode,
+            createdBy: "agent",
+            creationSource: "mcp",
+            ...(input.clientRequestId === undefined
+              ? {}
+              : { clientRequestId: input.clientRequestId }),
+          })
+          .pipe(Effect.mapError(comparisonFailure));
+      },
+    ),
+
+    getComparisonGroup: Effect.fn("OrchestratorMcpService.getComparisonGroup")(
+      function* (_scope, key) {
+        const view = yield* comparisonGroups
+          .getComparisonGroup(comparisonGroupKey(key))
+          .pipe(Effect.mapError(comparisonFailure));
+        return view.group === null
+          ? { group: null, members: [] }
+          : {
+              group: {
+                id: view.group.id,
+                leadThreadId: view.group.leadThreadId,
+                projectId: view.group.projectId,
+                prompt: view.group.prompt,
+                baseRef: view.group.baseRef,
+                createdAt: view.group.createdAt,
+              },
+              members: view.members,
+            };
+      },
+    ),
   });
 });
 
@@ -3971,6 +4116,7 @@ export const layer: Layer.Layer<
   | SecureRandom.SecureRandom
   | ThreadManagementService.ThreadManagementService
   | ThreadLaunchService.ThreadLaunchService
+  | ComparisonService.ComparisonService
   | GitVcsDriver.GitVcsDriver
   | ProviderRegistry.ProviderRegistry
   | ProviderAdapterRegistry.ProviderAdapterRegistryV2

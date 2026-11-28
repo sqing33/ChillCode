@@ -31,6 +31,10 @@ export type T3McpToolSummaryAction =
   | "thread-transfers"
   | "thread-organize"
   | "thread-update"
+  | "comparison-start"
+  | "comparison-read"
+  | "comparison-add"
+  | "comparison-merge"
   | "queue-list"
   | "queue-read"
   | "queue-edit"
@@ -397,6 +401,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   t3_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
   t3_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   t3_thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
+  compare_start: tool(["Start", "Starting", "Started", "a comparison group"], "comparison-start"),
+  compare_read: tool(["Read", "Reading", "Read", "a comparison group"], "comparison-read"),
+  compare_add: tool(["Add", "Adding", "Added", "a comparison member"], "comparison-add"),
+  compare_merge: tool(["Get", "Getting", "Got", "comparison merge material"], "comparison-merge"),
   t3_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
   t3_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
   t3_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),

@@ -49,6 +49,7 @@ import {
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import { ComparisonGroupId } from "./comparison.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
@@ -188,7 +189,7 @@ export type OrchestrationV2ProviderRef = typeof OrchestrationV2ProviderRef.Type;
 
 export const OrchestrationV2AppThreadLineage = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
-  relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
+  relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent", "comparison"])),
   rootThreadId: ThreadId,
   sideChat: Schema.optional(Schema.Boolean),
   /** An agent step of a workflow run, which the thread's `workflowRun` names. */
@@ -204,6 +205,14 @@ export const isListedThreadLineage = (lineage: OrchestrationV2AppThreadLineage):
   lineage.relationshipToParent !== "subagent" &&
   lineage.sideChat !== true &&
   lineage.workflowStep !== true;
+
+/**
+ * A comparison member renders under its lead, not as its own sidebar row. It stays listed in
+ * the shell: hiding it there would drop it from snapshots and break navigation.
+ */
+export const isComparisonMemberLineage = (
+  lineage: Pick<OrchestrationV2AppThreadLineage, "relationshipToParent">,
+): boolean => lineage.relationshipToParent === "comparison";
 
 export const OrchestrationV2ContextTransferType = Schema.Literals([
   "fork",
@@ -3344,6 +3353,8 @@ export const OrchestrationV2Command = Schema.Union([
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Only the server sets this, for a thread that is a workflow run's agent step. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+    /** The comparison group this thread is a member of; its lead becomes the parent. */
+    comparisonGroupId: Schema.optional(ComparisonGroupId),
     importedNativeThread: Schema.optional(
       Schema.Struct({
         ref: Schema.Struct({

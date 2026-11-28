@@ -1,4 +1,8 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  formatComposerContextReference,
+  threadContextRecord,
+} from "@t3tools/shared/composerContextReferences";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -237,6 +241,55 @@ const handlers = {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         return yield* service.interruptThread(scope, input);
       }),
+  ),
+  compare_start: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      return yield* service.startComparison(scope, input);
+    }),
+  ),
+  compare_read: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      return yield* service.getComparisonGroup(scope, input);
+    }),
+  ),
+  compare_add: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      return yield* service.addComparisonMember(scope, input);
+    }),
+  ),
+  // Button 2, for agents: returns what to paste, never sends. The lead's agent reads the
+  // referenced member threads itself, so no server-side diff join exists to call.
+  compare_merge: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const { group, members } = yield* service.getComparisonGroup(scope, input);
+      if (group === null) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "No comparison group matches. Pass its groupId, or a member or lead threadId.",
+        });
+      }
+      const references = members.map((member) => ({
+        threadId: member.threadId,
+        title: member.title,
+        reference: formatComposerContextReference(
+          threadContextRecord(
+            { environmentId: scope.environmentId, threadId: member.threadId },
+            member.title,
+          ),
+        ),
+      }));
+      const instruction =
+        "Merge these implementations: for each referenced thread, read it in full with t3_thread_read, compare the approaches, and produce one implementation that keeps the best of each. Reply with what you kept and why.";
+      return { leadThreadId: group.leadThreadId, references, instruction };
+    }),
   ),
 } satisfies McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>;
 

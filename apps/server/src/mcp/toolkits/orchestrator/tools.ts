@@ -1,6 +1,13 @@
 import {
+  ThreadId,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
+  OrchestratorMcpCompareAddInput,
+  OrchestratorMcpCompareAddResult,
+  OrchestratorMcpCompareKey,
+  OrchestratorMcpCompareReadResult,
+  OrchestratorMcpCompareStartInput,
+  OrchestratorMcpCompareStartResult,
   OrchestrationV2StopWorkflowInput,
   OrchestratorMcpEnvironmentLinkInput,
   OrchestratorMcpEnvironmentLinkResult,
@@ -362,6 +369,72 @@ const EnvironmentUnlinkTool = Tool.make("t3_environment_unlink", {
   .annotate(Tool.Idempotent, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileLinksOff);
 
+const CompareStartTool = Tool.make("compare_start", {
+  description:
+    "Start a comparison group: one empty lead thread plus N member threads, one per `targets` entry, each member in its own worktree off `baseRef`, all running the same `prompt` on a different model. Returns `groupId`, `leadThreadId`, and each member's `threadId`. Members are not subagents and get no parent history. Read members with `compare_read`; add one with `compare_add`. Do not name members in your reply as `t3_thread_read` links unless the user asks. The lead row is the group.",
+  parameters: OrchestratorMcpCompareStartInput,
+  success: OrchestratorMcpCompareStartResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Start a comparison group")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const CompareReadTool = Tool.make("compare_read", {
+  description:
+    "Read one comparison group: its `prompt`, `baseRef`, and each member's threadId, title, status, model, branch, worktreePath, changedFileCount. Pass the `groupId` from `compare_start`, or the lead or a member's `threadId`; all three resolve to the group. Poll nothing: a settled member's own thread has the detail; `compare_read` is for the shape of the fan-out.",
+  parameters: OrchestratorMcpCompareKey,
+  success: OrchestratorMcpCompareReadResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Read a comparison group")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
+const CompareAddTool = Tool.make("compare_add", {
+  description:
+    "Add one member to an existing comparison group, running the group's own prompt on `target`'s model in a new worktree off the group's `baseRef`. Same group key as `compare_read` (`groupId`, or lead/member `threadId`). Do not pass a `prompt`; the group's is reused, and the model alone is the point.",
+  parameters: OrchestratorMcpCompareAddInput,
+  success: OrchestratorMcpCompareAddResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Add a comparison member")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const CompareMergeTool = Tool.make("compare_merge", {
+  description:
+    "Get the merge material for a comparison group without sending anything: `leadThreadId` plus, per member, a `thread` context reference and an instruction line. Send them yourself, to the lead thread (`t3_thread_send` on `leadThreadId`): the references turn into context the lead's agent reads each member with, so it compares implementations itself. A settled member with no summary is still read in full. Do not call this before the members you mean to merge have finished.",
+  parameters: OrchestratorMcpCompareKey,
+  success: Schema.Struct({
+    leadThreadId: ThreadId,
+    references: Schema.Array(
+      Schema.Struct({
+        threadId: ThreadId,
+        title: Schema.String,
+        reference: Schema.String,
+      }),
+    ),
+    instruction: Schema.String,
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Get comparison merge material")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
 export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
   DelegateTaskTool,
@@ -383,4 +456,8 @@ export const OrchestratorToolkit = Toolkit.make(
   EnvironmentLinksTool,
   EnvironmentLinkTool,
   EnvironmentUnlinkTool,
+  CompareStartTool,
+  CompareReadTool,
+  CompareAddTool,
+  CompareMergeTool,
 );

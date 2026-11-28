@@ -143,6 +143,11 @@ import {
   OrchestrationGetTurnDiffError,
 } from "./checkpointDiff.ts";
 import {
+  ComparisonGetGroupError,
+  ComparisonGetGroupInput,
+  ComparisonGetGroupResult,
+} from "./comparison.ts";
+import {
   WorktreeSetupCancelInput,
   WorktreeSetupCancelResult,
   WorktreeSetupStreamEvent,
@@ -704,6 +709,8 @@ export const WS_METHODS = {
   pullRequestsRequestReviewers: "pullRequests.requestReviewers",
   pullRequestsLabelCandidates: "pullRequests.labelCandidates",
   pullRequestsSetLabels: "pullRequests.setLabels",
+
+  comparisonGetGroup: "comparison.getGroup",
 
   // Issue tracking methods
   issuesList: "issues.list",
@@ -1475,6 +1482,13 @@ const WsIssuesLinkedThreadsRpc = Rpc.make(WS_METHODS.issuesLinkedThreads, {
   payload: ThreadIssueKey,
   success: IssueLinkedThreadsResult,
   error: IssueRpcError,
+});
+
+/** Reads the comparison group a thread belongs to; a thread in none answers with no group. */
+const WsComparisonGetGroupRpc = Rpc.make(WS_METHODS.comparisonGetGroup, {
+  payload: ComparisonGetGroupInput,
+  success: ComparisonGetGroupResult,
+  error: ComparisonGetGroupError,
 });
 
 const WsIssuesCommentsRpc = Rpc.make(WS_METHODS.issuesComments, {
@@ -2497,6 +2511,7 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 ) {}
 
 export const WsRpcGroup = RpcGroup.make(
+  WsComparisonGetGroupRpc,
   WsIssuesListRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,
