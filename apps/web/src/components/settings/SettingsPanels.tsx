@@ -14,7 +14,12 @@ import {
   globalIdleCompaction,
   ProviderDriverKind,
   type ProviderInstanceId,
+  type ReasoningTranslationDisplay,
+  type ReasoningTranslationEngine,
+  type ReasoningTranslationTiming,
   type SidebarProjectGroupingMode,
+  TRANSLATION_TARGET_LANGUAGES,
+  type TranslationTargetLanguage,
 } from "@t3tools/contracts";
 import {
   DEFAULT_UNIFIED_SETTINGS,
@@ -142,6 +147,23 @@ const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
 const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreamingMode, string> = {
   turn: msg("Text appears once the agent finishes its turn."),
   paragraph: msg("Each paragraph or code block appears as soon as it is complete."),
+};
+
+const REASONING_TRANSLATION_DISPLAY_LABELS: Record<ReasoningTranslationDisplay, string> = {
+  replace: msg("Translation only"),
+  below: msg("Translation above original"),
+  sideBySide: msg("Side by side"),
+  toggle: msg("Translation with a toggle"),
+};
+
+const REASONING_TRANSLATION_ENGINE_LABELS: Record<ReasoningTranslationEngine, string> = {
+  google: msg("Google (free, no key)"),
+  model: msg("Text generation model"),
+};
+
+const REASONING_TRANSLATION_TIMING_LABELS: Record<ReasoningTranslationTiming, string> = {
+  streaming: msg("While thinking streams"),
+  settled: msg("After thinking finishes"),
 };
 
 const SIDEBAR_PROJECT_SORT_ORDER_LABELS: Record<SidebarProjectSortOrder, string> = {
@@ -1995,6 +2017,50 @@ export function ThreadsSettingsPanel() {
   const mixedAddProjectBaseDirectory = useScopedSettingsMixed(["addProjectBaseDirectory"]);
   const mixedTextGenerationModel = useScopedSettingsMixed(["textGenerationModelSelection"]);
 
+  const reasoningTranslationTargets = useTextGenerationTargets({
+    environmentId,
+    settings,
+    providers: serverProviders.filter((provider) => provider.supportsTextGeneration !== false),
+    projectId: target?.projectId ?? null,
+    selections: [settings.reasoningTranslationModelSelection ?? undefined],
+  });
+  const reasoningTranslationProviders = reasoningTranslationTargets.providers;
+  const reasoningTranslationSelection = resolveAppModelSelectionState(
+    {
+      ...settings,
+      // Null follows the text generation model, as the contract's own note says.
+      textGenerationModelSelection:
+        settings.reasoningTranslationModelSelection ?? settings.textGenerationModelSelection,
+    },
+    reasoningTranslationProviders,
+  );
+  const reasoningTranslationInstanceId = reasoningTranslationSelection.instanceId;
+  const reasoningTranslationModel = reasoningTranslationSelection.model;
+  const reasoningTranslationModelOptions = reasoningTranslationSelection.options;
+  const reasoningTranslationInstanceEntries = reasoningTranslationTargets.entries;
+  const hasReasoningTranslationProvider = reasoningTranslationInstanceEntries.some(
+    (entry) => entry.enabled && entry.isAvailable,
+  );
+  const reasoningTranslationInstanceEntry = reasoningTranslationInstanceEntries.find(
+    (entry) => entry.instanceId === reasoningTranslationInstanceId,
+  );
+  const reasoningTranslationProviderDriver: ProviderDriverKind =
+    reasoningTranslationInstanceEntry?.driverKind ?? DEFAULT_DRIVER_KIND;
+  const reasoningTranslationModelOptionsByInstance = getTextGenerationModelOptionsByInstance(
+    settings,
+    reasoningTranslationProviders,
+    reasoningTranslationInstanceId,
+    reasoningTranslationModel,
+  );
+  const reasoningTranslationModelDisabledReason = useScopedModelDisabledReason(
+    settings,
+    reasoningTranslationInstanceEntries,
+    true,
+  );
+  const mixedReasoningTranslationModel = useScopedSettingsMixed([
+    "reasoningTranslationModelSelection",
+  ]);
+
   return (
     <SettingsPageContainer>
       <SettingsSection id="new-projects" title={gt("New projects")}>
@@ -2371,6 +2437,265 @@ export function ThreadsSettingsPanel() {
             }
           />
         </AdvancedSettings>
+      </SettingsSection>
+
+      <SettingsSection id="reasoning-translation" title={gt("Reasoning translation")}>
+        <SettingsRow
+          serverScoped
+          settingKeys={["reasoningTranslationEnabled"]}
+          {...setting("reasoning-translation-enabled")}
+          description={gt("Translate the agent's reasoning blocks in the thread.")}
+          control={
+            <ScopedSwitch
+              settingKeys={["reasoningTranslationEnabled"]}
+              checked={settings.reasoningTranslationEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ reasoningTranslationEnabled: Boolean(checked) })
+              }
+              aria-label={gt("Translate reasoning")}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["reasoningTranslationTargetLanguage"]}
+          {...setting("reasoning-translation-language")}
+          description={gt("The language translated reasoning is shown in.")}
+          control={
+            <Select
+              value={settings.reasoningTranslationTargetLanguage}
+              onValueChange={(value) => {
+                if (value && TRANSLATION_TARGET_LANGUAGES.includes(value)) {
+                  updateSettings({
+                    reasoningTranslationTargetLanguage: value as TranslationTargetLanguage,
+                  });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-56"
+                aria-label={gt("Reasoning translation language")}
+              >
+                <SelectValue>
+                  {(value: string | null) =>
+                    value === null ? gt("Mixed") : nativeLanguageName(value)
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {TRANSLATION_TARGET_LANGUAGES.map((tag) => (
+                  <SelectItem hideIndicator key={tag} value={tag}>
+                    {nativeLanguageName(tag)}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["reasoningTranslationDisplay"]}
+          {...setting("reasoning-translation-display")}
+          description={gt("How a translated block reads next to its original.")}
+          control={
+            <Select
+              value={settings.reasoningTranslationDisplay}
+              onValueChange={(value) => {
+                if (
+                  value === "replace" ||
+                  value === "below" ||
+                  value === "sideBySide" ||
+                  value === "toggle"
+                ) {
+                  updateSettings({ reasoningTranslationDisplay: value });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-56"
+                aria-label={gt("Reasoning translation display")}
+              >
+                <SelectValue>
+                  {(value: ReasoningTranslationDisplay | null) =>
+                    value === null ? gt("Mixed") : messages(REASONING_TRANSLATION_DISPLAY_LABELS[value])
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {(["replace", "below", "sideBySide", "toggle"] as const).map((value) => (
+                  <SelectItem hideIndicator key={value} value={value}>
+                    {messages(REASONING_TRANSLATION_DISPLAY_LABELS[value])}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["reasoningTranslationEngine"]}
+          {...setting("reasoning-translation-engine")}
+          description={
+            settings.reasoningTranslationEngine === "google"
+              ? gt(
+                  "Reasoning text is sent to Google's free translation endpoint, which may include code and file paths.",
+                )
+              : gt("Reasoning text is sent to the text generation model you choose below.")
+          }
+          control={
+            <Select
+              value={settings.reasoningTranslationEngine}
+              onValueChange={(value) => {
+                if (value === "google" || value === "model") {
+                  updateSettings({ reasoningTranslationEngine: value });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-56"
+                aria-label={gt("Reasoning translation engine")}
+              >
+                <SelectValue>
+                  {(value: ReasoningTranslationEngine | null) =>
+                    value === null ? gt("Mixed") : messages(REASONING_TRANSLATION_ENGINE_LABELS[value])
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {(["google", "model"] as const).map((value) => (
+                  <SelectItem hideIndicator key={value} value={value}>
+                    {messages(REASONING_TRANSLATION_ENGINE_LABELS[value])}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["reasoningTranslationTiming"]}
+          {...setting("reasoning-translation-timing")}
+          description={gt("Whether translation follows the reasoning as it arrives.")}
+          control={
+            <Select
+              value={settings.reasoningTranslationTiming}
+              onValueChange={(value) => {
+                if (value === "streaming" || value === "settled") {
+                  updateSettings({ reasoningTranslationTiming: value });
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-56"
+                aria-label={gt("Reasoning translation timing")}
+              >
+                <SelectValue>
+                  {(value: ReasoningTranslationTiming | null) =>
+                    value === null ? gt("Mixed") : messages(REASONING_TRANSLATION_TIMING_LABELS[value])
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {(["streaming", "settled"] as const).map((value) => (
+                  <SelectItem hideIndicator key={value} value={value}>
+                    {messages(REASONING_TRANSLATION_TIMING_LABELS[value])}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        {settings.reasoningTranslationEngine === "model" ? (
+          <SettingsRow
+            serverScoped
+            settingKeys={["reasoningTranslationModelSelection"]}
+            {...setting("reasoning-translation-model")}
+            description={gt("The model that translates reasoning when the engine is a model.")}
+            control={
+              !hasServerTargets ? (
+                <span className="text-sm text-muted-foreground">
+                  <T>Connect an environment to choose its translation model.</T>
+                </span>
+              ) : !hasReasoningTranslationProvider ? (
+                <span className="text-sm text-muted-foreground">
+                  <T>No text generation providers available.</T>
+                </span>
+              ) : (
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <ProviderModelPicker
+                    environmentId={environmentId}
+                    activeInstanceId={reasoningTranslationInstanceId}
+                    model={reasoningTranslationModel}
+                    lockedProvider={null}
+                    instanceEntries={reasoningTranslationInstanceEntries}
+                    modelOptionsByInstance={reasoningTranslationModelOptionsByInstance}
+                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    {...(mixedReasoningTranslationModel ? { triggerLabel: gt("Mixed") } : {})}
+                    getModelDisabledReason={reasoningTranslationModelDisabledReason}
+                    {...(environmentId
+                      ? {
+                          onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
+                            void navigate({
+                              to: "/settings/providers",
+                              search: { environmentId, instanceId },
+                            });
+                          },
+                        }
+                      : {})}
+                    onInstanceModelChange={(instanceId, model) => {
+                      const reason = reasoningTranslationModelDisabledReason(instanceId, model);
+                      if (reason) {
+                        toastManager.add({
+                          type: "error",
+                          title: gt("Translation model not saved"),
+                          description: reason,
+                        });
+                        return;
+                      }
+                      updateSettings({
+                        reasoningTranslationModelSelection: resolveAppModelSelectionState(
+                          {
+                            ...settings,
+                            textGenerationModelSelection: pickModelSelection(
+                              settings.reasoningTranslationModelSelection,
+                              instanceId,
+                              model,
+                            ),
+                          },
+                          reasoningTranslationProviders,
+                        ),
+                      });
+                    }}
+                  />
+                  {reasoningTranslationInstanceEntry ? (
+                    <TraitsPicker
+                      provider={reasoningTranslationProviderDriver}
+                      models={reasoningTranslationInstanceEntry?.models ?? []}
+                      model={reasoningTranslationModel}
+                      modelOptions={reasoningTranslationModelOptions}
+                      allowPromptInjectedEffort={false}
+                      includePlanAgent={selectsPlanAgent(reasoningTranslationModelOptions)}
+                      triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                      onModelOptionsChange={(nextOptions) => {
+                        updateSettings({
+                          reasoningTranslationModelSelection: createModelSelection(
+                            reasoningTranslationInstanceId,
+                            reasoningTranslationModel,
+                            nextOptions,
+                          ),
+                        });
+                      }}
+                    />
+                  ) : null}
+                </div>
+              )
+            }
+          />
+        ) : null}
       </SettingsSection>
     </SettingsPageContainer>
   );

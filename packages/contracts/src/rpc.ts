@@ -429,6 +429,7 @@ import {
   ListTextGeneratorModelsInput,
   ListTextGeneratorModelsResult,
   TextGeneratorError,
+  TRANSLATION_TARGET_LANGUAGES,
 } from "./settings.ts";
 import {
   WorkflowAnswerInput,
@@ -642,6 +643,7 @@ export const WS_METHODS = {
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
+  serverTranslateReasoning: "server.translateReasoning",
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
@@ -1190,6 +1192,32 @@ const WsServerListTextGeneratorModelsRpc = Rpc.make(WS_METHODS.serverListTextGen
   payload: ListTextGeneratorModelsInput,
   success: ListTextGeneratorModelsResult,
   error: Schema.Union([TextGeneratorError, EnvironmentAuthorizationError]),
+});
+
+/** One prose batch from a reasoning block. Code, paths and commands are never sent; see the service. */
+const MAX_REASONING_TRANSLATION_CHARS = 4_000;
+const ReasoningTranslationInput = Schema.Struct({
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_REASONING_TRANSLATION_CHARS)),
+  targetLanguage: Schema.Literals(TRANSLATION_TARGET_LANGUAGES),
+});
+const ReasoningTranslationResult = Schema.Struct({
+  text: Schema.String,
+  /** Which engine answered, so a client can cache per engine. */
+  engine: Schema.Literals(["google", "model"]),
+});
+export class ReasoningTranslationError extends Schema.TaggedError<ReasoningTranslationError>()(
+  "ReasoningTranslationError",
+  { detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+const WsServerTranslateReasoningRpc = Rpc.make(WS_METHODS.serverTranslateReasoning, {
+  payload: ReasoningTranslationInput,
+  success: ReasoningTranslationResult,
+  error: Schema.Union([ReasoningTranslationError, EnvironmentAuthorizationError]),
 });
 
 const WsServerPrepareTriageRpc = Rpc.make(WS_METHODS.serverPrepareTriage, {
@@ -2590,6 +2618,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRetryResourceTelemetryRpc,
   WsServerCheckOtlpEndpointRpc,
   WsServerListTextGeneratorModelsRpc,
+  WsServerTranslateReasoningRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
