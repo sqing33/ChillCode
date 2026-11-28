@@ -13025,5 +13025,7 @@
       "v": "v"
     },
     " more in Linked items"
-  ]
+  ],
+  "eeb41caa238af343": "Show fewer projects",
+  "bf17621f80060e87": "{count, plural, one {Show {count} more project} other {Show {count} more projects}}"
 }

@@ -285,6 +285,11 @@ import {
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
+  selectVisibleProjectFolders,
+  showsProjectFolderOverflowRow,
+} from "./sidebar/projectFolderOverflow";
+import { SidebarProjectFolderOverflowRow } from "./sidebar/SidebarProjectFolderOverflowRow";
+import {
   SidebarDragBoundary,
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
@@ -348,6 +353,7 @@ const SETTLED_TAIL_PAGE_COUNT = 25;
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const PROJECT_FOLDERS_EXPANDED_KEY = "t3code:sidebar:project-folders-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -441,6 +447,8 @@ function useSidebarThreads(input: {
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
+  // Off when the user already narrowed the list to chosen projects; folding again only hides work.
+  readonly foldOverflowFolders: boolean;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
@@ -455,6 +463,7 @@ function useSidebarThreads(input: {
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
+    foldOverflowFolders,
     keepEmptyFolders: keepEmpty,
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
@@ -480,6 +489,11 @@ function useSidebarThreads(input: {
   );
   const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
     WORKING_SHELF_EXPANDED_KEY,
+    false,
+    Schema.Boolean,
+  );
+  const [projectFoldersExpanded, setProjectFoldersExpanded] = useLocalStorage(
+    PROJECT_FOLDERS_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
@@ -542,7 +556,7 @@ function useSidebarThreads(input: {
   const visibleWorkingThreads = workingShelfExpanded
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
-  const projectFolders =
+  const allProjectFolders =
     folderGroups === null
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
@@ -562,6 +576,20 @@ function useSidebarThreads(input: {
               : EMPTY_THREADS,
           };
         });
+  // Folding before `orderedThreads` keeps hidden threads out of jumps, range selection and
+  // sweeps: a shortcut must never land on a row the list does not draw.
+  const projectFolderOverflow =
+    allProjectFolders === null
+      ? null
+      : selectVisibleProjectFolders({
+          folders: allProjectFolders,
+          expanded: !foldOverflowFolders || projectFoldersExpanded,
+          holdsOpenThread: (folder) =>
+            routeRowThreadKey !== null &&
+            folder.threads.some((thread) => threadShellKey(thread) === routeRowThreadKey),
+        });
+  const projectFolders = projectFolderOverflow?.visible ?? null;
+  const hiddenProjectFolders = projectFolderOverflow?.hidden ?? [];
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
@@ -608,6 +636,10 @@ function useSidebarThreads(input: {
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
     projectFolders,
+    hiddenProjectFolders,
+    projectFoldersOverflow: projectFolderOverflow?.overflows ?? false,
+    projectFoldersExpanded,
+    toggleProjectFolders: () => setProjectFoldersExpanded((value) => !value),
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
       setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
@@ -1356,6 +1388,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
+    hiddenProjectFolders,
+    projectFoldersOverflow,
+    projectFoldersExpanded,
+    toggleProjectFolders,
     toggleProjectFolder,
     renderedSettledThreads,
     visibleSnoozedThreads,
@@ -1385,6 +1421,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
+    foldOverflowFolders: scopedProjectGroups.length === 0,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -2060,6 +2097,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectFolders
       ?.map((folder) => `${folder.group.projectKey}:${folder.threads.length}`)
       .join("\n") ?? "",
+    projectFoldersExpanded ? "folders:open" : "",
     visibleDraftSessionCount,
     routeDraftIdForRows ?? "",
   ].join("\0");
@@ -3650,6 +3688,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               ),
                             );
                           }
+                        }
+                        if (
+                          showsProjectFolderOverflowRow({
+                            expanded: projectFoldersExpanded,
+                            overflows: projectFoldersOverflow,
+                            hiddenCount: hiddenProjectFolders.length,
+                          })
+                        ) {
+                          items.push(
+                            <SidebarProjectFolderOverflowRow
+                              key="project-folders-more"
+                              expanded={projectFoldersExpanded}
+                              hiddenFolders={hiddenProjectFolders}
+                              onToggle={toggleProjectFolders}
+                            />,
+                          );
                         }
                         continue;
                       }

@@ -13011,5 +13011,7 @@
       "v": "v"
     },
     " más en Elementos vinculados"
-  ]
+  ],
+  "eeb41caa238af343": "Mostrar menos proyectos",
+  "bf17621f80060e87": "{count, plural, one {Mostrar {count} proyecto más} other {Mostrar {count} proyectos más}}"
 }

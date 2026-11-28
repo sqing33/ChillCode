@@ -13016,5 +13016,7 @@
       "v": "v"
     },
     " weitere unter Verknüpfte Elemente"
-  ]
+  ],
+  "eeb41caa238af343": "Weniger Projekte anzeigen",
+  "bf17621f80060e87": "{count, plural, one {{count} weiteres Projekt anzeigen} other {{count} weitere Projekte anzeigen}}"
 }
