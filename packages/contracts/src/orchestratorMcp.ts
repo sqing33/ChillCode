@@ -6,6 +6,7 @@ import { AuthMcpClientAccess } from "./auth.ts";
 import {
   ContextTransferId,
   EnvironmentId,
+  GitRefName,
   IsoDateTime,
   MessageId,
   NodeId,
@@ -20,6 +21,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import { ComparisonGroupId, ComparisonGroupMember } from "./comparison.ts";
 import {
   ScheduledTaskRunStatus,
   ScheduledTaskSchedule,
@@ -424,7 +426,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
   parentThreadId: Schema.NullOr(ThreadId),
-  relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
+  relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent", "comparison"])),
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   itemCount: NonNegativeInt,
@@ -483,7 +485,7 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   parentThreadId: Schema.NullOr(ThreadId),
-  relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
+  relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent", "comparison"])),
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   runCount: NonNegativeInt,
@@ -1008,3 +1010,70 @@ export class OrchestratorMcpFailure extends Schema.TaggedError<OrchestratorMcpFa
     message: Schema.String,
   },
 ) {}
+
+/** A group is named by its own id, or by any thread in it: the lead or a member. */
+export const OrchestratorMcpCompareKey = Schema.Struct({
+  groupId: Schema.optional(ComparisonGroupId),
+  threadId: Schema.optional(ThreadId),
+});
+export type OrchestratorMcpCompareKey = typeof OrchestratorMcpCompareKey.Type;
+
+export const OrchestratorMcpCompareStartInput = Schema.Struct({
+  prompt: TrimmedNonEmptyString.check(Schema.isMaxLength(120_000)),
+  targets: Schema.Array(OrchestratorMcpTarget).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(10),
+  ),
+  title: Schema.optional(OrchestratorMcpTitle),
+  baseRef: Schema.optional(GitRefName),
+  projectId: Schema.optional(ProjectId),
+  runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
+  interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+});
+export type OrchestratorMcpCompareStartInput = typeof OrchestratorMcpCompareStartInput.Type;
+
+export const OrchestratorMcpCompareMemberResult = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  model: Schema.String,
+});
+export type OrchestratorMcpCompareMemberResult = typeof OrchestratorMcpCompareMemberResult.Type;
+
+export const OrchestratorMcpCompareStartResult = Schema.Struct({
+  groupId: ComparisonGroupId,
+  leadThreadId: ThreadId,
+  members: Schema.Array(OrchestratorMcpCompareMemberResult),
+});
+export type OrchestratorMcpCompareStartResult = typeof OrchestratorMcpCompareStartResult.Type;
+
+export const OrchestratorMcpCompareReadResult = Schema.Struct({
+  group: Schema.NullOr(
+    Schema.Struct({
+      id: ComparisonGroupId,
+      leadThreadId: ThreadId,
+      projectId: ProjectId,
+      prompt: Schema.String,
+      baseRef: GitRefName,
+      createdAt: Schema.DateTimeUtc,
+    }),
+  ),
+  members: Schema.Array(ComparisonGroupMember),
+});
+export type OrchestratorMcpCompareReadResult = typeof OrchestratorMcpCompareReadResult.Type;
+
+export const OrchestratorMcpCompareAddInput = Schema.Struct({
+  ...OrchestratorMcpCompareKey.fields,
+  target: OrchestratorMcpTarget,
+  title: Schema.optional(OrchestratorMcpTitle),
+  runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
+  interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+});
+export type OrchestratorMcpCompareAddInput = typeof OrchestratorMcpCompareAddInput.Type;
+
+export const OrchestratorMcpCompareAddResult = Schema.Struct({
+  groupId: ComparisonGroupId,
+  ...OrchestratorMcpCompareMemberResult.fields,
+});
+export type OrchestratorMcpCompareAddResult = typeof OrchestratorMcpCompareAddResult.Type;
