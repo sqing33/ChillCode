@@ -617,6 +617,19 @@ it.effect(
         assert.ok(shell);
         assert.equal(shell.autoSettleDisabledAt == null, enabled);
       }
+      for (const enabled of [false, true]) {
+        yield* orchestrator.dispatch({
+          type: "thread.t3-instructions.set",
+          commandId: CommandId.make(`t3-instructions-${enabled}`),
+          threadId,
+          enabled,
+        });
+        const updated = yield* projections.getThreadProjection(threadId);
+        assert.equal(updated.thread.t3InstructionsEnabled !== false, enabled);
+        const shell = yield* projections.getThreadShell(threadId);
+        assert.ok(shell);
+        assert.equal(shell.t3InstructionsEnabled !== false, enabled);
+      }
       yield* sql`INSERT INTO orchestration_v2_projection_messages
       (message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json)
       VALUES ('obsolete', ${threadId}, NULL, NULL, 'assistant', 0, ${DateTime.formatIso(now)}, ${DateTime.formatIso(now)}, '{"obsolete":true}')`;

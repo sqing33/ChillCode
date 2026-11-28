@@ -2884,23 +2884,24 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (rawText.trim() === "/compress" && turnInput.message.attachments.length === 0) {
             return { message: "/compress", prompt: undefined, runtimeInstructions: undefined };
           }
-          const newText = t3OrchestrationPrompt({
-            prompt: yield* providerMessageTextWithAttachmentPaths({
-              text: yield* resolveCursorSkillText(
-                rawText,
-                turnInput.runtimePolicy.cwd ?? undefined,
-              ),
-              attachments: turnInput.message.attachments,
-              resolveAttachmentPath: host.resolveAttachmentPath,
-              resolveExtractedTextPath: host.resolveExtractedTextPath,
-            }),
-            hasT3Mcp: mcpServers !== undefined,
-            hasDeviceTools,
-            orchestrationDelivered: delivered.orchestration,
-            deviceInstructionsDelivered: delivered.device,
-            providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
-            providerInstructionsDelivered: delivered.backgroundWait,
+          const bare = turnInput.runtimePolicy.t3Instructions === false;
+          const messageText = yield* providerMessageTextWithAttachmentPaths({
+            text: yield* resolveCursorSkillText(rawText, turnInput.runtimePolicy.cwd ?? undefined),
+            attachments: turnInput.message.attachments,
+            resolveAttachmentPath: host.resolveAttachmentPath,
+            resolveExtractedTextPath: host.resolveExtractedTextPath,
           });
+          const newText = bare
+            ? messageText
+            : t3OrchestrationPrompt({
+                prompt: messageText,
+                hasT3Mcp: mcpServers !== undefined,
+                hasDeviceTools,
+                orchestrationDelivered: delivered.orchestration,
+                deviceInstructionsDelivered: delivered.device,
+                providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
+                providerInstructionsDelivered: delivered.backgroundWait,
+              });
           const userText =
             interrupted === undefined
               ? newText
@@ -2940,14 +2941,18 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               detail: "Cursor turn requires non-empty text or attachments.",
             });
           }
-          const runtimeInstructions = buildRuntimeInstructions({
-            agentFeedback: mcpServers === undefined ? "off" : (turnInput.agentFeedback ?? "off"),
-            harness: "Cursor",
-            model: turnInput.modelSelection.model,
-            runtimePolicy: turnInput.runtimePolicy,
-          });
+          const runtimeInstructions = bare
+            ? undefined
+            : buildRuntimeInstructions({
+                agentFeedback:
+                  mcpServers === undefined ? "off" : (turnInput.agentFeedback ?? "off"),
+                harness: "Cursor",
+                model: turnInput.modelSelection.model,
+                runtimePolicy: turnInput.runtimePolicy,
+              });
           // Resend only on a new/compacted/rewound conversation or when the instructions change.
-          const sendRuntimeInstructions = delivered.runtime !== runtimeInstructions;
+          const sendRuntimeInstructions =
+            runtimeInstructions !== undefined && delivered.runtime !== runtimeInstructions;
           const text = sendRuntimeInstructions
             ? userText.length === 0
               ? runtimeInstructions
@@ -3091,12 +3096,14 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               );
             // A resume sends no new instructions, and a native one still continues the stopped request.
             if (resume === undefined) {
+              const bare = turnInput.runtimePolicy.t3Instructions === false;
               yield* Ref.set(told, {
                 agent: agent.nativeThreadId,
-                orchestration: !compacted && (delivered.orchestration || mcpServers !== undefined),
-                device: !compacted && hasDeviceTools,
+                orchestration:
+                  !bare && !compacted && (delivered.orchestration || mcpServers !== undefined),
+                device: !bare && !compacted && hasDeviceTools,
                 backgroundWait:
-                  !compacted && (delivered.backgroundWait || mcpServers !== undefined),
+                  !bare && !compacted && (delivered.backgroundWait || mcpServers !== undefined),
                 runtime: compacted ? undefined : delivered.runtime,
               });
             }

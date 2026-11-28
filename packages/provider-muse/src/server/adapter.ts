@@ -2204,12 +2204,12 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               turnInput.runtimePolicy.workspace?.extraRoots ?? [],
               (root) => museCanonicalPath(root).pipe(Effect.flatMap(museWorkspaceRoot)),
             );
-            const result = yield* request(
-              "turn/start",
-              {
-                input: [
+            const bare = turnInput.runtimePolicy.t3Instructions === false;
+            const instructions = bare
+              ? []
+              : [
                   {
-                    type: "text",
+                    type: "text" as const,
                     text: buildRuntimeInstructions({
                       agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
                       harness: "Muse Code",
@@ -2218,8 +2218,11 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                       runtimePolicy: turnInput.runtimePolicy,
                     }),
                   },
-                  ...parts,
-                ],
+                ];
+            const result = yield* request(
+              "turn/start",
+              {
+                input: [...instructions, ...parts],
                 displayText: turnInput.message.text || "Image attachment",
                 // Resumed sessions retain old roots; pin edits to the current checkouts.
                 workspaceRoots: [workspaceRoot, ...extraWorkspaceRoots],

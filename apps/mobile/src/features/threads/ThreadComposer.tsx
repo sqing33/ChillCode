@@ -182,6 +182,8 @@ export interface ThreadComposerProps {
   readonly onNativePasteText: (paste: ComposerTextPaste) => Promise<void>;
   readonly onRemoveDraftImage: (imageId: string) => void;
   readonly onStopThread: () => void;
+  /** Absent where the thread cannot be changed yet; the chip then stays inert. */
+  readonly onSetT3Instructions?: (enabled: boolean) => void;
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
   /** `stillSendable` reports whether the draft is unchanged after any wait before sending. */
@@ -728,6 +730,26 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         onPress={compactBeforeSend.toggleKeepFullHistory}
       />
     ) : null;
+  const t3InstructionsEnabled = props.selectedThread.source.t3InstructionsEnabled !== false;
+  const t3InstructionsControl = (
+    <ComposerInlineControl
+      size={usesLargeControls ? "large" : "regular"}
+      icon="text.bubble"
+      label={gt("T3 prompts", {
+        $context: "Composer toggle that turns off T3 prompt and tool injection",
+      })}
+      selected={t3InstructionsEnabled}
+      iconOnly={!compactEditor.isExpanded}
+      showChevron={false}
+      disabled={!props.canOperateThread}
+      accessibilityHint={
+        t3InstructionsEnabled
+          ? gt("Turns off T3 prompt and tool injection for this thread")
+          : gt("Turns on T3 prompt and tool injection for this thread")
+      }
+      onPress={() => props.onSetT3Instructions?.(!t3InstructionsEnabled)}
+    />
+  );
 
   return (
     <Animated.View
@@ -1042,6 +1064,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   entering={compactEditor.toolbarControlsEntering}
                 >
                   {compactControl}
+                  {t3InstructionsControl}
                   {modelControl}
                 </Animated.View>
                 <ComposerDictationStartAction
