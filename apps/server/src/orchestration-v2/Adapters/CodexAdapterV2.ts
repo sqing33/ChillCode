@@ -972,8 +972,10 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
         { kind: "untrusted" as const, value: entry.text },
       ]),
     );
+    // A bare thread gets no T3 text at all, not even the folder list.
+    const bare = input.runtimePolicy.t3Instructions === false;
     const t3Context =
-      input.hasT3Mcp === true
+      !bare && input.hasT3Mcp === true
         ? buildCodexAdditionalContext(
             {
               model: input.modelSelection.model,
@@ -989,7 +991,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     // Its own entry, so the folder list reaches the model without T3 Code's MCP tools too.
     const workspaceInstructions = buildWorkspaceInstructions(input.runtimePolicy);
     const workspaceContext =
-      workspaceInstructions === ""
+      bare || workspaceInstructions === ""
         ? undefined
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
     const additionalContext =

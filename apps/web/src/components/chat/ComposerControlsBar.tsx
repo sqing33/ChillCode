@@ -3,9 +3,9 @@ import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, FileTextIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
-import { ComposerControl } from "./ComposerControl";
+import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
   ComposerModelPicker,
@@ -31,6 +31,10 @@ import {
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { draftT3Instructions, useDraftT3Instructions } from "../../state/draftT3Instructions";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
@@ -87,6 +91,7 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  activeThread: ChatComposerProps["activeThread"];
 }) {
   const {
     environmentId,
@@ -131,6 +136,7 @@ export function ComposerControlsBar(props: {
     onModelPickerOpenChange,
     modelPickerIconClassName,
     getModelDisabledReason,
+    activeThread,
   } = props;
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
@@ -150,6 +156,9 @@ export function ComposerControlsBar(props: {
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
+  const setT3Instructions = useOrchestrationCommand(threadEnvironment.setT3Instructions, {
+    reportFailure: false,
+  });
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
@@ -248,6 +257,55 @@ export function ComposerControlsBar(props: {
       onOpenProviderSetup={onOpenProviderSetup}
     />
   );
+  const draftT3InstructionsEnabled = useDraftT3Instructions();
+  const t3InstructionsEnabled =
+    routeKind === "draft"
+      ? draftT3InstructionsEnabled
+      : activeThread?.t3InstructionsEnabled !== false;
+  const t3PromptsStateLabel = t3InstructionsEnabled
+    ? gt("T3 prompts on", {
+        $context:
+          "Composer chip tooltip and accessible label while T3's injected prompts and tools are on",
+      })
+    : gt("T3 prompts off", {
+        $context:
+          "Composer chip tooltip and accessible label while T3's injected prompts and tools are off",
+      });
+  // A draft has no thread to command yet; its choice rides along with `thread.create`.
+  const t3PromptsToggle =
+    routeKind === "draft" || activeThread ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <ComposerControl
+              size={controlSize}
+              aria-pressed={t3InstructionsEnabled}
+              aria-label={t3PromptsStateLabel}
+              className={cn("shrink-0", !t3InstructionsEnabled && "opacity-60")}
+              onClick={() => {
+                if (routeKind === "draft" || activeThread === undefined) {
+                  draftT3Instructions.set(!t3InstructionsEnabled);
+                  return;
+                }
+                void setT3Instructions({
+                  environmentId,
+                  input: { threadId: activeThread.id, enabled: !t3InstructionsEnabled },
+                });
+              }}
+            />
+          }
+        >
+          <ComposerControlIcon icon={FileTextIcon} size={controlSize} />
+          <span data-composer-control-label>
+            {gt("T3 prompts", {
+              $context:
+                "Composer chip that toggles T3's injected prompts and tools for this thread",
+            })}
+          </span>
+        </TooltipTrigger>
+        <TooltipPopup side="top">{t3PromptsStateLabel}</TooltipPopup>
+      </Tooltip>
+    ) : null;
   return showProviderUnavailable ? (
     <ComposerControl
       type="button"
@@ -266,6 +324,7 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {t3PromptsToggle}
 
       <>
         {restingBlockDefs.map((def, index) => {

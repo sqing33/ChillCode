@@ -408,6 +408,31 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
   });
 
+  it("sends no T3 instruction text on a bare thread", () => {
+    const bare = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "bare-thread",
+      resume: false,
+      cwd: "/workspace",
+      t3Instructions: false,
+      settings: DEFAULT_CLAUDE_SETTINGS,
+    });
+    const bareText = (bare.systemPrompt as { append?: string }).append ?? "";
+    assert.notInclude(bareText, "<runtime_info>");
+    assert.notInclude(bareText, "T3 Code orchestration");
+    assert.notInclude(bareText, "<pull_request_linking>");
+
+    const normal = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "normal-thread",
+      resume: false,
+      cwd: "/workspace",
+      settings: DEFAULT_CLAUDE_SETTINGS,
+    });
+    const normalText = (normal.systemPrompt as { append?: string }).append ?? "";
+    assert.include(normalText, "<runtime_info>");
+  });
+
   it("passes the thread's other folders and every --add-dir and --plugin-dir launch directory to Claude", () => {
     const options = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,

@@ -1095,10 +1095,13 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
-        const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
-          hasT3Mcp,
-          mcpSession?.capabilities?.has("device") === true,
-        );
+        const orchestrationSystemPrompt =
+          input.runtimePolicy.t3Instructions === false
+            ? undefined
+            : t3OrchestrationSystemPrompt(
+                hasT3Mcp,
+                mcpSession?.capabilities?.has("device") === true,
+              );
         if (hasT3Mcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
             client.mcp.add({
@@ -3519,17 +3522,21 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           return {
             ...(agent === undefined ? {} : { agent }),
             ...(variant === undefined ? {} : { variant }),
-            system: [
-              orchestrationSystemPrompt,
-              buildRuntimeInstructions({
-                harness: "OpenCode",
-                model: turn.modelSelection.model,
-                agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
-                runtimePolicy: turn.runtimePolicy,
-              }),
-            ]
-              .filter(Boolean)
-              .join("\n\n"),
+            ...(turn.runtimePolicy.t3Instructions === false
+              ? {}
+              : {
+                  system: [
+                    orchestrationSystemPrompt,
+                    buildRuntimeInstructions({
+                      harness: "OpenCode",
+                      model: turn.modelSelection.model,
+                      agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
+                      runtimePolicy: turn.runtimePolicy,
+                    }),
+                  ]
+                    .filter(Boolean)
+                    .join("\n\n"),
+                }),
           };
         };
 

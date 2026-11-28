@@ -560,6 +560,16 @@ function ThreadDetailBody(
   });
   const unsnoozeThread = useAtomCommand(threadEnvironment.unsnooze, { reportFailure: false });
   const unsettleThread = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
+  const setT3Instructions = useAtomCommand(threadEnvironment.setT3Instructions, {
+    reportFailure: false,
+  });
+  const handleSetT3Instructions = (enabled: boolean) => {
+    void Haptics.selectionAsync();
+    void setT3Instructions({
+      environmentId: props.environmentId,
+      input: { threadId: props.selectedThread.id, enabled },
+    });
+  };
   const canTriageThread = !useEnvironmentScopeDenied(
     props.environmentId,
     AuthOrchestrationOperateScope,
@@ -1941,6 +1951,7 @@ function ThreadDetailBody(
                         connectionState={props.connectionStateLabel}
                         environmentLabel={props.environmentLabel}
                         selectedThread={props.selectedThread}
+                        onSetT3Instructions={handleSetT3Instructions}
                         compactBeforeSend={props.compactBeforeSend ?? null}
                         hasCompactableConversation={
                           hasCompactableConversation && !props.isCompacting
