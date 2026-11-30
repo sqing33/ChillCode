@@ -117,6 +117,13 @@ jobs:
           # Keep any signing credentials out of electron-builder, which treats empty
           # signing variables as enabled.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Skip the afterPack hook that runs the server bundle to generate V8 bytecode
+          # cache. It adds ~38 loose files under resources/server-compile-cache, which
+          # trips validateWindowsPackagedPayload's 80-file limit
+          # (WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT). The upstream release pipeline never
+          # runs it on the packaging job either: its bundle arrives as an artifact and is
+          # marked untrusted. Cost: the packaged server compiles on first start.
+          T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
 
       - name: List built artifacts
         shell: pwsh
