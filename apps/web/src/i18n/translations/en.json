@@ -389,6 +389,14 @@
   "39949fd3853031e5": "{count, plural, one {Could not re-run {count} check} other {Could not re-run {count} checks}}",
   "15d8d7174c79fc23": "{count, plural, one {Re-ran {count} check} other {Re-ran {count} checks}}",
   "24d802debbab31e0": "{rerun, plural, one {Re-ran {rerun} check, {refused} refused} other {Re-ran {rerun} checks, {refused} refused}}",
+  "ecd9910a5be21b56": "{count, plural, one {Started {count} comparison group} other {Started {count} comparison groups}}",
+  "25657cf9717ec707": "{count, plural, one {Tried to start {count} comparison group} other {Tried to start {count} comparison groups}}",
+  "9a9c3b9505b519af": "{count, plural, one {Read {count} comparison group} other {Read {count} comparison groups}}",
+  "98f70252312821fd": "{count, plural, one {Tried to read {count} comparison group} other {Tried to read {count} comparison groups}}",
+  "e557aee7c54cb057": "{count, plural, one {Added {count} comparison member} other {Added {count} comparison members}}",
+  "893f3c071bb4067b": "{count, plural, one {Tried to add {count} comparison member} other {Tried to add {count} comparison members}}",
+  "997372a6cab59988": "{count, plural, one {Got merge material for {count} comparison group} other {Got merge material for {count} comparison groups}}",
+  "a459b2ed56ae1409": "{count, plural, one {Tried to get merge material for {count} comparison group} other {Tried to get merge material for {count} comparison groups}}",
   "8146ee71f7426683": "{count, plural, one {Reviewed {count} pull request} other {Reviewed {count} pull requests}}",
   "638678077ba2e050": "{count, plural, one {Tried to review {count} pull request} other {Tried to review {count} pull requests}}",
   "420bea546d5f8802": "Thread copied",
@@ -9297,6 +9305,9 @@
   "643c435693e92025": "Reset to last selected",
   "9290d5de050e5302": "Default pull request merge method",
   "3619911bbdb05fc1": "Last selected",
+  "ae0b91ed52736998": "Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.",
+  "81f82840d9589bc9": "Reset new worktrees start from remote to default",
+  "f68e05c50f67ab91": "Start new worktrees from remote by default",
   "87717de46afcdaed": "How new worktrees in this project populate git submodules.",
   "3212b4d0725a27c7": "How new worktrees populate git submodules. Projects and their t3.json can override it.",
   "74a80f6d7962be21": "Reset worktree submodules to default",
@@ -11870,9 +11881,6 @@
   ],
   "625f25278bc683ba": "Chosen environment (unavailable)",
   "e69e34d4f44d4136": "Built-in",
-  "ae0b91ed52736998": "Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.",
-  "81f82840d9589bc9": "Reset new worktrees start from remote to default",
-  "f68e05c50f67ab91": "Start new worktrees from remote by default",
   "9fe97e290e08f82f": "Creation",
   "10e3b1efa85ed4b3": "Branches",
   "eb61b42f989896b8": "{domains} and {last}",
@@ -12279,16 +12287,18 @@
   "e9ced65134f2f36c": "Wake thread now",
   "a8f30f631e2b010e": "Waiting to sync with its environment",
   "374dac09151d4578": "Pending",
-  "831f44ef429f83f7": [
-    "Last activity ",
+  "8b46392f4839235d": [
+    "Last activity",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "44f010f9be4efa2c": [
-    "Created ",
+  "b1bc83754c0c1f5c": [
+    "Created",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",

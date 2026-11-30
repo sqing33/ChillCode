@@ -401,7 +401,8 @@ function SidebarThreadTooltip({
             <ClockIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
             <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-foreground/75">
               <T>
-                Last activity <Var>
+                Last activity{" "}
+                <Var>
                   <span className="shrink-0 whitespace-nowrap">{lastActivityLabel}</span>
                 </Var>
               </T>
@@ -413,7 +414,8 @@ function SidebarThreadTooltip({
             <CalendarIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
             <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-foreground/75">
               <T>
-                Created <Var>
+                Created{" "}
+                <Var>
                   <span className="shrink-0 whitespace-nowrap">{createdLabel}</span>
                 </Var>
               </T>

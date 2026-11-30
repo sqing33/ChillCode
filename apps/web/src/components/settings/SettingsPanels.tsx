@@ -2917,7 +2917,9 @@ export function AboutSettingsPanel() {
           {...setting("privacy-policy")}
           description={
             telemetryOff === undefined
-              ? gt("How we handle your data, including the anonymous usage data Chill Code collects.")
+              ? gt(
+                  "How we handle your data, including the anonymous usage data Chill Code collects.",
+                )
               : gt("How we handle your data. {telemetryOff}", { telemetryOff })
           }
           control={
@@ -2932,7 +2934,9 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt("Notices for dependencies, assets, and optional tools used by Chill Code.")}
+          description={gt(
+            "Notices for dependencies, assets, and optional tools used by Chill Code.",
+          )}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

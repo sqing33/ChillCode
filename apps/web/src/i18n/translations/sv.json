@@ -389,6 +389,14 @@
   "39949fd3853031e5": "{count, plural, one {Kunde inte köra om {count} kontroll} other {Kunde inte köra om {count} kontroller}}",
   "15d8d7174c79fc23": "{count, plural, one {Körde om {count} kontroll} other {Körde om {count} kontroller}}",
   "24d802debbab31e0": "{rerun, plural, one {Körde om {rerun} kontroll, {refused} nekades} other {Körde om {rerun} kontroller, {refused} nekades}}",
+  "ecd9910a5be21b56": "{count, plural, one {Startade {count} jämförelsegrupp} other {Startade {count} jämförelsegrupper}}",
+  "25657cf9717ec707": "{count, plural, one {Kunde inte starta {count} jämförelsegrupp} other {Kunde inte starta {count} jämförelsegrupper}}",
+  "9a9c3b9505b519af": "{count, plural, one {Läste {count} jämförelsegrupp} other {Läste {count} jämförelsegrupper}}",
+  "98f70252312821fd": "{count, plural, one {Kunde inte läsa {count} jämförelsegrupp} other {Kunde inte läsa {count} jämförelsegrupper}}",
+  "e557aee7c54cb057": "{count, plural, one {Lade till {count} jämförelsemedlem} other {Lade till {count} jämförelsemedlemmar}}",
+  "893f3c071bb4067b": "{count, plural, one {Kunde inte lägga till {count} jämförelsemedlem} other {Kunde inte lägga till {count} jämförelsemedlemmar}}",
+  "997372a6cab59988": "{count, plural, one {Hämtade sammanslagningsmaterial för {count} jämförelsegrupp} other {Hämtade sammanslagningsmaterial för {count} jämförelsegrupper}}",
+  "a459b2ed56ae1409": "{count, plural, one {Kunde inte hämta sammanslagningsmaterial för {count} jämförelsegrupp} other {Kunde inte hämta sammanslagningsmaterial för {count} jämförelsegrupper}}",
   "8146ee71f7426683": "{count, plural, one {Granskade {count} pull request} other {Granskade {count} pull requests}}",
   "638678077ba2e050": "{count, plural, one {Försökte granska {count} pull request} other {Försökte granska {count} pull requests}}",
   "420bea546d5f8802": "Tråden kopierades",
@@ -9295,6 +9303,9 @@
   "643c435693e92025": "Återställ till senast vald",
   "9290d5de050e5302": "Standardmetod för merge av pull requests",
   "3619911bbdb05fc1": "Senast vald",
+  "ae0b91ed52736998": "Använder den senaste commiten i basgrenens spårade fjärrgren, även om namnet skiljer sig. Annars används grenen med samma namn på origin. Använder din lokala gren om fjärrgrenen saknas.",
+  "81f82840d9589bc9": "Återställ nya worktrees startar från fjärr till standard",
+  "f68e05c50f67ab91": "Starta nya worktrees från fjärrgrenen som standard",
   "87717de46afcdaed": "Hur nya worktrees i det här projektet fyller i Git-submoduler.",
   "3212b4d0725a27c7": "Hur nya worktrees fyller i Git-submoduler. Projekt och deras t3.json kan åsidosätta det.",
   "74a80f6d7962be21": "Återställ submoduler i worktrees till standard",
@@ -11868,9 +11879,6 @@
   ],
   "625f25278bc683ba": "Vald miljö (inte tillgänglig)",
   "e69e34d4f44d4136": "Inbyggd",
-  "ae0b91ed52736998": "Använder den senaste commiten i basgrenens spårade fjärrgren, även om namnet skiljer sig. Annars används grenen med samma namn på origin. Använder din lokala gren om fjärrgrenen saknas.",
-  "81f82840d9589bc9": "Återställ nya worktrees startar från fjärr till standard",
-  "f68e05c50f67ab91": "Starta nya worktrees från fjärrgrenen som standard",
   "9fe97e290e08f82f": "Skapande",
   "10e3b1efa85ed4b3": "Grenar",
   "eb61b42f989896b8": "{domains} och {last}",
@@ -12277,16 +12285,18 @@
   "e9ced65134f2f36c": "Väck tråden nu",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
   "374dac09151d4578": "Väntar",
-  "831f44ef429f83f7": [
-    "Last activity ",
+  "8b46392f4839235d": [
+    "Last activity",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "44f010f9be4efa2c": [
-    "Created ",
+  "b1bc83754c0c1f5c": [
+    "Created",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",

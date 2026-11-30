@@ -21,6 +21,10 @@
       // The host plugin is loaded by DSH through its cordis patch, not by T3.
       "entry": ["plugin/lib/index.js"],
     },
+    "packages/shared": {
+      // The t3 project file JSON Schema builder is consumed by tooling outside the workspace.
+      "ignoreIssues": { "src/t3ProjectFile.ts": ["exports"] },
+    },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
       "entry": ["workflow-authoring/fixtures/*.ts"],
@@ -72,7 +76,15 @@
         "graphql.config.ts",
       ],
       // The generated operations export every selection's class.
-      "ignoreIssues": { "**/*.graphql.ts": ["exports", "types", "namespaceMembers"] },
+      "ignoreIssues": {
+        "**/*.graphql.ts": ["exports", "types", "namespaceMembers"],
+        // Local Routing and its channel contract are landed but not wired to any caller yet,
+        // so their exports have no consumers until the router is connected.
+        "src/channel/channelEnvironment.ts": ["exports"],
+        "src/routing/localRouter.ts": ["exports"],
+        "src/routing/protocol/ir.ts": ["exports"],
+        "src/routing/protocolTranslation.ts": ["exports"],
+      },
       // Keep the transitive Effect runtime pinned for standalone npm installs.
       // The Vite+ web build prerequisite.
       // Native and disk-loaded provider packages stay external to the bundle; the

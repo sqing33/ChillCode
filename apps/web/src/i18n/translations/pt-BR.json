@@ -389,6 +389,14 @@
   "39949fd3853031e5": "{count, plural, one {Não foi possível executar novamente {count} verificação} other {Não foi possível executar novamente {count} verificações}}",
   "15d8d7174c79fc23": "{count, plural, one {Executou novamente {count} verificação} other {Executou novamente {count} verificações}}",
   "24d802debbab31e0": "{rerun, plural, one {Executou novamente {rerun} verificação, {refused} recusadas} other {Executou novamente {rerun} verificações, {refused} recusadas}}",
+  "ecd9910a5be21b56": "{count, plural, one {Grupo de comparação iniciado: {count}} other {Grupos de comparação iniciados: {count}}}",
+  "25657cf9717ec707": "{count, plural, one {Não foi possível iniciar {count} grupo de comparação} other {Não foi possível iniciar {count} grupos de comparação}}",
+  "9a9c3b9505b519af": "{count, plural, one {Grupo de comparação lido: {count}} other {Grupos de comparação lidos: {count}}}",
+  "98f70252312821fd": "{count, plural, one {Não foi possível ler {count} grupo de comparação} other {Não foi possível ler {count} grupos de comparação}}",
+  "e557aee7c54cb057": "{count, plural, one {Membro de comparação adicionado: {count}} other {Membros de comparação adicionados: {count}}}",
+  "893f3c071bb4067b": "{count, plural, one {Não foi possível adicionar {count} membro de comparação} other {Não foi possível adicionar {count} membros de comparação}}",
+  "997372a6cab59988": "{count, plural, one {Material de mesclagem obtido para {count} grupo de comparação} other {Material de mesclagem obtido para {count} grupos de comparação}}",
+  "a459b2ed56ae1409": "{count, plural, one {Não foi possível obter o material de mesclagem para {count} grupo de comparação} other {Não foi possível obter o material de mesclagem para {count} grupos de comparação}}",
   "8146ee71f7426683": "{count, plural, one {Revisou {count} pull request} other {Revisou {count} pull requests}}",
   "638678077ba2e050": "{count, plural, one {Tentou revisar {count} pull request} other {Tentou revisar {count} pull requests}}",
   "420bea546d5f8802": "Thread copiada",
@@ -9288,6 +9296,9 @@
   "643c435693e92025": "Redefinir para o último selecionado",
   "9290d5de050e5302": "Método de merge padrão de pull requests",
   "3619911bbdb05fc1": "Último selecionado",
+  "ae0b91ed52736998": "Usa o commit mais recente do branch remoto rastreado pelo branch base, mesmo que o nome seja diferente. Caso contrário, usa o branch de mesmo nome no origin. Usa seu branch local se esse branch remoto não existir.",
+  "81f82840d9589bc9": "Redefinir \"Novos worktrees começam a partir do remoto\" para o padrão",
+  "f68e05c50f67ab91": "Iniciar novos worktrees do remoto por padrão",
   "87717de46afcdaed": "Como os novos worktrees deste projeto preenchem os submódulos git.",
   "3212b4d0725a27c7": "Como os novos worktrees preenchem os submódulos git. Os projetos e o t3.json deles podem substituir isso.",
   "74a80f6d7962be21": "Redefinir os submódulos de worktrees para o padrão",
@@ -11860,9 +11871,6 @@
   ],
   "625f25278bc683ba": "Ambiente escolhido (indisponível)",
   "e69e34d4f44d4136": "Integrado",
-  "ae0b91ed52736998": "Usa o commit mais recente do branch remoto rastreado pelo branch base, mesmo que o nome seja diferente. Caso contrário, usa o branch de mesmo nome no origin. Usa seu branch local se esse branch remoto não existir.",
-  "81f82840d9589bc9": "Redefinir \"Novos worktrees começam a partir do remoto\" para o padrão",
-  "f68e05c50f67ab91": "Iniciar novos worktrees do remoto por padrão",
   "9fe97e290e08f82f": "Criação",
   "10e3b1efa85ed4b3": "Branches",
   "eb61b42f989896b8": "{domains} e {last}",
@@ -12269,16 +12277,18 @@
   "e9ced65134f2f36c": "Despertar thread agora",
   "a8f30f631e2b010e": "Aguardando sincronização com o ambiente",
   "374dac09151d4578": "Pendente",
-  "831f44ef429f83f7": [
-    "Last activity ",
+  "8b46392f4839235d": [
+    "Last activity",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "44f010f9be4efa2c": [
-    "Created ",
+  "b1bc83754c0c1f5c": [
+    "Created",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",

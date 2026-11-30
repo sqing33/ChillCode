@@ -1818,6 +1818,74 @@ export function summarizeT3ToolCalls(
       }
       break;
     }
+    case "comparison-start": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Started {count} comparison group} other {Started {count} comparison groups}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to start {count} comparison group} other {Tried to start {count} comparison groups}}",
+              { count },
+            ),
+          );
+      break;
+    }
+    case "comparison-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Read {count} comparison group} other {Read {count} comparison groups}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to read {count} comparison group} other {Tried to read {count} comparison groups}}",
+              { count },
+            ),
+          );
+      break;
+    }
+    case "comparison-add": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Added {count} comparison member} other {Added {count} comparison members}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to add {count} comparison member} other {Tried to add {count} comparison members}}",
+              { count },
+            ),
+          );
+      break;
+    }
+    case "comparison-merge": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Got merge material for {count} comparison group} other {Got merge material for {count} comparison groups}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to get merge material for {count} comparison group} other {Tried to get merge material for {count} comparison groups}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "review-pr": {
       const count = selected.length;
       label = done

@@ -389,6 +389,14 @@
   "39949fd3853031e5": "{count, plural, one {Impossible de relancer {count} vérification} other {Impossible de relancer {count} vérifications}}",
   "15d8d7174c79fc23": "{count, plural, one {{count} vérification relancée} other {{count} vérifications relancées}}",
   "24d802debbab31e0": "{rerun, plural, one {{rerun} vérification relancée, {refused} refusées} other {{rerun} vérifications relancées, {refused} refusées}}",
+  "ecd9910a5be21b56": "{count, plural, one {{count} groupe de comparaison démarré} other {{count} groupes de comparaison démarrés}}",
+  "25657cf9717ec707": "{count, plural, one {Impossible de démarrer {count} groupe de comparaison} other {Impossible de démarrer {count} groupes de comparaison}}",
+  "9a9c3b9505b519af": "{count, plural, one {{count} groupe de comparaison lu} other {{count} groupes de comparaison lus}}",
+  "98f70252312821fd": "{count, plural, one {Impossible de lire {count} groupe de comparaison} other {Impossible de lire {count} groupes de comparaison}}",
+  "e557aee7c54cb057": "{count, plural, one {{count} membre de comparaison ajouté} other {{count} membres de comparaison ajoutés}}",
+  "893f3c071bb4067b": "{count, plural, one {Impossible d'ajouter {count} membre de comparaison} other {Impossible d'ajouter {count} membres de comparaison}}",
+  "997372a6cab59988": "{count, plural, one {Matériel de fusion obtenu pour {count} groupe de comparaison} other {Matériel de fusion obtenu pour {count} groupes de comparaison}}",
+  "a459b2ed56ae1409": "{count, plural, one {Impossible d'obtenir le matériel de fusion pour {count} groupe de comparaison} other {Impossible d'obtenir le matériel de fusion pour {count} groupes de comparaison}}",
   "8146ee71f7426683": "{count, plural, one {{count} pull request relue} other {{count} pull requests relues}}",
   "638678077ba2e050": "{count, plural, one {Tentative de revue de {count} pull request} other {Tentative de revue de {count} pull requests}}",
   "420bea546d5f8802": "Fil copié",
@@ -9289,6 +9297,9 @@
   "643c435693e92025": "Revenir à la dernière sélection",
   "9290d5de050e5302": "Méthode de fusion par défaut des pull requests",
   "3619911bbdb05fc1": "Dernière sélection",
+  "ae0b91ed52736998": "Utilise le dernier commit de la branche distante suivie par la branche de base, même si son nom diffère. Sinon, utilise la branche du même nom sur origin. Utilise votre branche locale si cette branche distante n’existe pas.",
+  "81f82840d9589bc9": "Réinitialiser le démarrage des nouveaux worktrees depuis le remote à la valeur par défaut",
+  "f68e05c50f67ab91": "Faire partir les nouveaux worktrees du distant par défaut",
   "87717de46afcdaed": "Comment les nouveaux worktrees de ce projet remplissent les sous-modules git.",
   "3212b4d0725a27c7": "Comment les nouveaux worktrees remplissent les sous-modules git. Les projets et leur t3.json peuvent le remplacer.",
   "74a80f6d7962be21": "Réinitialiser les sous-modules des worktrees à la valeur par défaut",
@@ -11860,9 +11871,6 @@
   ],
   "625f25278bc683ba": "Environnement choisi (indisponible)",
   "e69e34d4f44d4136": "Intégrées",
-  "ae0b91ed52736998": "Utilise le dernier commit de la branche distante suivie par la branche de base, même si son nom diffère. Sinon, utilise la branche du même nom sur origin. Utilise votre branche locale si cette branche distante n’existe pas.",
-  "81f82840d9589bc9": "Réinitialiser le démarrage des nouveaux worktrees depuis le remote à la valeur par défaut",
-  "f68e05c50f67ab91": "Faire partir les nouveaux worktrees du distant par défaut",
   "9fe97e290e08f82f": "Création",
   "10e3b1efa85ed4b3": "Branches",
   "eb61b42f989896b8": "{domains} et {last}",
@@ -12269,16 +12277,18 @@
   "e9ced65134f2f36c": "Réveiller le fil maintenant",
   "a8f30f631e2b010e": "En attente de synchronisation avec son environnement",
   "374dac09151d4578": "En attente",
-  "831f44ef429f83f7": [
-    "Last activity ",
+  "8b46392f4839235d": [
+    "Last activity",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "44f010f9be4efa2c": [
-    "Created ",
+  "b1bc83754c0c1f5c": [
+    "Created",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
