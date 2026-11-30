@@ -735,8 +735,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     <ComposerInlineControl
       size={usesLargeControls ? "large" : "regular"}
       icon="text.bubble"
-      label={gt("T3 prompts", {
-        $context: "Composer toggle that turns off T3 prompt and tool injection",
+      label={gt("Chill Code 工具注入", {
+        $context: "Composer toggle that turns off Chill Code prompt and tool injection",
       })}
       selected={t3InstructionsEnabled}
       iconOnly={!compactEditor.isExpanded}
@@ -744,8 +744,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       disabled={!props.canOperateThread}
       accessibilityHint={
         t3InstructionsEnabled
-          ? gt("Turns off T3 prompt and tool injection for this thread")
-          : gt("Turns on T3 prompt and tool injection for this thread")
+          ? gt("Turns off Chill Code prompt and tool injection for this thread")
+          : gt("Turns on Chill Code prompt and tool injection for this thread")
       }
       onPress={() => props.onSetT3Instructions?.(!t3InstructionsEnabled)}
     />

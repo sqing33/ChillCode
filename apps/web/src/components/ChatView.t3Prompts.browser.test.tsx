@@ -35,7 +35,7 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 }));
 
 // Its own file: the app's shell subscription outlives a test, and it must list this thread.
-it("the T3 prompts chip turns T3 prompt injection off and back on for the thread", async () => {
+it("the Chill Code 工具注入 chip turns prompt injection off and back on for the thread", async () => {
   const thread = threadWithHistory("thread-t3-prompts", 1);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   __setClientSettingsForTests({
@@ -55,7 +55,7 @@ it("the T3 prompts chip turns T3 prompt injection off and back on for the thread
   const t3InstructionSets = () =>
     dispatchedCommands().filter((command) => command.type === "thread.t3-instructions.set");
 
-  const onChip = page.getByRole("button", { name: "T3 prompts on", exact: true });
+  const onChip = page.getByRole("button", { name: "Chill Code 工具注入 on", exact: true });
   await expect.element(onChip).toHaveAttribute("aria-pressed", "true");
   await onChip.click();
   await vi.waitFor(() =>
@@ -64,7 +64,7 @@ it("the T3 prompts chip turns T3 prompt injection off and back on for the thread
     ]),
   );
 
-  const offChip = page.getByRole("button", { name: "T3 prompts off", exact: true });
+  const offChip = page.getByRole("button", { name: "Chill Code 工具注入 off", exact: true });
   await expect.element(offChip).toHaveAttribute("aria-pressed", "false");
   await offChip.click();
   await vi.waitFor(() =>

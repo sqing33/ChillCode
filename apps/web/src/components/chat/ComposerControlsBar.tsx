@@ -263,13 +263,13 @@ export function ComposerControlsBar(props: {
       ? draftT3InstructionsEnabled
       : activeThread?.t3InstructionsEnabled !== false;
   const t3PromptsStateLabel = t3InstructionsEnabled
-    ? gt("T3 prompts on", {
+    ? gt("Chill Code 工具注入 on", {
         $context:
-          "Composer chip tooltip and accessible label while T3's injected prompts and tools are on",
+          "Composer chip tooltip and accessible label while Chill Code's injected prompts and tools are on",
       })
-    : gt("T3 prompts off", {
+    : gt("Chill Code 工具注入 off", {
         $context:
-          "Composer chip tooltip and accessible label while T3's injected prompts and tools are off",
+          "Composer chip tooltip and accessible label while Chill Code's injected prompts and tools are off",
       });
   // A draft has no thread to command yet; its choice rides along with `thread.create`.
   const t3PromptsToggle =
@@ -297,9 +297,9 @@ export function ComposerControlsBar(props: {
         >
           <ComposerControlIcon icon={FileTextIcon} size={controlSize} />
           <span data-composer-control-label>
-            {gt("T3 prompts", {
+            {gt("Chill Code 工具注入", {
               $context:
-                "Composer chip that toggles T3's injected prompts and tools for this thread",
+                "Composer chip that toggles Chill Code's injected prompts and tools for this thread",
             })}
           </span>
         </TooltipTrigger>
