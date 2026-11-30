@@ -1,0 +1,162 @@
+# Builds the Windows x64 desktop installer and publishes it to a GitHub release.
+#
+# Standalone on purpose: it uses a stock GitHub Windows runner and needs none of the
+# upstream release pipeline's Blacksmith runners or secrets. It builds from source on
+# Windows, so Rust and the MSVC toolchain are used natively rather than cross-compiled.
+#
+#   gh workflow run build-windows-installer.yml -f tag=v0.1.12 -f draft=true
+#   gh run watch
+#
+# The installer is unsigned. SmartScreen will warn on first launch; choose
+# "More info" -> "Run anyway".
+
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update, for example v0.1.12"
+        required: true
+        type: string
+      draft:
+        description: "Create the release as a draft instead of publishing it"
+        required: false
+        default: false
+        type: boolean
+      prerelease:
+        description: "Mark the release as a prerelease"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-installer-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Windows x64 installer
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # The vendored reference tree is not needed to build and is slow to write.
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+          submodules: false
+
+      - name: Read version from apps/desktop
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=${{ inputs.tag }}" >> $env:GITHUB_OUTPUT
+
+      # preflightWindowsDesktopBuild checks for VC.Tools.x86.x64, the Windows SDK, and the
+      # Spectre libs. The hosted image ships the first two; Spectre must be added.
+      - name: Install MSVC Spectre libraries
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (!(Test-Path $vswhere)) { throw "vswhere.exe not found; the runner has no Visual Studio install." }
+          $install = & $vswhere -latest -products * -property installationPath
+          if (!$install) { throw "vswhere found no Visual Studio installation." }
+          Write-Host "Visual Studio at: $install"
+          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
+          if (!(Test-Path $installer)) { throw "vs_installer.exe not found." }
+          & $installer modify `
+            --installPath "$install" `
+            --add Microsoft.VisualStudio.Component.VC.14.42.17.5.Spectre.x86.x64 `
+            --add Microsoft.VisualStudio.Component.VC.14.42.17.5.Spectre.ARM64 `
+            --quiet --norestart --nocache
+          $exit = $LASTEXITCODE
+          # 3010 means "reboot required", which is fine for a build agent.
+          if ($exit -ne 0 -and $exit -ne 3010) { throw "vs_installer modify failed with exit code $exit" }
+
+      - name: Install Rust and the Windows MSVC target
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+          rustc --version
+          cargo --version
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          run-install: false
+
+      - name: Install dependencies
+        shell: pwsh
+        run: vp install
+
+      - name: Ensure the Electron runtime
+        shell: pwsh
+        run: vp run --filter "@t3tools/desktop" ensure:electron
+
+      # dist:desktop:win runs `vp run build:desktop` itself, so no separate build step and
+      # no --skip-build. Unsigned: no --signed, so no Azure Trusted Signing secrets needed.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          vp run dist:desktop:win -- --build-version "${{ steps.version.outputs.version }}" --arch x64 --verbose
+        env:
+          # Keep any signing credentials out of electron-builder, which treats empty
+          # signing variables as enabled.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: List built artifacts
+        shell: pwsh
+        run: Get-ChildItem -Recurse release | Select-Object FullName, Length
+
+      - name: Upload the installer as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chill-code-windows-x64-${{ steps.version.outputs.version }}
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          $assets = @()
+          $assets += Get-ChildItem release -Filter *.exe -ErrorAction SilentlyContinue
+          $assets += Get-ChildItem release -Filter *.blockmap -ErrorAction SilentlyContinue
+          if (Test-Path release/latest.yml) { $assets += Get-Item release/latest.yml }
+          if ($assets.Count -eq 0) { throw "No installer found in release/." }
+
+          $args = @('release', 'create', $env:TAG, '--title', $env:TAG, '--notes', 'Unsigned Windows x64 installer built from source. SmartScreen will warn on first launch.')
+          foreach ($asset in $assets) { $args += $asset.FullName }
+          if ($env:DRAFT -eq 'true') { $args += '--draft' }
+          if ($env:PRERELEASE -eq 'true') { $args += '--prerelease' }
+
+          gh @args --repo $env:GITHUB_REPOSITORY --verify-tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            # The release already exists; replace its assets with this build's.
+            Write-Host "Release $($env:TAG) exists; uploading assets with --clobber."
+            $upload = @('release', 'upload', $env:TAG)
+            foreach ($asset in $assets) { $upload += $asset.FullName }
+            $upload += '--clobber'
+            gh @upload --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+          }
