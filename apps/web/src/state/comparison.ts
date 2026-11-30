@@ -1,15 +1,9 @@
-import { requestGuarded } from "@t3tools/client-runtime/rpc";
-import { createEnvironmentQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import {
   presentThreadShell,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import {
-  EnvironmentId,
-  ThreadId,
-  WS_METHODS,
-  type ComparisonGetGroupInput,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, WS_METHODS } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -20,13 +14,10 @@ import { environmentThreadShells } from "./threads";
 /**
  * The comparison group a thread belongs to. The read answers with member shells only, so the
  * panel never subscribes to a member's transcript.
- *
- * The method is a guarded read, so it goes through `requestGuarded` rather than the plain
- * request the query family uses.
  */
-export const comparisonGroup = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
+export const comparisonGroup = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
   label: "environment-data:comparison:get-group",
-  execute: (input: ComparisonGetGroupInput) => requestGuarded(WS_METHODS.comparisonGetGroup, input),
+  tag: WS_METHODS.comparisonGetGroup,
   staleTimeMs: 5_000,
   idleTtlMs: 60_000,
 });
