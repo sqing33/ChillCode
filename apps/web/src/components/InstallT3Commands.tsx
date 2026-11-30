@@ -6,6 +6,8 @@ import { CommandBlock } from "./CommandBlock";
 /**
  * Setup steps for another computer: install `t3`, then run `command`. Both installers are shown
  * because the browser showing this is often not the computer being set up.
+ *
+ * This fork publishes no hosted install script, so the steps are build-from-source.
  */
 export function InstallT3Commands({
   command,
@@ -17,9 +19,9 @@ export function InstallT3Commands({
   return (
     <div className={cn("space-y-2", className)}>
       <p className="text-xs text-muted-foreground">macOS, Linux</p>
-      <CommandBlock command="curl -fsSL https://t3.codes/install.sh | sh" />
+      <CommandBlock command="git clone https://github.com/sqing33/ChillCode && cd ChillCode && pnpm install && pnpm build:desktop" />
       <p className="text-xs text-muted-foreground">Windows (PowerShell)</p>
-      <CommandBlock command="irm https://t3.codes/install.ps1 | iex" />
+      <CommandBlock command="git clone https://github.com/sqing33/ChillCode; cd ChillCode; pnpm install; pnpm build:desktop" />
       <p className="text-xs text-muted-foreground">
         <T>Then</T>
       </p>
