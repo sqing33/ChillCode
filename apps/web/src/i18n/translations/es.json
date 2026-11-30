@@ -3286,10 +3286,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3301,10 +3298,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -12238,8 +12232,6 @@
   "27727bda79d97ffa": "Solo se pueden añadir carpetas como proyectos",
   "eb9f51eb8bd8a43c": "Suelta archivos en un hilo para adjuntarlos.",
   "671a8b8ab44e83e2": "Suelta carpetas para añadir proyectos",
-  "eeb41caa238af343": "Mostrar menos proyectos",
-  "bf17621f80060e87": "{count, plural, one {Mostrar {count} proyecto más} other {Mostrar {count} proyectos más}}",
   "2c3bb8ccf6c38078": "Descartar aviso de actualización del proveedor",
   "3cef7762c22f5fb1": "Descartar hasta que cambie el estado del proveedor",
   "0f90824868d6c3af": "Nuevo hilo ({shortcut})",

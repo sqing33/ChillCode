@@ -3286,10 +3286,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "sur l’ordinateur qui a ouvert cette page"
-      ]
+      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3301,10 +3298,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quiconque l’exécute obtient cet accès"
-      ]
+      "c": [" ", "· quiconque l’exécute obtient cet accès"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -12243,8 +12237,6 @@
   "27727bda79d97ffa": "Seuls des dossiers peuvent être ajoutés comme projets",
   "eb9f51eb8bd8a43c": "Déposez des fichiers sur un fil pour les joindre.",
   "671a8b8ab44e83e2": "Déposez des dossiers pour ajouter des projets",
-  "eeb41caa238af343": "Afficher moins de projets",
-  "bf17621f80060e87": "{count, plural, one {Afficher {count} projet de plus} other {Afficher {count} projets de plus}}",
   "2c3bb8ccf6c38078": "Ignorer l’avis de mise à jour du fournisseur",
   "3cef7762c22f5fb1": "Ignorer jusqu’au prochain changement de statut du fournisseur",
   "0f90824868d6c3af": "Nouveau fil ({shortcut})",

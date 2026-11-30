@@ -3286,10 +3286,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3301,10 +3298,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -12253,8 +12247,6 @@
   "27727bda79d97ffa": "Only folders can be added as projects",
   "eb9f51eb8bd8a43c": "Drop files on a thread to attach them.",
   "671a8b8ab44e83e2": "Drop folders to add projects",
-  "eeb41caa238af343": "Show fewer projects",
-  "bf17621f80060e87": "{count, plural, one {Show {count} more project} other {Show {count} more projects}}",
   "2c3bb8ccf6c38078": "Dismiss provider update notice",
   "3cef7762c22f5fb1": "Dismiss until provider status changes",
   "0f90824868d6c3af": "New thread ({shortcut})",

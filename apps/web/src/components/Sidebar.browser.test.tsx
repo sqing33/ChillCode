@@ -575,36 +575,31 @@ describe("sidebar settled pagination", () => {
   });
 });
 
-describe("sidebar project folder overflow", () => {
-  const PROJECT_FOLDERS_EXPANDED_KEY = "t3code:sidebar:project-folders-expanded";
+describe("sidebar project folder thread folding", () => {
+  const FOLDER_THREADS_EXPANDED_KEY = "t3code:sidebar:folder-threads-expanded";
 
   // The stack belongs to the test: a `using` inside this helper would dispose on return
   // and hand the settings back before the render.
-  function setupFolders(
-    stack: DisposableStack,
-    count: number,
-    options: { readonly openProjectIndex?: number } = {},
-  ) {
+  function setupFolder(stack: DisposableStack, threadCount: number, openIndex = 0) {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
-    const previousExpanded = window.localStorage.getItem(PROJECT_FOLDERS_EXPANDED_KEY);
+    const previousExpanded = window.localStorage.getItem(FOLDER_THREADS_EXPANDED_KEY);
     stack.defer(() => {
-      if (previousExpanded === null) window.localStorage.removeItem(PROJECT_FOLDERS_EXPANDED_KEY);
-      else window.localStorage.setItem(PROJECT_FOLDERS_EXPANDED_KEY, previousExpanded);
+      if (previousExpanded === null) window.localStorage.removeItem(FOLDER_THREADS_EXPANDED_KEY);
+      else window.localStorage.setItem(FOLDER_THREADS_EXPANDED_KEY, previousExpanded);
     });
-    window.localStorage.removeItem(PROJECT_FOLDERS_EXPANDED_KEY);
+    window.localStorage.removeItem(FOLDER_THREADS_EXPANDED_KEY);
 
-    const projects = Array.from({ length: count }, (_, index) => project(`p${index}`));
-    const threads = projects.map((candidate, index) => threadShell(candidate.id, index));
-    const openIndex = options.openProjectIndex ?? 0;
+    const only = project("solo");
+    const threads = Array.from({ length: threadCount }, (_, index) => threadShell(only.id, index));
     const threadRef = scopeThreadRef(threads[openIndex]!.environmentId, threads[openIndex]!.id);
-    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(projects[0]!.environmentId);
-    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([projects[0]!.environmentId]);
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(only.environmentId);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([only.environmentId]);
     vi.mocked(useServerConfigs).mockReturnValue(
       new Map([
         [
-          projects[0]!.environmentId,
+          only.environmentId,
           {
             scratchWorkspaceRoot: null,
             shellThreadFamilies: false,
@@ -612,7 +607,7 @@ describe("sidebar project folder overflow", () => {
         ],
       ]),
     );
-    vi.mocked(useProjects).mockReturnValue(projects);
+    vi.mocked(useProjects).mockReturnValue([only]);
     vi.mocked(useQuietThreadShells).mockReturnValue(threads);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -626,66 +621,126 @@ describe("sidebar project folder overflow", () => {
     });
   }
 
-  // The folder label is uppercased by CSS; compare the text the markup carries.
-  const folderNames = (screen: { container: HTMLElement }) =>
-    Array.from(screen.container.querySelectorAll('[data-testid="sidebar-project-folder"]')).map(
-      (row) => row.querySelector("span")?.textContent?.trim().toLowerCase() ?? "",
-    );
   const overflowRow = (screen: { container: HTMLElement }) =>
-    screen.container.querySelector('[data-sidebar-row="projects:more"]');
+    screen.container.querySelector('[data-sidebar-row="folder:solo:more"]');
+  const listedThreadTitles = (screen: { container: HTMLElement }) =>
+    Array.from(screen.container.querySelectorAll("[data-thread-item]"))
+      .map((row) => row.textContent ?? "")
+      .filter((text) => text.includes("Thread "));
 
-  it("shows no overflow row within the limit", async () => {
+  it("shows no row when a folder is within the limit", async () => {
     using stack = new DisposableStack();
-    setupFolders(stack, 5);
+    setupFolder(stack, 5);
     await using screen = await render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
 
-    expect(folderNames(screen)).toHaveLength(5);
+    expect(listedThreadTitles(screen)).toHaveLength(5);
     expect(overflowRow(screen)).toBeNull();
   });
 
-  it("folds folders past the limit behind one row and lists them on click", async () => {
+  it("folds a folder's threads past the limit and lists them on click", async () => {
     using stack = new DisposableStack();
-    setupFolders(stack, 8);
+    setupFolder(stack, 8);
     await using screen = await render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
 
-    expect(folderNames(screen)).toHaveLength(5);
-    const more = screen.getByRole("button", { name: "Show 3 more projects", exact: true });
+    // The open thread is the first one, so the folder lists exactly the limit.
+    expect(listedThreadTitles(screen)).toHaveLength(5);
+    const more = screen.getByRole("button", { name: "Show 3 more", exact: true });
     await expect.element(more).toBeInTheDocument();
-    // A folded folder's threads must not stay in the list, or a jump would land off-screen.
+    // A folded thread must not stay in the list, or a jump would land off-screen.
     expect(screen.container.textContent).not.toContain("Thread 6");
 
     await userEvent.click(more);
-    expect(folderNames(screen)).toHaveLength(8);
+    expect(listedThreadTitles(screen)).toHaveLength(8);
     await expect.element(screen.getByText("Thread 6").first()).toBeInTheDocument();
 
     // The way in needs a way out.
-    const fewer = screen.getByRole("button", { name: "Show fewer projects", exact: true });
+    const fewer = screen.getByRole("button", { name: "Show fewer", exact: true });
     await userEvent.click(fewer);
-    expect(folderNames(screen)).toHaveLength(5);
+    expect(listedThreadTitles(screen)).toHaveLength(5);
   });
 
-  it("keeps the open thread's folder listed when it falls past the limit", async () => {
+  it("keeps the open thread listed when it falls past the limit", async () => {
     using stack = new DisposableStack();
-    setupFolders(stack, 8, { openProjectIndex: 6 });
+    setupFolder(stack, 8, 6);
     await using screen = await render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
 
-    // Five from the head plus the one holding the open thread, which leaves two to reveal.
-    expect(folderNames(screen)).toEqual(["p0", "p1", "p2", "p3", "p4", "p6"]);
+    // Five from the head plus the open one, which leaves two to reveal.
+    expect(listedThreadTitles(screen)).toHaveLength(6);
     await expect
-      .element(screen.getByRole("button", { name: "Show 2 more projects", exact: true }))
+      .element(screen.getByRole("button", { name: "Show 2 more", exact: true }))
       .toBeInTheDocument();
     await expect.element(screen.getByText("Thread 6").first()).toBeInTheDocument();
+  });
+
+  it("folds each folder on its own", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    window.localStorage.removeItem(FOLDER_THREADS_EXPANDED_KEY);
+    const busy = project("busy");
+    const quiet = project("quiet");
+    const busyThreads = Array.from({ length: 8 }, (_, index) => threadShell(busy.id, index));
+    const quietThreads = Array.from({ length: 8 }, (_, index) => threadShell(quiet.id, 10 + index));
+    const threadRef = scopeThreadRef(busyThreads[0]!.environmentId, busyThreads[0]!.id);
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(busy.environmentId);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([busy.environmentId]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          busy.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useProjects).mockReturnValue([busy, quiet]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([...busyThreads, ...quietThreads]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    // Both folders keep all their own rows; folding one must not touch the other.
+    expect(listedThreadTitles(screen)).toHaveLength(10);
+    const rows = screen.container.querySelectorAll('[data-sidebar-row$=":more"]');
+    expect(rows).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show 3 more", exact: true }).first());
+    // Only the clicked folder lists its tail; the other still hides three. The opened
+    // folder keeps its row so it can fold back, now reading "Show fewer".
+    expect(listedThreadTitles(screen)).toHaveLength(13);
+    await expect
+      .element(screen.getByRole("button", { name: "Show fewer", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Show 3 more", exact: true }))
+      .toBeInTheDocument();
   });
 });
