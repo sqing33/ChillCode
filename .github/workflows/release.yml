@@ -1,14 +1,8 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*.*.*"
-      - "!v*-nightly.*"
-      - "!v*-preview.*"
-  schedule:
-    # Avoid minute zero, when GitHub scheduled jobs are busiest.
-    - cron: "8,38 * * * *"
+  # Fork: no automatic tag or scheduled releases. This repository publishes nothing; Windows
+  # installers come from build-windows-installer.yml instead.
   workflow_dispatch:
     inputs:
       channel:

@@ -1,9 +1,8 @@
 name: Deploy T3 Connect relay
 
 on:
-  push:
-    branches:
-      - main
+  # Fork: no automatic push runs. Deploying needs the upstream Cloudflare secrets, which this
+  # repository does not have.
   # Redeploys main after a variable or secret change. Alchemy redeploys the
   # Worker when a value it reads changes, so force is rarely needed.
   workflow_dispatch:
