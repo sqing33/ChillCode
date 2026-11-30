@@ -3287,7 +3287,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
+      "c": [
+        " ",
+        "auf dem Computer, der diese Seite geöffnet hat"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3299,7 +3302,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
+      "c": [
+        " ",
+        "· wer es ausführt, erhält diesen Zugriff"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -12219,9 +12225,9 @@
   "8d7631ea8e21d4f8": "Tastenkürzel drücken…",
   "d39dd343104c5458": "Tastenkürzel ändern",
   "9c73aa0c2e2b4e7d": "Tastenkürzel wählen",
-  "e4b520ed7e98312b": "Select all",
-  "a9634091ec2c3105": "Clear",
-  "a1883110fcefdcac": "Delete",
+  "045741aa62df51f8": "All",
+  "5d0c71caa8f328b0": "Clear",
+  "da49b8271b9dffa0": "Delete",
   "300a948f90c4d75c": "Zurück",
   "2a50e229df85d553": "Vorwärts",
   "7e6dc62482227218": "Chill-Code-Startseite",

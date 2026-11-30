@@ -3286,7 +3286,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "en el ordenador que abrió esta página"]
+      "c": [
+        " ",
+        "en el ordenador que abrió esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3298,7 +3301,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quien lo ejecute obtiene este acceso"]
+      "c": [
+        " ",
+        "· quien lo ejecute obtiene este acceso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -12212,9 +12218,9 @@
   "8d7631ea8e21d4f8": "Pulsa el atajo…",
   "d39dd343104c5458": "Cambiar atajo",
   "9c73aa0c2e2b4e7d": "Elegir atajo",
-  "e4b520ed7e98312b": "Select all",
-  "a9634091ec2c3105": "Clear",
-  "a1883110fcefdcac": "Delete",
+  "045741aa62df51f8": "All",
+  "5d0c71caa8f328b0": "Clear",
+  "da49b8271b9dffa0": "Delete",
   "300a948f90c4d75c": "Atrás",
   "2a50e229df85d553": "Adelante",
   "7e6dc62482227218": "Inicio de Chill Code",

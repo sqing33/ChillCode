@@ -3020,13 +3020,13 @@
   "08f5b642746eebbe": "取消置顶会话“{title}”？",
   "bc574b901d06687c": "这会将会话移出置顶区域。",
   "b4f6775203e9d0bc": "会话已删除，但跳转失败",
-  "60768244bbfddd2a": "This path is not a Git repository, so its work cannot be checked.",
-  "45b5c41ec677ce36": "This worktree has changes that were never committed.",
-  "94f7a0024b0b36bc": "This worktree's divergence from the default branch could not be read.",
-  "d2a6f5b09443aba6": "{count, plural, one {This branch has {count} commit not merged into the default branch.} other {This branch has {count} commits not merged into the default branch.}}",
-  "c7be9af62feff8fb": "This worktree has the default branch checked out.",
-  "86d6d2d372fb621e": "This worktree's Git status could not be read.",
-  "e0d3611836305867": "This worktree's changes are already on the default branch.",
+  "60768244bbfddd2a": "此路径不是 Git 仓库，无法确认其中的改动。",
+  "45b5c41ec677ce36": "此工作树有尚未提交的改动。",
+  "94f7a0024b0b36bc": "无法读取此工作树相对默认分支的差异。",
+  "d2a6f5b09443aba6": "{count, plural, other {此分支有 {count} 个 commit 尚未合并到默认分支。}}",
+  "c7be9af62feff8fb": "此工作树检出的是默认分支。",
+  "86d6d2d372fb621e": "无法读取此工作树的 Git 状态。",
+  "e0d3611836305867": "此工作树的改动都已在默认分支上。",
   "2e48bc42b04612ab": "无法撤销归档",
   "241a9d368c292ddb": "此会话是唯一关联到该工作树的会话：",
   "4cce2f30bd1d0d0f": "同时删除工作树？",
@@ -3038,9 +3038,9 @@
   "6c7cf4790065f7ed": "无法撤销取消置顶",
   "43073cef5cd7321c": "无法撤销收尾",
   "61b715e068806a25": "删除会话“此会话”？",
-  "84cebd4583fac67f": "{count, plural, one {This worktree's changes are already on the default branch.} other {These {count} worktrees' changes are already on the default branch.}}",
-  "8d0ce58c8ad7c011": "Delete them too?",
-  "40d8c154caf7a0ca": "Delete this worktree anyway?",
+  "84cebd4583fac67f": "{count, plural, other {这 {count} 个工作树的改动都已在默认分支上。}}",
+  "8d0ce58c8ad7c011": "要一并删除吗？",
+  "40d8c154caf7a0ca": "仍然删除此工作树吗？",
   "4fa610c76542a4c0": "侧边栏已显示",
   "9dddd0641bbf697d": "侧边栏已隐藏",
   "5ff49c8addea4bf3": "文件太大，无法复制。",
@@ -3290,7 +3290,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "位于打开此页面的计算机上"]
+      "c": [
+        " ",
+        "位于打开此页面的计算机上"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3302,7 +3305,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 运行它的任何人都会获得此访问权限"]
+      "c": [
+        " ",
+        "· 运行它的任何人都会获得此访问权限"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
@@ -12241,9 +12247,9 @@
   "8d7631ea8e21d4f8": "按下快捷键…",
   "d39dd343104c5458": "更改快捷键",
   "9c73aa0c2e2b4e7d": "选择快捷键",
-  "e4b520ed7e98312b": "Select all",
-  "a9634091ec2c3105": "Clear",
-  "a1883110fcefdcac": "Delete",
+  "045741aa62df51f8": "All",
+  "5d0c71caa8f328b0": "清除",
+  "da49b8271b9dffa0": "删除",
   "300a948f90c4d75c": "后退",
   "2a50e229df85d553": "前进",
   "7e6dc62482227218": "Chill Code 首页",
@@ -12286,7 +12292,7 @@
   "37ffec8201f153c1": "失败",
   "984b361806ce8d25": "已唤醒",
   "c6e8abc00ae470d2": "完成",
-  "c9b8ba8a41e3728a": "Select thread",
+  "c9b8ba8a41e3728a": "选择会话",
   "353b08f4363dbb2c": "待同步",
   "f31a95961de19433": "议题 {key}：{title}，{state}",
   "2dd9d295c882ef65": "{count, plural, other {{count} 个关联议题}}",

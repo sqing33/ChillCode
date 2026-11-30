@@ -69,7 +69,7 @@ it("selects every shown thread and clears, without reaching a row that is not sh
       .getState()
       .toggleThread(scopedThreadKey(scopeThreadRef(environmentId, threads[0]!.id)));
   });
-  await userEvent.click(screen.getByRole("button", { name: "Select all" }));
+  await userEvent.click(screen.getByRole("button", { name: "All" }));
   await expect.element(screen.getByText("2 selected")).toBeInTheDocument();
   expect(
     useThreadSelectionStore

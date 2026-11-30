@@ -4,7 +4,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { memo } from "react";
 
-import { cn } from "~/lib/utils";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 
 /**
@@ -32,16 +31,13 @@ export const SettledSelectionBar = memo(function SettledSelectionBar(props: {
 
   return (
     <li data-thread-selection-safe className="list-none px-0.5 pb-1">
-      <div
-        className={cn(
-          "flex h-8 items-center gap-1 rounded-md border border-primary/28 bg-primary/10 px-2 text-xs",
-        )}
-      >
-        <span className="mr-auto font-medium text-primary tabular-nums">
+      <div className="flex h-8 items-center gap-1 rounded-md border border-primary/28 bg-primary/10 px-2 text-xs">
+        <span className="mr-auto truncate font-medium text-primary tabular-nums">
           {gt("{count, plural, one {{count} selected} other {{count} selected}}", {
             count: selectedShownKeys.length,
           })}
         </span>
+        {/* Fixed labels: a wrapped button grows the bar and misaligns the rest. */}
         <button
           type="button"
           onClick={() => {
@@ -49,16 +45,16 @@ export const SettledSelectionBar = memo(function SettledSelectionBar(props: {
               if (!selectedThreadKeys.has(key)) toggleThread(key);
             }
           }}
-          className="cursor-pointer rounded-sm px-2 py-1 text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="shrink-0 cursor-pointer rounded-sm px-2 py-1 whitespace-nowrap text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          {gt("Select all", { $context: "select every listed thread" })}
+          {gt("All")}
         </button>
         <button
           type="button"
           onClick={clearSelection}
-          className="cursor-pointer rounded-sm px-2 py-1 text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="shrink-0 cursor-pointer rounded-sm px-2 py-1 whitespace-nowrap text-sidebar-foreground/80 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          {gt("Clear", { $context: "clear the thread selection" })}
+          {gt("Clear")}
         </button>
         <button
           type="button"
@@ -74,9 +70,9 @@ export const SettledSelectionBar = memo(function SettledSelectionBar(props: {
               }),
             )
           }
-          className="cursor-pointer rounded-sm px-2 py-1 text-destructive-foreground outline-none hover:bg-destructive/12 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
+          className="shrink-0 cursor-pointer rounded-sm px-2 py-1 whitespace-nowrap text-destructive-foreground outline-none hover:bg-destructive/12 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
         >
-          {gt("Delete", { $context: "verb, delete the selected threads" })}
+          {gt("Delete")}
         </button>
       </div>
     </li>
