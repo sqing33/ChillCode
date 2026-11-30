@@ -12,6 +12,8 @@ import {
   makeCodexTurnTokenUsageState,
   getCodexTurnAccumulator,
   accumulateCodexTurnTokenUsage,
+  beginCodexTurnTiming,
+  markCodexTurnFirstToken,
   completeCodexTurnTokenUsage,
   type CodexTurnTokenUsageState,
 } from "../../provider/CodexTurnTokenUsage.ts";
@@ -2355,7 +2357,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
           return state;
         };
-        const beginTurnTokenUsage = (context: ActiveCodexTurnContext) => {
+        const beginTurnTokenUsage = (context: ActiveCodexTurnContext, nowMs: number) => {
           const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
           if (!nativeThreadId) return;
           const state = usageStateForThread(nativeThreadId);
@@ -2364,6 +2366,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             state.activeTurnId = context.nativeTurnId;
             getCodexTurnAccumulator(state, context.nativeTurnId);
           }
+          beginCodexTurnTiming(state, context.nativeTurnId, nowMs);
+        };
+        const markTurnFirstToken = (context: ActiveCodexTurnContext, now: DateTime.Utc) => {
+          const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
+          if (!nativeThreadId) return;
+          markCodexTurnFirstToken(
+            usageStateForThread(nativeThreadId),
+            context.nativeTurnId,
+            DateTime.toEpochMillis(now),
+          );
         };
         const markSubagentUsage = (context: ActiveCodexTurnContext) => {
           const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
@@ -2835,7 +2847,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             next.delete(context.providerThread.id);
             return next;
           });
-          beginTurnTokenUsage(context);
+          beginTurnTokenUsage(context, DateTime.toEpochMillis(yield* DateTime.now));
           endSessionApprovalsOnModeChange(context);
           yield* Ref.update(activeTurns, (current) => {
             const updated = new Map(current);
@@ -3526,7 +3538,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               runningCompactionItemIds: new Set(),
               runningWebSearchItems: new Map(),
             };
-            beginTurnTokenUsage(activeContext);
+            beginTurnTokenUsage(activeContext, DateTime.toEpochMillis(yield* DateTime.now));
             endSessionApprovalsOnModeChange(activeContext);
             yield* Ref.update(activeTurns, (current) => {
               const updated = new Map(current);
@@ -4275,7 +4287,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         ) {
           const context = yield* awaitActiveTurn(payload.turnId);
           if (context === undefined || payload.delta.length === 0) return;
-          yield* completeProviderRetry(context, yield* DateTime.now);
+          const now = yield* DateTime.now;
+          markTurnFirstToken(context, now);
+          yield* completeProviderRetry(context, now);
           const itemId = reasoningPartKey(payload.turnId, payload.itemId, stream, index);
           // Reserve positions before delayed flushes so later tools stay after them.
           yield* resolveItemOrdinal(context, itemId);
@@ -5262,7 +5276,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.gen(function* () {
             const context = (yield* Ref.get(activeTurns)).get(payload.turnId);
             if (context !== undefined) {
-              yield* completeProviderRetry(context, yield* DateTime.now);
+              const now = yield* DateTime.now;
+              markTurnFirstToken(context, now);
+              yield* completeProviderRetry(context, now);
             }
             yield* agentMessageDeltas.append({
               turnId: payload.turnId,
@@ -7389,6 +7405,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   input.nativeTurnId,
                   input.status === "completed",
                   executedModel,
+                  DateTime.toEpochMillis(input.completedAt),
                 ),
                 ...(executedModel === undefined ? {} : { model: executedModel }),
               };

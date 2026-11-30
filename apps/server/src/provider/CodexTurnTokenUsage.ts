@@ -17,6 +17,8 @@ interface CodexTurnTokenUsageAccumulator {
   reasoningTokens: number;
   observed: boolean;
   hasSubagents: boolean;
+  requestedAtMs: number | undefined;
+  firstTokenAtMs: number | undefined;
 }
 
 export interface CodexTurnTokenUsageState {
@@ -61,9 +63,38 @@ export function getCodexTurnAccumulator(
     reasoningTokens: 0,
     observed: false,
     hasSubagents: false,
+    requestedAtMs: undefined,
+    firstTokenAtMs: undefined,
   };
   state.byTurnId.set(turnId, created);
   return created;
+}
+
+/**
+ * The turn's request started at `nowMs`, which starts its first-token clock. A turn can restart
+ * under a new id, so the clock belongs to the turn id rather than the thread.
+ */
+export function beginCodexTurnTiming(
+  state: CodexTurnTokenUsageState,
+  turnId: string,
+  nowMs: number,
+): void {
+  const accumulator = getCodexTurnAccumulator(state, turnId);
+  accumulator.requestedAtMs ??= nowMs;
+}
+
+/**
+ * The first model output of this turn arrived. Later calls keep the earliest stamp, so a
+ * reasoning delta before the answer text still measures time to first visible output.
+ */
+export function markCodexTurnFirstToken(
+  state: CodexTurnTokenUsageState,
+  turnId: string,
+  nowMs: number,
+): void {
+  const accumulator = state.byTurnId.get(turnId);
+  if (accumulator === undefined) return;
+  accumulator.firstTokenAtMs ??= nowMs;
 }
 
 /** total is thread-wide; last covers the newest model response. */
@@ -139,6 +170,7 @@ export function completeCodexTurnTokenUsage(
   turnId: string,
   completed: boolean,
   model?: string,
+  settledAtMs?: number,
 ): TurnTokenUsage {
   const usage = state.byTurnId.get(turnId);
   state.byTurnId.delete(turnId);
@@ -165,6 +197,27 @@ export function completeCodexTurnTokenUsage(
     outputTokens: usage.outputTokens,
     reasoningTokens: Math.min(usage.outputTokens, usage.reasoningTokens),
     hasSubagents: usage.hasSubagents,
+    ...codexTurnTiming(usage, settledAtMs),
     ...models,
+  };
+}
+
+/** Elapsed time from the first model output to the turn settling, as generation time. */
+function codexTurnTiming(
+  usage: CodexTurnTokenUsageAccumulator,
+  settledAtMs: number | undefined,
+): { timing?: { firstTokenMs: number; generationMs: number } } {
+  if (
+    usage.firstTokenAtMs === undefined ||
+    usage.requestedAtMs === undefined ||
+    settledAtMs === undefined
+  ) {
+    return {};
+  }
+  return {
+    timing: {
+      firstTokenMs: Math.max(0, Math.round(usage.firstTokenAtMs - usage.requestedAtMs)),
+      generationMs: Math.max(0, Math.round(settledAtMs - usage.firstTokenAtMs)),
+    },
   };
 }

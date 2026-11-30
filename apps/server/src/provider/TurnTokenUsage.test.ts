@@ -6,9 +6,11 @@ import {
 } from "./ClaudeTurnTokenUsage.ts";
 import {
   accumulateCodexTurnTokenUsage,
+  beginCodexTurnTiming,
   completeCodexTurnTokenUsage,
   getCodexTurnAccumulator,
   makeCodexTurnTokenUsageState,
+  markCodexTurnFirstToken,
 } from "./CodexTurnTokenUsage.ts";
 
 const breakdown = (input: number, cached: number, output: number) => ({
@@ -231,5 +233,41 @@ describe("billable native turn usage", () => {
         [{ input_tokens: 4, output_tokens: 2 }],
       ),
     ).toMatchObject({ usageStatus: "complete", inputTokens: 9, outputTokens: 5 });
+  });
+
+  it("reports Codex generation timing from the first streamed output to settlement", () => {
+    const state = makeCodexTurnTokenUsageState();
+    state.activeTurnId = "turn";
+    beginCodexTurnTiming(state, "turn", 1_000);
+    accumulateCodexTurnTokenUsage(state, "turn", update(breakdown(100, 40, 20)));
+    markCodexTurnFirstToken(state, "turn", 1_500);
+    // A later delta must not move the first-token stamp.
+    markCodexTurnFirstToken(state, "turn", 1_900);
+    expect(completeCodexTurnTokenUsage(state, "turn", true, undefined, 4_000).timing).toEqual({
+      firstTokenMs: 500,
+      generationMs: 2_500,
+    });
+  });
+
+  it("reports no timing for a turn that never streamed model output", () => {
+    const state = makeCodexTurnTokenUsageState();
+    state.activeTurnId = "turn";
+    beginCodexTurnTiming(state, "turn", 1_000);
+    accumulateCodexTurnTokenUsage(state, "turn", update(breakdown(100, 40, 20)));
+    expect(
+      completeCodexTurnTokenUsage(state, "turn", true, undefined, 4_000).timing,
+    ).toBeUndefined();
+  });
+
+  it("carries Claude generation timing through to the settled turn usage", () => {
+    expect(
+      normalizeClaudeTurnTokenUsage(
+        { subtype: "success", usage: { input_tokens: 5, output_tokens: 30 } },
+        false,
+        "completed",
+        [],
+        { firstTokenMs: 800.4, generationMs: 2_000.6 },
+      ).timing,
+    ).toEqual({ firstTokenMs: 800, generationMs: 2_001 });
   });
 });

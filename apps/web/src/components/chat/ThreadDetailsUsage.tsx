@@ -20,12 +20,19 @@ import type { ReactNode } from "react";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type { ThreadUsageTotals } from "@t3tools/client-runtime/state/thread-usage-totals";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import {
+  formatCacheHitPercent,
+  formatFirstToken,
+  formatTokensPerSecond,
+  formatUsageTokens,
+} from "./ThreadDetailsUsageTotals.logic";
 import {
   nextPoolReset,
   poolSources,
@@ -45,6 +52,7 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly totals: ThreadUsageTotals | null;
 }
 
 type UsageTone = "error" | "warning" | null;
@@ -61,7 +69,7 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow">) {
+}: Omit<ThreadDetailsUsageInput, "contextWindow" | "totals">) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -116,7 +124,13 @@ function InstanceRows({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  totals = null,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly totals?: ThreadUsageTotals | null;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -178,7 +192,155 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           }
         />
       </div>
+      {totals ? <ThreadDetailsTotalsRows totals={totals} /> : null}
     </ThreadDetailsSection>
+  );
+}
+
+/**
+ * The thread's token and activity totals, under the context row. Its own grid sizes the label
+ * and the primary value to their content and gives the secondary reading whatever is left, so a
+ * long value never stretches the label and every primary value stays flush with the card's right
+ * edge. A secondary reading that cannot fit truncates; its tooltip carries the full text.
+ */
+function ThreadDetailsTotalsRows({ totals }: { readonly totals: ThreadUsageTotals }) {
+  const gt = useGT();
+  const cacheHit = formatCacheHitPercent(totals);
+  const rate = formatTokensPerSecond(totals.outputTokensPerSecond);
+  const firstToken = formatFirstToken(totals.firstTokenMs);
+  return (
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 text-xs">
+      <UsageRow
+        label={gt("Turns", { $context: "thread usage row label: turns and steps" })}
+        fill={null}
+        tone={null}
+        value={gt("{turns} turns {steps} steps", { turns: totals.turns, steps: totals.steps })}
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {gt("{turns} turns {steps} steps", {
+                turns: totals.turns,
+                steps: totals.steps,
+              })}
+            </span>
+            <span className="text-muted-foreground">
+              {gt("One turn per message you sent, one step per model request")}
+            </span>
+            <span className="text-muted-foreground">{gt("Rolled back turns are not counted")}</span>
+          </>
+        }
+      />
+      <UsageRow
+        label={gt("Input", { $context: "thread usage row label" })}
+        fill={null}
+        tone={null}
+        value={formatUsageTokens(totals.inputTokens)}
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {gt("Input {tokens}", { tokens: formatUsageTokens(totals.inputTokens) })}
+            </span>
+            <span className="text-muted-foreground">
+              {gt("Billed input tokens the provider reported")}
+            </span>
+            <span className="text-muted-foreground">
+              {gt("Includes cache reads and cache writes")}
+            </span>
+          </>
+        }
+      />
+      <UsageRow
+        label={gt("Cache", { $context: "thread usage row label" })}
+        fill={null}
+        tone={null}
+        sub={cacheHit}
+        value={formatUsageTokens(totals.cachedInputTokens)}
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {gt("Cache {tokens}", { tokens: formatUsageTokens(totals.cachedInputTokens) })}
+            </span>
+            <span className="text-muted-foreground">{gt("Cache reads, part of billed input")}</span>
+            {cacheHit ? (
+              <span className="text-muted-foreground">
+                {gt("{percent} of billed input", { percent: cacheHit })}
+              </span>
+            ) : null}
+          </>
+        }
+      />
+      <UsageRow
+        label={gt("Output", { $context: "thread usage row label" })}
+        fill={null}
+        tone={null}
+        sub={
+          totals.reasoningOutputTokens === null || totals.reasoningOutputTokens <= 0
+            ? null
+            : gt("Reasoning {tokens}", {
+                tokens: formatUsageTokens(totals.reasoningOutputTokens),
+              })
+        }
+        value={formatUsageTokens(totals.outputTokens)}
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {gt("Output {tokens}", { tokens: formatUsageTokens(totals.outputTokens) })}
+            </span>
+            <span className="text-muted-foreground">{gt("Includes reasoning tokens")}</span>
+          </>
+        }
+      />
+      <UsageRow
+        label={gt("Speed", { $context: "thread usage row label" })}
+        fill={null}
+        tone={null}
+        sub={firstToken === null ? null : gt("First token {duration}", { duration: firstToken })}
+        value={
+          // oxlint-disable-next-line t3code/no-em-dash-copy -- a dash marks unreported data, not copy.
+          rate === null ? "—" : gt("{rate} tok/s", { rate })
+        }
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {rate === null ? gt("Speed unavailable") : gt("{rate} tok/s", { rate })}
+            </span>
+            <span className="text-muted-foreground">
+              {gt("Output tokens divided by generation time, first token to settle")}
+            </span>
+            <span className="text-muted-foreground">
+              {gt("Excludes waiting, tool runs, and queueing")}
+            </span>
+          </>
+        }
+      />
+      <UsageRow
+        label={gt("Tool calls", { $context: "thread usage row label" })}
+        fill={null}
+        tone={null}
+        sub={
+          totals.subagents === 0
+            ? null
+            : gt("{count, plural, one {{count} subagent} other {{count} subagents}}", {
+                count: totals.subagents,
+              })
+        }
+        value={gt("{count, plural, one {{count} call} other {{count} calls}}", {
+          count: totals.toolCalls,
+        })}
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {gt("{count, plural, one {{count} tool call} other {{count} tool calls}}", {
+                count: totals.toolCalls,
+              })}
+            </span>
+            <span className="text-muted-foreground">
+              {gt("Every tool this thread ran, including subagents' own")}
+            </span>
+          </>
+        }
+      />
+    </div>
   );
 }
 
@@ -201,6 +363,7 @@ function LimitRow({
   return (
     <UsageRow
       label={window.label}
+      capLabel
       fill={left}
       tone={limitTone(left)}
       tick={timeLeft}
@@ -252,6 +415,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   return (
     <UsageRow
       label={window.label}
+      capLabel
       fill={left}
       tone={limitTone(left)}
       value={`${left}%`}
@@ -299,10 +463,12 @@ function UsageRow({
   tone,
   tick = null,
   value,
+  sub = null,
   ariaValue = value,
   tooltip,
   muted = false,
   opensUsage = false,
+  capLabel = false,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -311,10 +477,17 @@ function UsageRow({
   /** A marker on the bar, from 0 to 100. */
   readonly tick?: number | null;
   readonly value: string;
+  /**
+   * A secondary reading that belongs to this row, such as a cache hit rate. It sits in the
+   * middle column so every primary value stays flush with the card's right edge.
+   */
+  readonly sub?: string | null;
   readonly ariaValue?: string;
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  /** A provider-supplied label that can be long, so it is capped instead of squeezing the row. */
+  readonly capLabel?: boolean;
 }) {
   const gt = useGT();
   const rowProps = {
@@ -333,7 +506,12 @@ function UsageRow({
           opensUsage ? <Link to="/usage" {...rowProps} /> : <div tabIndex={0} {...rowProps} />
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
+        <span
+          className={cn(
+            "truncate text-muted-foreground group-hover:text-foreground",
+            capLabel && "max-w-28",
+          )}
+        >
           {label}
         </span>
         {fill !== null ? (
@@ -361,12 +539,17 @@ function UsageRow({
               />
             ) : null}
           </span>
+        ) : sub !== null ? (
+          <span className="truncate text-end font-normal text-muted-foreground tabular-nums">
+            {sub}
+          </span>
         ) : null}
         <span
           className={cn(
-            // Text-only rows span the bar column so they never widen the shared value column.
+            // A row with no secondary reading spans the middle column, so its long value never
+            // widens the shared value column and squeezes another row's secondary reading.
             "text-end font-medium tabular-nums",
-            fill === null && "col-span-2",
+            fill === null && sub === null && "col-span-2",
             tone === "error"
               ? "text-error-foreground"
               : tone === "warning"

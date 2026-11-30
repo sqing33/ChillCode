@@ -1,0 +1,110 @@
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type { ThreadUsageTotals } from "@t3tools/client-runtime/state/thread-usage-totals";
+import { expect, it } from "vite-plus/test";
+
+import "~/index.css";
+import { render } from "../../../test/render";
+import { ThreadDetailsContext } from "./ThreadDetailsUsage";
+
+const usage: ContextWindowSnapshot = {
+  usedTokens: 47_211,
+  totalProcessedTokens: null,
+  maxTokens: 258_400,
+  remainingTokens: 211_189,
+  usedPercentage: 18,
+  remainingPercentage: 82,
+  inputTokens: null,
+  cachedInputTokens: null,
+  outputTokens: null,
+  reasoningOutputTokens: null,
+  lastUsedTokens: null,
+  lastInputTokens: null,
+  lastCachedInputTokens: null,
+  lastOutputTokens: null,
+  lastReasoningOutputTokens: null,
+  toolUses: null,
+  durationMs: null,
+  compactsAutomatically: true,
+  autoCompactThreshold: null,
+  cost: null,
+  updatedAt: "2026-11-30T17:30:00.000Z",
+};
+
+const totals: ThreadUsageTotals = {
+  turns: 12,
+  steps: 87,
+  inputTokens: 1_240_000,
+  cachedInputTokens: 1_083_760,
+  outputTokens: 42_100,
+  reasoningOutputTokens: 12_300,
+  outputTokensPerSecond: 137.6,
+  firstTokenMs: 2_400,
+  toolCalls: 31,
+  subagents: 2,
+};
+
+/** A row's label, secondary reading, and primary value, as the grid laid them out. */
+function cells(row: HTMLElement) {
+  return [...row.children] as HTMLElement[];
+}
+
+it("keeps every primary value on the card's right edge and the secondary reading beside it", async () => {
+  await using screen = await render(
+    <div className="w-[280px]">
+      <ThreadDetailsContext usage={usage} totals={totals} />
+    </div>,
+    { router: false },
+  );
+
+  const rows = [...screen.container.querySelectorAll<HTMLElement>("[aria-label]")];
+  // Row labels read "<label>: <value>", so the colon keeps "Context" off the section itself.
+  const byLabel = (prefix: string) => {
+    const row = rows.find((candidate) =>
+      candidate.getAttribute("aria-label")?.startsWith(`${prefix}:`),
+    );
+    if (row === undefined) throw new Error(`no row labelled ${prefix}`);
+    return row;
+  };
+
+  // Every row's primary value ends on the same right edge as the context row's.
+  const contextRow = byLabel("Context");
+  const rightEdge = cells(contextRow).at(-1)!.getBoundingClientRect().right;
+  for (const prefix of ["Turns", "Input", "Cache", "Output", "Speed", "Tool calls"]) {
+    const value = cells(byLabel(prefix)).at(-1)!;
+    expect(Math.abs(value.getBoundingClientRect().right - rightEdge), prefix).toBeLessThan(1);
+  }
+
+  // The secondary reading sits in the middle column, left of the primary value.
+  const cacheRow = byLabel("Cache");
+  const cacheCells = cells(cacheRow);
+  expect(cacheCells).toHaveLength(3);
+  expect(cacheCells[1]!.textContent).toBe("87.4%");
+  expect(cacheCells[2]!.textContent).toBe("1.08m");
+  expect(cacheCells[1]!.getBoundingClientRect().right).toBeLessThan(
+    cacheCells[2]!.getBoundingClientRect().left + 1,
+  );
+
+  // No secondary reading is clipped: a long row must not squeeze another row's middle column.
+  for (const prefix of ["Output", "Speed", "Tool calls"]) {
+    const sub = cells(byLabel(prefix))[1]!;
+    expect(sub.scrollWidth, prefix).toBeLessThanOrEqual(sub.clientWidth + 1);
+  }
+
+  // Turns and steps is one value with no separator and no middle-column reading.
+  const turnsRow = byLabel("Turns");
+  expect(cells(turnsRow).at(-1)!.textContent).toBe("12 turns 87 steps");
+});
+
+it("shows no speed when the provider reported no generation timing", async () => {
+  await using screen = await render(
+    <div className="w-[280px]">
+      <ThreadDetailsContext usage={usage} totals={{ ...totals, outputTokensPerSecond: null }} />
+    </div>,
+    { router: false },
+  );
+
+  const speedRow = [...screen.container.querySelectorAll<HTMLElement>("[aria-label]")].find((row) =>
+    row.getAttribute("aria-label")?.startsWith("Speed:"),
+  )!;
+  expect(cells(speedRow).at(-1)!.textContent).toBe("—");
+});

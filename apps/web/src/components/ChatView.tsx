@@ -373,6 +373,7 @@ import {
   latestProviderTurnTokenUsage,
   shouldOfferResumeCompaction,
 } from "@t3tools/client-runtime/state/context-window";
+import { deriveThreadUsageTotals } from "@t3tools/client-runtime/state/thread-usage-totals";
 import {
   MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
   MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
@@ -1604,6 +1605,16 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
+  const activeThreadUsageTotals =
+    serverProjection === null
+      ? null
+      : deriveThreadUsageTotals({
+          runs: serverProjection.runs,
+          providerThreads: serverProjection.providerThreads,
+          providerTurns: serverProjection.providerTurns,
+          visibleTurnItems: serverVisibleTurnItems ?? [],
+          subagents: serverProjection.subagents,
+        });
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(serverProjection);
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
@@ -4206,6 +4217,7 @@ export default function ChatView(props: ChatViewProps) {
                     providers: providerStatuses,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                    totals: activeThreadUsageTotals,
                   }}
                 />
 

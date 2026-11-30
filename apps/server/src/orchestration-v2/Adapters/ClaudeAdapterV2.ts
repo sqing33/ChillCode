@@ -5654,6 +5654,9 @@ interface ActiveClaudeTurnContext {
     requestedAt?: DateTime.Utc;
     usage: ClaudeMessageUsage | null;
   } | null;
+  // Wall-clock stamps for generation speed: request start, and the first streamed model output.
+  timingRequestedAtMs: number | undefined;
+  timingFirstTokenAtMs: number | undefined;
   compactionTokens: number | undefined;
   readonly toolCalls: Map<string, ActiveClaudeToolCall>;
   // A successful status can precede the boundary that supplies its token counts.
@@ -7792,6 +7795,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             context.itemOrdinals.set(nativeItemId, ordinal);
             return ordinal;
           });
+
+        /**
+         * Generation timing from the turn's stream stamps. A turn that never streamed model
+         * output has no first token, so it reports no timing rather than a zero speed.
+         */
+        const claudeTurnTiming = (
+          context: ActiveClaudeTurnContext,
+          completedAt: DateTime.Utc,
+        ): { firstTokenMs?: number; generationMs?: number } => {
+          const { timingRequestedAtMs, timingFirstTokenAtMs } = context;
+          if (timingRequestedAtMs === undefined || timingFirstTokenAtMs === undefined) return {};
+          return {
+            firstTokenMs: timingFirstTokenAtMs - timingRequestedAtMs,
+            generationMs: DateTime.toEpochMillis(completedAt) - timingFirstTokenAtMs,
+          };
+        };
 
         const providerTurnPayload = (input: {
           readonly context: ActiveClaudeTurnContext;
@@ -10480,6 +10499,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     input.context.steeredSegmentUsage,
                     {
                       rootModels: input.context.rootModels,
+                      ...claudeTurnTiming(input.context, input.completedAt),
                       ...(input.result === undefined
                         ? {}
                         : {
@@ -11723,6 +11743,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               context.assistant.streamBlocks.clear();
               const usage: ClaudeMessageUsage = event.message.usage ?? {};
               context.streamUsage = { messageId: event.message.id, usage };
+              context.timingRequestedAtMs ??= DateTime.toEpochMillis(yield* DateTime.now);
               yield* emitContextUsage(context, usage, true);
             } else if (event.type === "message_delta") {
               const usage: typeof event.usage | null | undefined = event.usage;
@@ -11736,6 +11757,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               event.content_block.type === "thinking" &&
               reasoning.messageId !== null
             ) {
+              context.timingFirstTokenAtMs ??= DateTime.toEpochMillis(yield* DateTime.now);
               const index = reasoning.nextBlockIndex.get(reasoning.messageId) ?? 0;
               reasoning.nextBlockIndex.set(reasoning.messageId, index + 1);
               const itemId = `${reasoning.messageId}:thinking:${index}`;
@@ -11763,6 +11785,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               event.content_block.type === "text" &&
               reasoning.messageId !== null
             ) {
+              context.timingFirstTokenAtMs ??= DateTime.toEpochMillis(yield* DateTime.now);
               const assistant = context.assistant;
               const index = assistant.nextBlockIndex.get(reasoning.messageId) ?? 0;
               assistant.nextBlockIndex.set(reasoning.messageId, index + 1);
@@ -14619,6 +14642,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 blocks: new Map(),
               },
               streamUsage: null,
+              timingRequestedAtMs: undefined,
+              timingFirstTokenAtMs: undefined,
               compactionTokens: undefined,
               toolCalls: new Map(),
               compaction: null,
