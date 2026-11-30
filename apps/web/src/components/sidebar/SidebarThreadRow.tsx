@@ -132,6 +132,7 @@ import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
+import { CheckboxMark } from "../ui/checkbox";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -660,6 +661,12 @@ type SidebarThreadRowProps = {
   onUnsnooze: (threadRef: ScopedThreadRef) => void;
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
+  /**
+   * Settled rows offer a checkbox in the favicon's slot. Absent elsewhere, so those rows never
+   * render one and their click still navigates.
+   */
+  onToggleSelect?: ((threadKey: string) => void) | undefined;
+  onRangeSelectTo?: ((threadKey: string) => void) | undefined;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
 };
 
@@ -1043,6 +1050,44 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     }
   };
 
+  // Hover or a selection swaps the favicon for a checkbox, in the same slot so the title never moves.
+  const handleSelectionClick = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.shiftKey) {
+      props.onRangeSelectTo?.(threadKey);
+      return;
+    }
+    props.onToggleSelect?.(threadKey);
+  };
+  const handleSelectionPointerDown = (event: ReactPointerEvent) => {
+    // Without this the row's drag sensor picks the press up and the pointer never becomes a click.
+    event.stopPropagation();
+  };
+  const selectable = props.onToggleSelect !== undefined && props.onRangeSelectTo !== undefined;
+  // Both occupy the favicon's slot: the checkbox takes it over on hover, focus or selection.
+  const swapOnHover = "group-focus-within/sidebar-row:hidden group-hover/sidebar-row:hidden";
+  const showOnHover = "group-focus-within/sidebar-row:flex group-hover/sidebar-row:flex";
+  const selectionCheckbox = !selectable ? null : (
+    <span
+      className={cn(
+        "relative flex size-4 shrink-0 items-center justify-center",
+        isSelected ? "flex" : cn("hidden", showOnHover),
+      )}
+    >
+      <CheckboxMark checked={isSelected} />
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isSelected}
+        aria-label={gt("Select thread")}
+        onClick={handleSelectionClick}
+        onPointerDown={handleSelectionPointerDown}
+        className="absolute inset-0 cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      />
+    </span>
+  );
+
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
@@ -1383,17 +1428,33 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {inFolder ? null : (
-              <span
-                className={cn(
-                  "flex shrink-0 items-center transition-opacity",
-                  (!props.isActive || variantAction === "unsettle") &&
-                    "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+              <>
+                {selectable ? (
+                  <span
+                    className={cn(
+                      "flex shrink-0 items-center transition-opacity",
+                      isSelected ? "hidden" : cn("opacity-40 grayscale", swapOnHover),
+                    )}
+                  >
+                    {props.project ? (
+                      <ProjectFavicon project={props.project} className="size-4" />
+                    ) : null}
+                  </span>
+                ) : (
+                  <span
+                    className={cn(
+                      "flex shrink-0 items-center transition-opacity",
+                      (!props.isActive || variantAction === "unsettle") &&
+                        "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+                    )}
+                  >
+                    {props.project ? (
+                      <ProjectFavicon project={props.project} className="size-4" />
+                    ) : null}
+                  </span>
                 )}
-              >
-                {props.project ? (
-                  <ProjectFavicon project={props.project} className="size-4" />
-                ) : null}
-              </span>
+                {selectionCheckbox}
+              </>
             )}
             {draftIndicator}
             {title}

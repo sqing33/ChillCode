@@ -1,6 +1,20 @@
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import type { ThreadId } from "@t3tools/contracts";
 
 import type { ThreadShell } from "./types";
+
+/**
+ * Whether the server's worktree occupants still name a thread other than the one being deleted.
+ * `removedIds` are the threads this delete takes with it: a thread's side chats, and in a batch
+ * every other thread going in the same pass.
+ */
+export function worktreeHasOtherOccupants(
+  occupantThreadIds: ReadonlyArray<ThreadId>,
+  threadId: ThreadId,
+  removedIds: ReadonlySet<ThreadId>,
+): boolean {
+  return occupantThreadIds.some((id) => id !== threadId && !removedIds.has(id));
+}
 
 export function getOrphanedWorktreePathForThread(
   threads: ReadonlyArray<Pick<ThreadShell, "id" | "worktreePath">>,
