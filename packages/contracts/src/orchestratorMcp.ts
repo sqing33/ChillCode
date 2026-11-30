@@ -1020,10 +1020,7 @@ export type OrchestratorMcpCompareKey = typeof OrchestratorMcpCompareKey.Type;
 
 export const OrchestratorMcpCompareStartInput = Schema.Struct({
   prompt: TrimmedNonEmptyString.check(Schema.isMaxLength(120_000)),
-  targets: Schema.Array(OrchestratorMcpTarget).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(10),
-  ),
+  targets: Schema.Array(OrchestratorMcpTarget).check(Schema.isMinLength(1), Schema.isMaxLength(10)),
   title: Schema.optional(OrchestratorMcpTitle),
   baseRef: Schema.optional(GitRefName),
   projectId: Schema.optional(ProjectId),

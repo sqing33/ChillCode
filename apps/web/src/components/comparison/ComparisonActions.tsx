@@ -18,8 +18,7 @@ import { Button } from "../ui/button";
  * The lead agent compares the members itself: each chip carries a thread reference the provider
  * turns into "read this with t3_thread_read", so nothing here copies a diff.
  */
-const MERGE_INSTRUCTION =
-  "把这几个实现合并成一个。逐个文件决定采纳谁，或重写。冲突时说明理由。";
+const MERGE_INSTRUCTION = "把这几个实现合并成一个。逐个文件决定采纳谁，或重写。冲突时说明理由。";
 
 export function ComparisonActions(props: {
   readonly threadRef: ScopedThreadRef;
@@ -34,9 +33,9 @@ export function ComparisonActions(props: {
   if (group === null) return null;
 
   const runAnother = async () => {
-    const opened = await openDraft(
-      scopeProjectRef(threadRef.environmentId, group.projectId),
-    ).catch(() => null);
+    const opened = await openDraft(scopeProjectRef(threadRef.environmentId, group.projectId)).catch(
+      () => null,
+    );
     if (opened === null) return;
     const store = useComposerDraftStore.getState();
     store.setPrompt(opened.draftId, group.prompt);
@@ -55,10 +54,7 @@ export function ComparisonActions(props: {
     store.setThreadContexts(
       lead,
       data.members.map((member) =>
-        threadContextRecord(
-          scopeThreadRef(threadRef.environmentId, member.threadId),
-          member.title,
-        ),
+        threadContextRecord(scopeThreadRef(threadRef.environmentId, member.threadId), member.title),
       ),
     );
     void navigate({

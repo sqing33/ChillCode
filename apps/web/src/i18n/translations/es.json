@@ -389,6 +389,14 @@
   "39949fd3853031e5": "{count, plural, one {No pudo volver a ejecutar {count} check} other {No pudo volver a ejecutar {count} checks}}",
   "15d8d7174c79fc23": "{count, plural, one {Volvió a ejecutar {count} check} other {Volvió a ejecutar {count} checks}}",
   "24d802debbab31e0": "{rerun, plural, one {Volvió a ejecutar {rerun} check, {refused} rechazados} other {Volvió a ejecutar {rerun} checks, {refused} rechazados}}",
+  "ecd9910a5be21b56": "{count, plural, one {Grupo de comparación iniciado: {count}} other {Grupos de comparación iniciados: {count}}}",
+  "25657cf9717ec707": "{count, plural, one {No se pudo iniciar {count} grupo de comparación} other {No se pudieron iniciar {count} grupos de comparación}}",
+  "9a9c3b9505b519af": "{count, plural, one {Grupo de comparación leído: {count}} other {Grupos de comparación leídos: {count}}}",
+  "98f70252312821fd": "{count, plural, one {No se pudo leer {count} grupo de comparación} other {No se pudieron leer {count} grupos de comparación}}",
+  "e557aee7c54cb057": "{count, plural, one {Miembro de comparación añadido: {count}} other {Miembros de comparación añadidos: {count}}}",
+  "893f3c071bb4067b": "{count, plural, one {No se pudo añadir {count} miembro de comparación} other {No se pudieron añadir {count} miembros de comparación}}",
+  "997372a6cab59988": "{count, plural, one {Material de fusión obtenido para {count} grupo de comparación} other {Material de fusión obtenido para {count} grupos de comparación}}",
+  "a459b2ed56ae1409": "{count, plural, one {No se pudo obtener el material de fusión para {count} grupo de comparación} other {No se pudo obtener el material de fusión para {count} grupos de comparación}}",
   "8146ee71f7426683": "{count, plural, one {Revisó {count} pull request} other {Revisó {count} pull requests}}",
   "638678077ba2e050": "{count, plural, one {Intentó revisar {count} pull request} other {Intentó revisar {count} pull requests}}",
   "420bea546d5f8802": "Hilo copiado",
@@ -9287,6 +9295,9 @@
   "643c435693e92025": "Restablecer a la última selección",
   "9290d5de050e5302": "Método de merge predeterminado de las pull requests",
   "3619911bbdb05fc1": "Última selección",
+  "ae0b91ed52736998": "Usa el último commit de la rama remota a la que sigue la rama base, aunque su nombre sea distinto. Si no, usa la rama con el mismo nombre en origin. Usa tu rama local si falta esa rama remota.",
+  "81f82840d9589bc9": "Restablecer los worktrees nuevos empiezan desde el remoto al valor predeterminado",
+  "f68e05c50f67ab91": "Crear los worktrees nuevos desde el remoto por defecto",
   "87717de46afcdaed": "Cómo rellenan los submódulos de git los nuevos worktrees de este proyecto.",
   "3212b4d0725a27c7": "Cómo rellenan los submódulos de git los nuevos worktrees. Los proyectos y su t3.json pueden anularlo.",
   "74a80f6d7962be21": "Restablecer los submódulos del worktree al valor predeterminado",
@@ -11855,9 +11866,6 @@
   ],
   "625f25278bc683ba": "Entorno elegido (no disponible)",
   "e69e34d4f44d4136": "Integrado",
-  "ae0b91ed52736998": "Usa el último commit de la rama remota a la que sigue la rama base, aunque su nombre sea distinto. Si no, usa la rama con el mismo nombre en origin. Usa tu rama local si falta esa rama remota.",
-  "81f82840d9589bc9": "Restablecer los worktrees nuevos empiezan desde el remoto al valor predeterminado",
-  "f68e05c50f67ab91": "Crear los worktrees nuevos desde el remoto por defecto",
   "9fe97e290e08f82f": "Creación",
   "10e3b1efa85ed4b3": "Ramas",
   "eb61b42f989896b8": "{domains} y {last}",
@@ -12264,16 +12272,18 @@
   "e9ced65134f2f36c": "Reactivar hilo ahora",
   "a8f30f631e2b010e": "Esperando para sincronizar con su entorno",
   "374dac09151d4578": "Pendiente",
-  "831f44ef429f83f7": [
-    "Last activity ",
+  "8b46392f4839235d": [
+    "Last activity",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     }
   ],
-  "44f010f9be4efa2c": [
-    "Created ",
+  "b1bc83754c0c1f5c": [
+    "Created",
+    " ",
     {
       "i": 1,
       "k": "_gt_value_1",

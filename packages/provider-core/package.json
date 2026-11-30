@@ -151,6 +151,14 @@
       "types": "./src/server/snapshotProbe.ts",
       "import": "./src/server/snapshotProbe.ts"
     },
+    "./server/streamingTurnItems": {
+      "types": "./src/server/streamingTurnItems.ts",
+      "import": "./src/server/streamingTurnItems.ts"
+    },
+    "./server/stdioJsonRpc": {
+      "types": "./src/server/stdioJsonRpc.ts",
+      "import": "./src/server/stdioJsonRpc.ts"
+    },
     "./server/snapshotSettings": {
       "types": "./src/server/snapshotSettings.ts",
       "import": "./src/server/snapshotSettings.ts"

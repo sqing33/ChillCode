@@ -1,0 +1,11 @@
+{
+  "name": "t3-dsh-host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local HTTP surface for T3 Code, served by the DSH host's own session and event services.",
+  "type": "module",
+  "main": "lib/index.js",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.1"
+  }
+}

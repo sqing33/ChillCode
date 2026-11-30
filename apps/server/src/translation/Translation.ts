@@ -68,7 +68,9 @@ const failure = (detail: string) => new ReasoningTranslationError({ detail });
 /** Leading and trailing whitespace stays with the prose part; only the core is sent. */
 const splitEdges = (text: string) => {
   const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
-  return match ? { leading: match[1] ?? "", core: match[2] ?? "", trailing: match[3] ?? "" } : undefined;
+  return match
+    ? { leading: match[1] ?? "", core: match[2] ?? "", trailing: match[3] ?? "" }
+    : undefined;
 };
 
 export const make = Effect.gen(function* () {
@@ -76,26 +78,23 @@ export const make = Effect.gen(function* () {
   const textGenerators = yield* TextGenerators.TextGenerators;
   const http = yield* HttpClient.HttpClient;
 
-  const translateWithModel = Effect.fn("Translation.model")(function* (
-    selection: ModelSelection,
-    text: string,
-    targetLanguage: TranslationTargetLanguage,
-  ) {
-    const runner = yield* textGenerators.runner(selection.instanceId);
-    if (runner === undefined) return undefined;
-    const output = yield* runner({
-      operation: "generateThreadTitle",
-      cwd: "",
-      prompt: `${systemPrompt(targetLanguage)}\n\n${userPrompt(text)}`,
-      outputSchema: TranslationOutput,
-      modelSelection: selection,
-    });
-    const translated = output.translation.trim();
-    return translated ? translated : undefined;
-  },
-  Effect.mapError((cause) => failure(`The translation model couldn't answer: ${cause.detail}`)),
-  // A generator that cannot run at all is a fallback miss, not a failure worth reporting.
-  Effect.orElseSucceed(() => undefined),
+  const translateWithModel = Effect.fn("Translation.model")(
+    function* (selection: ModelSelection, text: string, targetLanguage: TranslationTargetLanguage) {
+      const runner = yield* textGenerators.runner(selection.instanceId);
+      if (runner === undefined) return undefined;
+      const output = yield* runner({
+        operation: "generateThreadTitle",
+        cwd: "",
+        prompt: `${systemPrompt(targetLanguage)}\n\n${userPrompt(text)}`,
+        outputSchema: TranslationOutput,
+        modelSelection: selection,
+      });
+      const translated = output.translation.trim();
+      return translated ? translated : undefined;
+    },
+    Effect.mapError((cause) => failure(`The translation model couldn't answer: ${cause.detail}`)),
+    // A generator that cannot run at all is a fallback miss, not a failure worth reporting.
+    Effect.orElseSucceed(() => undefined),
   );
 
   const translateReasoning = Effect.fn("Translation.translateReasoning")(function* (input: {
@@ -126,12 +125,13 @@ export const make = Effect.gen(function* () {
       }
       const outgoing = redactSecrets(edges.core);
       attempted = true;
-      const google = preferred === "google"
-        ? yield* translateWithGoogle(outgoing, input.targetLanguage).pipe(
-            Effect.provideService(HttpClient.HttpClient, http),
-            Effect.result,
-          )
-        : undefined;
+      const google =
+        preferred === "google"
+          ? yield* translateWithGoogle(outgoing, input.targetLanguage).pipe(
+              Effect.provideService(HttpClient.HttpClient, http),
+              Effect.result,
+            )
+          : undefined;
       if (google !== undefined && Result.isSuccess(google)) {
         engine ??= "google";
         pieces.push(edges.leading + google.success.trim() + edges.trailing);
@@ -149,7 +149,8 @@ export const make = Effect.gen(function* () {
       engine ??= "model";
       pieces.push(edges.leading + modeled + edges.trailing);
     }
-    if (!attempted || engine === undefined) return { text: input.text, engine: settings.reasoningTranslationEngine };
+    if (!attempted || engine === undefined)
+      return { text: input.text, engine: settings.reasoningTranslationEngine };
     return { text: pieces.join(""), engine };
   });
 

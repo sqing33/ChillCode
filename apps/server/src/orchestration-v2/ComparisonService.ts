@@ -13,15 +13,20 @@ import {
   CommandId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
+import * as ServerConfig from "../config.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ThreadMessageIntake from "./ThreadMessageIntake.ts";
 import * as ComparisonGroupStore from "./ComparisonGroupStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
+import * as ThreadLaunch from "./ThreadLaunchService.ts";
 
 /** One member a caller wants started: its model, and the title to show for it. */
 export interface ComparisonMemberRequest {
@@ -100,17 +105,34 @@ export class ComparisonService extends Context.Service<
       key: ComparisonGroupKey,
     ) => Effect.Effect<ComparisonGroupView, ComparisonGroupError>;
   }
->()("t3/comparison/ComparisonService") {}
+>()("t3/orchestration-v2/ComparisonService") {}
 
 const DEFAULT_LEAD_TITLE = "Comparison";
 
-const failed = (operation: typeof ComparisonGroupError.Type.operation, detail: string) =>
-  new ComparisonGroupError({ operation, detail });
+const failed = (
+  operation: typeof ComparisonGroupError.Type.operation,
+  detail: string,
+  cause?: unknown,
+) => new ComparisonGroupError({ operation, detail, cause });
 
 const make = Effect.gen(function* () {
   const groups = yield* ComparisonGroupStore.ComparisonGroupStore;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
+  const random = yield* SecureRandom.SecureRandom;
+  const uuidV4 = () => random.uuidV4().pipe(Effect.orDie);
+
+  // launchThread needs these; take them from the layer context so the service stays self-contained.
+  const launchContext = yield* Effect.context<
+    | DocumentText.DocumentText
+    | FileSystem.FileSystem
+    | ServerConfig.ServerConfig
+    | ThreadLaunch.ThreadLaunchService
+  >();
+  const launchThread = Effect.fn("ComparisonService.launchThread")(
+    (input: ThreadLaunch.ThreadLaunchInput) =>
+      ThreadMessageIntake.launchThread(input).pipe(Effect.provideContext(launchContext)),
+  );
 
   const resolveGroup = Effect.fn("ComparisonService.resolveGroup")(function* (
     key: ComparisonGroupKey,
@@ -124,7 +146,9 @@ const make = Effect.gen(function* () {
   const membersOf = Effect.fn("ComparisonService.membersOf")(function* (group: ComparisonGroup) {
     const snapshot = yield* projections
       .getShellSnapshot({ familyOf: group.leadThreadId })
-      .pipe(Effect.mapError((cause) => failed("read", "Could not read the group's threads.", cause)));
+      .pipe(
+        Effect.mapError((cause) => failed("read", "Could not read the group's threads.", cause)),
+      );
     return snapshot.threads
       .filter(
         (thread) =>
@@ -132,17 +156,15 @@ const make = Effect.gen(function* () {
           thread.lineage.parentThreadId === group.leadThreadId &&
           thread.deletedAt === null,
       )
-      .map(
-        (thread): ComparisonGroupMember => ({
-          threadId: thread.id,
-          title: thread.title,
-          status: thread.status,
-          model: thread.modelSelection.model,
-          providerInstanceId: thread.providerInstanceId,
-          worktreePath: thread.worktreePath,
-          branch: thread.branch,
-        }),
-      );
+      .map((thread): ComparisonGroupMember => ({
+        threadId: thread.id,
+        title: thread.title,
+        status: thread.status,
+        model: thread.modelSelection.model,
+        providerInstanceId: thread.providerInstanceId,
+        worktreePath: thread.worktreePath,
+        branch: thread.branch,
+      }));
   });
 
   const memberTitle = (leadTitle: string, model: string) => `${leadTitle} · ${model}`;
@@ -154,20 +176,20 @@ const make = Effect.gen(function* () {
       return yield* failed("start", "A comparison group needs at least one member.");
     }
     const project = yield* projects
-      .getById(input.projectId)
+      .get(input.projectId)
       .pipe(Effect.mapError((cause) => failed("start", "Could not read the project.", cause)));
     if (Option.isNone(project)) {
       return yield* failed("start", "Project not found.");
     }
 
     const groupId = ComparisonGroupId.make(
-      `comparison:${input.clientRequestId ?? crypto.randomUUID()}`,
+      `comparison:${input.clientRequestId ?? (yield* uuidV4())}`,
     );
     const leadTitle = input.title ?? DEFAULT_LEAD_TITLE;
 
     // The lead is an ordinary thread with no initial message: it never starts a run, and its
     // own worktree is where a later merge lands.
-    const lead = yield* ThreadMessageIntake.launchThread({
+    const lead = yield* launchThread({
       commandId: CommandId.make(`${groupId}:lead`),
       projectId: input.projectId,
       title: leadTitle,
@@ -199,7 +221,7 @@ const make = Effect.gen(function* () {
       input.members,
       (member, index) =>
         Effect.gen(function* () {
-          const launched = yield* ThreadMessageIntake.launchThread({
+          const launched = yield* launchThread({
             commandId: CommandId.make(`${groupId}:member:${index}`),
             projectId: input.projectId,
             title: member.title ?? memberTitle(leadTitle, member.modelSelection.model),
@@ -242,10 +264,8 @@ const make = Effect.gen(function* () {
         "No comparison group matches. Pass its groupId, or a member or lead threadId.",
       );
     }
-    const launched = yield* ThreadMessageIntake.launchThread({
-      commandId: CommandId.make(
-        `${group.id}:member:${input.clientRequestId ?? crypto.randomUUID()}`,
-      ),
+    const launched = yield* launchThread({
+      commandId: CommandId.make(`${group.id}:member:${input.clientRequestId ?? (yield* uuidV4())}`),
       projectId: group.projectId,
       title: input.title ?? `${group.baseRef} · ${input.modelSelection.model}`,
       titleRenamed: true,

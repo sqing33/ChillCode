@@ -1,0 +1,159 @@
+// MiniMax Code's app-server exposes its desktop service over a stdio tunnel:
+// `initialize` negotiates a transport version, then every business call is an
+// HTTP-shaped frame carried by `desktopService/transport` notifications.
+import * as Schema from "effect/Schema";
+
+export const MINIMAX_TRANSPORT_METHOD = "desktopService/transport";
+export const MINIMAX_PROTOCOL_VERSION = 1;
+export const MINIMAX_TRANSPORT_PROTOCOL_VERSION = 2;
+/** The prefix the app-server serves its desktop API under. */
+export const MINIMAX_API_PREFIX = "/minimax-desktop/api/v1";
+
+export const MiniMaxInitializeResult = Schema.Struct({
+  protocolVersion: Schema.Number,
+  serverInfo: Schema.optional(
+    Schema.Struct({
+      name: Schema.optional(Schema.String),
+      title: Schema.optional(Schema.String),
+      version: Schema.optional(Schema.String),
+    }),
+  ),
+  workspaceDir: Schema.optional(Schema.String),
+  hostIdentity: Schema.optional(
+    Schema.Struct({
+      authMode: Schema.optional(Schema.String),
+      region: Schema.optional(Schema.String),
+      version: Schema.optional(Schema.String),
+    }),
+  ),
+  capabilities: Schema.optional(
+    Schema.Struct({
+      methods: Schema.optional(Schema.Array(Schema.String)),
+      features: Schema.optional(Schema.Array(Schema.String)),
+      transports: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+});
+export type MiniMaxInitializeResult = typeof MiniMaxInitializeResult.Type;
+export const decodeMiniMaxInitialize = Schema.decodeUnknownOption(MiniMaxInitializeResult);
+
+/** A request frame the client sends through the tunnel. */
+export interface MiniMaxRequestFrame {
+  readonly type: "request";
+  readonly id: string;
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly body?: string;
+}
+
+/** Response frames the server streams back, one notification per frame. */
+export const MiniMaxResponseFrame = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("response-start"),
+    id: Schema.String,
+    status: Schema.Number,
+    headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("stream-chunk"),
+    id: Schema.String,
+    payload: Schema.optional(Schema.Unknown),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("stream-done"),
+    id: Schema.String,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("stream-error"),
+    id: Schema.String,
+    error: Schema.optional(Schema.Unknown),
+  }),
+]);
+export type MiniMaxResponseFrame = typeof MiniMaxResponseFrame.Type;
+export const decodeMiniMaxResponseFrame = Schema.decodeUnknownOption(MiniMaxResponseFrame);
+
+export const MiniMaxModel = Schema.Struct({
+  provider_id: Schema.optional(Schema.String),
+  model_id: Schema.String,
+  display_name: Schema.optional(Schema.String),
+  variant: Schema.optional(Schema.String),
+  supported_variants: Schema.optional(Schema.Array(Schema.String)),
+  context_limit: Schema.optional(Schema.Int),
+  max_output_tokens: Schema.optional(Schema.Int),
+  selected: Schema.optional(Schema.Boolean),
+});
+export type MiniMaxModel = typeof MiniMaxModel.Type;
+
+export const MiniMaxModelsResult = Schema.Struct({
+  models: Schema.Array(MiniMaxModel),
+});
+export const decodeMiniMaxModels = Schema.decodeUnknownOption(MiniMaxModelsResult);
+
+export const MiniMaxSessionSummary = Schema.Struct({
+  session_id: Schema.String,
+  agent_name: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  archived: Schema.optional(Schema.Boolean),
+  created_at: Schema.optional(Schema.Number),
+  updated_at: Schema.optional(Schema.Number),
+  model: Schema.optional(
+    Schema.Struct({
+      provider_id: Schema.optional(Schema.String),
+      model_id: Schema.optional(Schema.String),
+      variant: Schema.optional(Schema.String),
+      context_limit: Schema.optional(Schema.Int),
+    }),
+  ),
+});
+export type MiniMaxSessionSummary = typeof MiniMaxSessionSummary.Type;
+
+export const MiniMaxSessionSearchResult = Schema.Struct({
+  sessions: Schema.Array(MiniMaxSessionSummary),
+});
+export const decodeMiniMaxSessionSearch = Schema.decodeUnknownOption(MiniMaxSessionSearchResult);
+
+export const MiniMaxAgent = Schema.Struct({
+  name: Schema.String,
+  display_name: Schema.optional(Schema.String),
+  agent_role: Schema.optional(Schema.String),
+});
+export type MiniMaxAgent = typeof MiniMaxAgent.Type;
+
+export const MiniMaxAgentsResult = Schema.Struct({
+  agents: Schema.Array(MiniMaxAgent),
+});
+export const decodeMiniMaxAgents = Schema.decodeUnknownOption(MiniMaxAgentsResult);
+
+export const MiniMaxPermissionRequest = Schema.Struct({
+  request_id: Schema.String,
+  agent_name: Schema.optional(Schema.String),
+  session_id: Schema.optional(Schema.String),
+  tool_name: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+  risk: Schema.optional(Schema.String),
+});
+export type MiniMaxPermissionRequest = typeof MiniMaxPermissionRequest.Type;
+
+export const MiniMaxPermissionRequestsResult = Schema.Struct({
+  requests: Schema.Array(MiniMaxPermissionRequest),
+});
+export const decodeMiniMaxPermissionRequests = Schema.decodeUnknownOption(
+  MiniMaxPermissionRequestsResult,
+);
+
+/** The event stream MiniMax serves over SSE through the tunnel. */
+export const MiniMaxEventKind = Schema.String;
+
+export const MiniMaxEvent = Schema.Struct({
+  kind: Schema.optional(MiniMaxEventKind),
+  type: Schema.optional(Schema.String),
+  session_id: Schema.optional(Schema.String),
+  seq: Schema.optional(Schema.Int),
+  timestamp: Schema.optional(Schema.Number),
+  payload: Schema.optional(Schema.Unknown),
+  data: Schema.optional(Schema.Unknown),
+});
+export type MiniMaxEvent = typeof MiniMaxEvent.Type;
+export const decodeMiniMaxEvent = Schema.decodeUnknownOption(MiniMaxEvent);

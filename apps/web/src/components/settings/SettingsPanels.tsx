@@ -2519,7 +2519,9 @@ export function ThreadsSettingsPanel() {
               >
                 <SelectValue>
                   {(value: ReasoningTranslationDisplay | null) =>
-                    value === null ? gt("Mixed") : messages(REASONING_TRANSLATION_DISPLAY_LABELS[value])
+                    value === null
+                      ? gt("Mixed")
+                      : messages(REASONING_TRANSLATION_DISPLAY_LABELS[value])
                   }
                 </SelectValue>
               </SelectTrigger>
@@ -2560,7 +2562,9 @@ export function ThreadsSettingsPanel() {
               >
                 <SelectValue>
                   {(value: ReasoningTranslationEngine | null) =>
-                    value === null ? gt("Mixed") : messages(REASONING_TRANSLATION_ENGINE_LABELS[value])
+                    value === null
+                      ? gt("Mixed")
+                      : messages(REASONING_TRANSLATION_ENGINE_LABELS[value])
                   }
                 </SelectValue>
               </SelectTrigger>
@@ -2595,7 +2599,9 @@ export function ThreadsSettingsPanel() {
               >
                 <SelectValue>
                   {(value: ReasoningTranslationTiming | null) =>
-                    value === null ? gt("Mixed") : messages(REASONING_TRANSLATION_TIMING_LABELS[value])
+                    value === null
+                      ? gt("Mixed")
+                      : messages(REASONING_TRANSLATION_TIMING_LABELS[value])
                   }
                 </SelectValue>
               </SelectTrigger>
@@ -2911,7 +2917,9 @@ export function AboutSettingsPanel() {
           {...setting("privacy-policy")}
           description={
             telemetryOff === undefined
-              ? gt("How we handle your data, including the anonymous usage data Chill Code collects.")
+              ? gt(
+                  "How we handle your data, including the anonymous usage data Chill Code collects.",
+                )
               : gt("How we handle your data. {telemetryOff}", { telemetryOff })
           }
           control={
@@ -2926,7 +2934,9 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt("Notices for dependencies, assets, and optional tools used by Chill Code.")}
+          description={gt(
+            "Notices for dependencies, assets, and optional tools used by Chill Code.",
+          )}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

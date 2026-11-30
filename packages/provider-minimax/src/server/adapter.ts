@@ -1,0 +1,1110 @@
+// MiniMax Code orchestration adapter. It drives `mcode app-server`, the runtime
+// MiniMax Code Desktop uses against ~/.minimax, so both surfaces share sessions.
+import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import { ChildProcessSpawner } from "effect/process";
+
+import {
+  type OrchestrationV2ExecutionNode,
+  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2ProviderSession,
+  type OrchestrationV2ProviderThread,
+  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2TurnItem,
+  type ProviderApprovalDecision,
+  type ProviderInstanceId,
+  type RuntimeRequestId,
+  type ThreadId,
+} from "@t3tools/contracts";
+
+import type {
+  ProviderAdapterDriver,
+  ProviderAdapterDriverCreateInput,
+} from "@t3tools/provider-core/server/adapterDriver";
+import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import {
+  makeStreamingTurnItems,
+  settleStreamingTurnItem,
+  settleStreamingTurnItemNode,
+} from "@t3tools/provider-core/server/streamingTurnItems";
+
+import { MiniMaxSettings } from "../settings.ts";
+import { makeMiniMaxConnection, type MiniMaxConnection } from "./connection.ts";
+import {
+  asRecord,
+  asString,
+  decodeMiniMaxLifecycle,
+  MINIMAX_PROVIDER,
+  minimaxNativeRef,
+  minimaxTurnStatus,
+  projectMiniMaxFrame,
+  type MiniMaxProjectionContext,
+} from "./projection.ts";
+import {
+  decodeMiniMaxAgents,
+  decodeMiniMaxPermissionRequests,
+  type MiniMaxEvent,
+} from "./protocol.ts";
+
+/**
+ * MiniMax's desktop service exposes permissions, queueing, goals and background
+ * tasks, so T3 declares what the tunnel can actually do.
+ */
+export const MiniMaxProviderCapabilitiesV2 = {
+  sessions: {
+    supportsMultipleProviderThreadsPerSession: true,
+    supportsModelSwitchInSession: true,
+    supportsProviderSwitchingViaHandoff: true,
+    supportsRuntimeModeSwitchInSession: true,
+    pendingRequestsSurviveRestart: false,
+  },
+  threads: {
+    canCreateEmptyThread: true,
+    canReadThreadSnapshot: true,
+    canRollbackThread: false,
+    canForkThread: true,
+    canForkFromTurn: false,
+    canForkFromSubagentThread: false,
+    exposesNativeThreadId: true,
+  },
+  turns: {
+    exposesNativeTurnId: true,
+    emitsTurnStarted: true,
+    emitsTurnCompleted: true,
+    supportsInterrupt: true,
+    supportsNativeResume: true,
+    supportsActiveSteering: true,
+    supportsSteeringByInterruptRestart: true,
+    supportsQueuedMessages: true,
+    terminalStatusQuality: "strong",
+  },
+  streaming: {
+    streamsAssistantText: true,
+    streamsReasoning: true,
+    streamsToolOutput: true,
+    streamsPlanText: true,
+    emitsMessageCompleted: true,
+  },
+  tools: {
+    exposesToolItemIds: true,
+    emitsToolStarted: true,
+    emitsToolCompleted: true,
+    emitsToolOutput: true,
+    supportsMcpTools: true,
+    supportsDynamicToolCallbacks: false,
+  },
+  approvals: {
+    supportsCommandApproval: true,
+    supportsFileReadApproval: true,
+    supportsFileChangeApproval: true,
+    supportsApplyPatchApproval: false,
+    approvalsHaveNativeRequestIds: true,
+    approvalCallbacksAreLiveOnly: true,
+    approvalsCanOriginateFromSubagents: false,
+  },
+  planning: {
+    emitsPlanUpdated: true,
+    emitsTodoList: true,
+    emitsProposedPlan: false,
+    supportsStructuredQuestions: true,
+    planDeltasHaveItemIds: false,
+  },
+  subagents: {
+    supportsSubagents: true,
+    exposesSubagentThreadIds: true,
+    emitsSubagentLifecycle: true,
+    canWaitForSubagents: false,
+    canCloseSubagents: false,
+    canForkSubagentThread: false,
+  },
+  context: {
+    acceptsSystemContext: false,
+    acceptsDeveloperContext: false,
+    acceptsSyntheticUserContext: true,
+    canGenerateSummaries: true,
+    canConsumeHandoffSummaries: true,
+    supportsDeltaHandoff: true,
+    supportsFullThreadHandoff: true,
+    maxRecommendedHandoffChars: null,
+  },
+  checkpointing: {
+    appCanCheckpointFilesystem: true,
+    supportsNestedCheckpointScopes: true,
+    // MiniMax rewinds its own sessions, but T3 cannot address that from a checkpoint yet.
+    providerCanRollbackConversation: false,
+    providerRollbackReturnsSnapshot: true,
+    providerCanReadConversationSnapshot: true,
+  },
+  identity: {
+    nativeThreadIds: "strong",
+    nativeTurnIds: "strong",
+    nativeItemIds: "weak",
+    nativeRequestIds: "strong",
+  },
+  runtimePolicy: {
+    enforcement: "native",
+  },
+} satisfies OrchestrationV2ProviderCapabilities;
+
+const decodeMiniMaxSettings = Schema.decodeSync(MiniMaxSettings);
+
+/** MiniMax ships this agent; a session belongs to one. */
+const DEFAULT_MINIMAX_AGENT = "mavis";
+
+const minimaxApprovalReply = (
+  decision: ProviderApprovalDecision | undefined,
+): "approve" | "deny" | "cancel" => {
+  switch (decision) {
+    case "decline":
+      return "deny";
+    case "cancel":
+      return "cancel";
+    default:
+      return "approve";
+  }
+};
+
+interface ActiveTurn {
+  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly providerTurn: OrchestrationV2ProviderTurn;
+  readonly nativeSessionId: string;
+  readonly agentName: string;
+  readonly ordinals: Map<string, number>;
+  readonly started: Map<string, DateTime.Utc>;
+  nextOrdinal: number;
+}
+
+interface PendingInteraction {
+  readonly request: OrchestrationV2RuntimeRequest;
+  readonly node: OrchestrationV2ExecutionNode;
+  readonly item: OrchestrationV2TurnItem;
+  readonly nativeRequestId: string;
+  readonly agentName: string;
+}
+
+export interface MiniMaxAdapterV2Options {
+  readonly instanceId: ProviderInstanceId;
+  readonly settings: MiniMaxSettings;
+  readonly environment: NodeJS.ProcessEnv;
+  readonly makeConnection?: typeof makeMiniMaxConnection;
+}
+
+export type MiniMaxAdapterV2DriverEnv =
+  | ChildProcessSpawner.ChildProcessSpawner
+  | IdAllocator.IdAllocatorV2
+  | ProviderHost.ProviderHost;
+
+export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* (
+  options: MiniMaxAdapterV2Options,
+) {
+  const idAllocator = yield* IdAllocator.IdAllocatorV2;
+  const providerHost = yield* ProviderHost.ProviderHost;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const protocolError = (detail: string, payload?: unknown) =>
+    new ProviderAdapter.ProviderAdapterProtocolError({
+      driver: MINIMAX_PROVIDER,
+      detail,
+      ...(payload === undefined ? {} : { payload }),
+    });
+
+  const launchConnection = (
+    input: Parameters<typeof makeMiniMaxConnection>[0],
+  ): Effect.Effect<
+    MiniMaxConnection,
+    import("./connection.ts").MiniMaxConnectionError,
+    Scope.Scope
+  > =>
+    (options.makeConnection ?? makeMiniMaxConnection)(input).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+
+  return ProviderAdapter.ProviderAdapterV2.of({
+    instanceId: options.instanceId,
+    driver: MINIMAX_PROVIDER,
+    getCapabilities: Effect.fn("MiniMaxAdapter.getCapabilities")(function () {
+      return Effect.succeed(MiniMaxProviderCapabilitiesV2);
+    }),
+    planSelectionTransition: Effect.fn("MiniMaxAdapter.planSelectionTransition")(function () {
+      return Effect.succeed(turnScopedSelectionTransition());
+    }),
+    openSession: Effect.fn("MiniMaxAdapterV2.openSession")(function* (
+      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+    ): Effect.fn.Return<
+      ProviderAdapter.ProviderAdapterV2SessionRuntime,
+      ProviderAdapter.ProviderAdapterV2Error,
+      Scope.Scope
+    > {
+      if (!options.settings.enabled) return yield* protocolError("MiniMax Code is disabled");
+      const scope = yield* Effect.scope;
+      const cwd = input.runtimePolicy.cwd ?? providerHost.paths.cwd;
+      const now = yield* DateTime.now;
+
+      const connection = yield* launchConnection({
+        binaryPath: options.settings.binaryPath,
+        cwd,
+        environment: options.environment,
+        region: options.settings.region,
+        workspace: cwd,
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderAdapter.ProviderAdapterOpenSessionError({
+              driver: MINIMAX_PROVIDER,
+              providerSessionId: input.providerSessionId,
+              cause,
+            }),
+        ),
+      );
+
+      const session: OrchestrationV2ProviderSession = {
+        id: input.providerSessionId,
+        driver: MINIMAX_PROVIDER,
+        providerInstanceId: options.instanceId,
+        status: "ready",
+        cwd,
+        model: input.modelSelection.model,
+        capabilities: MiniMaxProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      };
+
+      const events = yield* Queue.unbounded<
+        ProviderAdapter.ProviderAdapterV2Event,
+        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+      >();
+      const commands = yield* Semaphore.make(1);
+      const pending = new Map<RuntimeRequestId, PendingInteraction>();
+      const threads = new Map<ThreadId, OrchestrationV2ProviderThread>();
+      const seenPermissionIds = new Set<string>();
+      const agentByThread = new Map<ThreadId, string>();
+      // MiniMax keys sessions by agent, so a resumed session needs its agent back.
+      const agentBySession = new Map<string, string>();
+      let active: ActiveTurn | undefined;
+
+      const streamingItems = makeStreamingTurnItems();
+      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) => {
+        if (event.type === "turn_item.updated") streamingItems.remember(event.turnItem);
+        return Queue.offer(events, event).pipe(Effect.asVoid);
+      };
+
+      const projectionContext = (turn: ActiveTurn, at: DateTime.Utc): MiniMaxProjectionContext => ({
+        threadId: turn.input.threadId,
+        runId: turn.input.runId,
+        providerThreadId: turn.input.providerThread.id,
+        providerTurnId: turn.providerTurn.id,
+        now: at,
+        turnItemId: (nativeItemId) =>
+          idAllocator.derive.turnItemFromProviderItem({
+            driver: MINIMAX_PROVIDER,
+            nativeItemId: `${options.instanceId}:${turn.providerTurn.id}:${nativeItemId}`,
+          }),
+        nodeId: (nativeItemId) =>
+          idAllocator.derive.nodeFromProviderItem({
+            driver: MINIMAX_PROVIDER,
+            nativeItemId: `${options.instanceId}:${turn.providerTurn.id}:${nativeItemId}`,
+          }),
+        messageId: (nativeItemId) =>
+          idAllocator.derive.messageFromProviderItem({
+            driver: MINIMAX_PROVIDER,
+            nativeItemId: `${options.instanceId}:${turn.providerTurn.id}:${nativeItemId}`,
+          }),
+        ordinalFor: (nativeItemId) => {
+          const existing = turn.ordinals.get(nativeItemId);
+          if (existing !== undefined) return existing;
+          const next = turn.nextOrdinal++;
+          turn.ordinals.set(nativeItemId, next);
+          return next;
+        },
+        startedAtFor: (nativeItemId) => {
+          const existing = turn.started.get(nativeItemId);
+          if (existing !== undefined) return existing;
+          turn.started.set(nativeItemId, at);
+          return at;
+        },
+      });
+
+      const settleTurn = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        status: "completed" | "interrupted" | "cancelled",
+        failure: ReturnType<typeof makeProviderFailure> | null,
+      ) {
+        if (active !== turn) return;
+        active = undefined;
+        const at = yield* DateTime.now;
+        // Rows still streaming would be buffered by the orchestrator and lost,
+        // so the turn settles them before it reports its own terminal.
+        for (const item of streamingItems.drainFor(turn.providerTurn.id)) {
+          const settled = settleStreamingTurnItem(
+            item,
+            status === "completed" ? "completed" : status,
+            at,
+          );
+          const node = settleStreamingTurnItemNode(settled, turn.input.rootNodeId, at);
+          if (node !== null) yield* emit({ type: "node.updated", driver: MINIMAX_PROVIDER, node });
+          yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: settled });
+        }
+        yield* emit({
+          type: "provider_turn.updated",
+          driver: MINIMAX_PROVIDER,
+          threadId: turn.input.threadId,
+          providerTurn: {
+            ...turn.providerTurn,
+            status: failure === null ? status : "failed",
+            completedAt: at,
+          },
+        });
+        for (const [requestId, entry] of pending) {
+          if (entry.request.providerTurnId !== turn.providerTurn.id) continue;
+          pending.delete(requestId);
+          yield* emit({
+            type: "runtime_request.updated",
+            driver: MINIMAX_PROVIDER,
+            threadId: turn.input.threadId,
+            runtimeRequest: { ...entry.request, status: "expired", resolvedAt: at },
+          });
+        }
+        yield* emit({
+          type: "background_work.updated",
+          driver: MINIMAX_PROVIDER,
+          providerTurnId: turn.providerTurn.id,
+          pending: false,
+        });
+        yield* emit(
+          failure === null
+            ? {
+                type: "turn.terminal",
+                driver: MINIMAX_PROVIDER,
+                providerThreadId: turn.input.providerThread.id,
+                providerTurnId: turn.providerTurn.id,
+                runOrdinal: turn.input.runOrdinal,
+                status,
+                failure: null,
+                threadDisposition: "reusable",
+              }
+            : {
+                type: "turn.terminal",
+                driver: MINIMAX_PROVIDER,
+                providerThreadId: turn.input.providerThread.id,
+                providerTurnId: turn.providerTurn.id,
+                runOrdinal: turn.input.runOrdinal,
+                status: "failed",
+                failure,
+                failureItemOrdinal: turn.nextOrdinal++,
+                threadDisposition: "reusable",
+              },
+        );
+      });
+
+      /** MiniMax's pending permissions are polled; each id is shown once. */
+      const pollPermissions = Effect.fnUntraced(function* (turn: ActiveTurn) {
+        const result = yield* connection
+          .call((value) => Option.getOrUndefined(decodeMiniMaxPermissionRequests(value)), {
+            method: "GET",
+            path: "/permission/requests",
+          })
+          .pipe(Effect.orElseSucceed(() => ({ requests: [] as const })));
+        for (const permission of result.requests) {
+          if (seenPermissionIds.has(permission.request_id)) continue;
+          if (
+            permission.session_id !== undefined &&
+            permission.session_id !== turn.nativeSessionId
+          ) {
+            continue;
+          }
+          seenPermissionIds.add(permission.request_id);
+          const at = yield* DateTime.now;
+          const requestId = yield* idAllocator.allocate
+            .runtimeRequest({
+              driver: MINIMAX_PROVIDER,
+              providerTurnId: turn.providerTurn.id,
+              nativeRequestId: permission.request_id,
+            })
+            .pipe(
+              Effect.mapError((cause) => protocolError("Cannot allocate a MiniMax request", cause)),
+            );
+          const nodeId = idAllocator.derive.approvalNode({ requestId });
+          const runtimeRequest: OrchestrationV2RuntimeRequest = {
+            id: requestId,
+            nodeId,
+            providerTurnId: turn.providerTurn.id,
+            nativeRequestRef: minimaxNativeRef(permission.request_id),
+            kind: "permission",
+            status: "pending",
+            responseCapability: { type: "live", providerSessionId: input.providerSessionId },
+            createdAt: at,
+            resolvedAt: null,
+          };
+          const node: OrchestrationV2ExecutionNode = {
+            id: nodeId,
+            threadId: turn.input.threadId,
+            runId: turn.input.runId,
+            parentNodeId: turn.input.rootNodeId,
+            rootNodeId: turn.input.rootNodeId,
+            kind: "approval_request",
+            status: "waiting",
+            countsForRun: false,
+            providerThreadId: turn.input.providerThread.id,
+            providerTurnId: turn.providerTurn.id,
+            nativeItemRef: minimaxNativeRef(permission.request_id),
+            runtimeRequestId: requestId,
+            checkpointScopeId: null,
+            startedAt: at,
+            completedAt: null,
+          };
+          const toolName = permission.tool_name ?? "MiniMax Code";
+          const item: OrchestrationV2TurnItem = {
+            id: idAllocator.derive.approvalTurnItem({ requestId }),
+            threadId: turn.input.threadId,
+            runId: turn.input.runId,
+            nodeId,
+            providerThreadId: turn.input.providerThread.id,
+            providerTurnId: turn.providerTurn.id,
+            nativeItemRef: minimaxNativeRef(permission.request_id),
+            parentItemId: null,
+            ordinal: turn.nextOrdinal++,
+            status: "waiting",
+            title: toolName,
+            startedAt: at,
+            completedAt: null,
+            updatedAt: at,
+            type: "approval_request",
+            requestId,
+            requestKind: "permission",
+            ...(permission.detail === undefined ? {} : { prompt: permission.detail }),
+            ...(permission.risk === undefined ? {} : { reason: permission.risk }),
+          };
+          pending.set(requestId, {
+            request: runtimeRequest,
+            node,
+            item,
+            nativeRequestId: permission.request_id,
+            agentName: permission.agent_name ?? turn.agentName,
+          });
+          yield* emit({ type: "node.updated", driver: MINIMAX_PROVIDER, node });
+          yield* emit({
+            type: "runtime_request.updated",
+            driver: MINIMAX_PROVIDER,
+            threadId: turn.input.threadId,
+            runtimeRequest,
+          });
+          yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
+        }
+      });
+
+      /**
+       * Publishes a projected row with the node it references. The orchestrator
+       * drops a turn item whose node was never published, so the two go out
+       * together for every row that carries a node of its own.
+       */
+      const emitItem = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        item: OrchestrationV2TurnItem,
+      ) {
+        if (item.nodeId !== null && item.nodeId !== turn.input.rootNodeId) {
+          yield* emit({
+            type: "node.updated",
+            driver: MINIMAX_PROVIDER,
+            node: {
+              id: item.nodeId,
+              threadId: turn.input.threadId,
+              runId: turn.input.runId,
+              parentNodeId: turn.input.rootNodeId,
+              rootNodeId: turn.input.rootNodeId,
+              kind:
+                item.type === "assistant_message"
+                  ? "assistant_message"
+                  : item.type === "reasoning"
+                    ? "reasoning"
+                    : item.type === "todo_list"
+                      ? "todo_list"
+                      : "tool_call",
+              status: item.status,
+              countsForRun: false,
+              providerThreadId: turn.input.providerThread.id,
+              providerTurnId: turn.providerTurn.id,
+              nativeItemRef: item.nativeItemRef,
+              runtimeRequestId: null,
+              checkpointScopeId: null,
+              startedAt: item.startedAt,
+              completedAt: item.completedAt,
+            },
+          });
+        }
+        yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
+      });
+
+      /** Projects one frame from the prompt's own SSE stream. */
+      const handleFrame = Effect.fnUntraced(function* (frame: Record<string, unknown>) {
+        const turn = active;
+        if (turn === undefined) return;
+        const at = yield* DateTime.now;
+        const item = projectMiniMaxFrame(projectionContext(turn, at), frame);
+        if (item !== undefined) {
+          yield* emitItem(turn, item);
+        }
+        // `session_status` is the prompt stream's own terminal.
+        if (asString(frame["type"]) !== "session_status") {
+          if (active === turn) yield* pollPermissions(turn);
+          return;
+        }
+        const status = asRecord(frame["session_status"]);
+        const terminal = minimaxTurnStatus(status?.["type"]);
+        if (terminal === "completed") {
+          yield* settleTurn(turn, "completed", null);
+        } else if (terminal === "failed") {
+          yield* settleTurn(
+            turn,
+            "cancelled",
+            makeProviderFailure({
+              message: asString(status?.["message"]) ?? "MiniMax Code stopped this turn.",
+              class: "provider_error",
+            }),
+          );
+        } else if (terminal === "cancelled" || terminal === "interrupted") {
+          yield* settleTurn(turn, terminal === "cancelled" ? "cancelled" : "interrupted", null);
+        }
+      });
+
+      // The prompt's stream is opened per turn, so it is not forked here.
+      const promptStreams = new Set<string>();
+
+      /** `/events` carries the session lifecycle, which settles a lost turn. */
+      const handleLifecycle = Effect.fnUntraced(function* (event: MiniMaxEvent) {
+        const turn = active;
+        if (turn === undefined) return;
+        const lifecycle = decodeMiniMaxLifecycle(
+          asRecord(event.payload) ?? (event as unknown as Record<string, unknown>),
+        );
+        if (lifecycle.sessionId !== undefined && lifecycle.sessionId !== turn.nativeSessionId)
+          return;
+        const terminal = minimaxTurnStatus(lifecycle.status);
+        if (terminal === "running") return;
+        // The prompt stream is authoritative; this only settles a turn whose own
+        // terminal frame never arrived.
+        if (terminal === "completed") yield* settleTurn(turn, "completed", null);
+        else if (terminal === "failed") {
+          yield* settleTurn(
+            turn,
+            "cancelled",
+            makeProviderFailure({
+              message: "MiniMax Code stopped this turn because of an error.",
+              class: "provider_error",
+            }),
+          );
+        } else if (terminal === "cancelled") yield* settleTurn(turn, "cancelled", null);
+      });
+
+      yield* Effect.forkIn(
+        connection.events.pipe(
+          Stream.runForEach(handleLifecycle),
+          // A dead tunnel ends the stream; the scope finalizer reports the session error.
+          Effect.ignore,
+        ),
+        scope,
+      );
+
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.gen(function* () {
+          yield* connection.close.pipe(Effect.ignore);
+          yield* Queue.shutdown(events);
+        }).pipe(Effect.ignore),
+      );
+
+      const openSession = Effect.fnUntraced(function* (
+        args: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
+      ) {
+        const existing = args.existingProviderThread;
+        const nativeSessionId = existing?.nativeThreadRef?.nativeId;
+        // MiniMax keys sessions by agent, so the thread records which agent it runs.
+        const agentName =
+          (nativeSessionId === null || nativeSessionId === undefined
+            ? undefined
+            : agentBySession.get(nativeSessionId)) ??
+          agentByThread.get(args.threadId) ??
+          (yield* connection
+            .call((value) => Option.getOrUndefined(decodeMiniMaxAgents(value)), {
+              method: "GET",
+              path: "/agent",
+            })
+            .pipe(
+              Effect.map((result) => result.agents[0]?.name),
+              Effect.orElseSucceed(() => undefined),
+            )) ??
+          DEFAULT_MINIMAX_AGENT;
+        const resolvedSessionId =
+          nativeSessionId === null || nativeSessionId === undefined
+            ? yield* connection
+                .call((value) => asString(asRecord(value)?.["session_id"]), {
+                  method: "POST",
+                  path: `/agent/${agentName}/session`,
+                  body: {
+                    workspace: args.runtimePolicy.cwd ?? cwd,
+                    ...(args.title === undefined ? {} : { title: args.title }),
+                  },
+                })
+                .pipe(
+                  Effect.mapError((cause) =>
+                    protocolError("MiniMax Code could not create a session", cause),
+                  ),
+                )
+            : nativeSessionId;
+        if (resolvedSessionId === undefined) {
+          return yield* protocolError("MiniMax Code returned no session id");
+        }
+        agentBySession.set(resolvedSessionId, agentName);
+        const at = yield* DateTime.now;
+        const providerThread: OrchestrationV2ProviderThread =
+          existing === undefined
+            ? {
+                id: idAllocator.derive.providerThread({
+                  driver: MINIMAX_PROVIDER,
+                  providerInstanceId: options.instanceId,
+                  nativeThreadId: resolvedSessionId,
+                }),
+                driver: MINIMAX_PROVIDER,
+                providerInstanceId: options.instanceId,
+                providerSessionId: input.providerSessionId,
+                appThreadId: args.threadId,
+                ownerNodeId: null,
+                nativeThreadRef: minimaxNativeRef(resolvedSessionId),
+                nativeConversationHeadRef: null,
+                status: "idle",
+                firstRunOrdinal: null,
+                lastRunOrdinal: null,
+                handoffIds: [],
+                forkedFrom: null,
+                createdAt: at,
+                updatedAt: at,
+              }
+            : {
+                ...existing,
+                providerSessionId: input.providerSessionId,
+                nativeThreadRef: minimaxNativeRef(resolvedSessionId),
+                status: "idle",
+                updatedAt: at,
+              };
+        threads.set(args.threadId, providerThread);
+        agentByThread.set(args.threadId, agentName);
+        yield* emit({
+          type: "provider_thread.updated",
+          driver: MINIMAX_PROVIDER,
+          providerThread,
+        });
+        return providerThread;
+      });
+
+      const startTurn = Effect.fnUntraced(function* (
+        args: ProviderAdapter.ProviderAdapterV2TurnInput,
+      ) {
+        const nativeSessionId = args.providerThread.nativeThreadRef?.nativeId;
+        if (nativeSessionId === null || nativeSessionId === undefined) {
+          return yield* protocolError("This MiniMax Code thread has no native session");
+        }
+        const agentName =
+          agentBySession.get(nativeSessionId) ??
+          agentByThread.get(args.threadId) ??
+          DEFAULT_MINIMAX_AGENT;
+        const text = yield* providerMessageTextWithAttachmentPaths({
+          text: args.message.text,
+          attachments: args.message.attachments,
+          resolveAttachmentPath: providerHost.resolveAttachmentPath,
+          resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
+        });
+        const at = yield* DateTime.now;
+        const nativeTurnId = args.runId;
+        const providerTurn: OrchestrationV2ProviderTurn = {
+          id: idAllocator.derive.providerTurn({
+            driver: MINIMAX_PROVIDER,
+            nativeTurnId: `${options.instanceId}:${nativeSessionId}:${nativeTurnId}`,
+          }),
+          providerThreadId: args.providerThread.id,
+          nodeId: args.rootNodeId,
+          runAttemptId: args.attemptId,
+          nativeTurnRef: minimaxNativeRef(nativeTurnId),
+          ordinal: args.providerTurnOrdinal,
+          status: "running",
+          startedAt: at,
+          completedAt: null,
+        };
+        active = {
+          input: args,
+          providerTurn,
+          nativeSessionId,
+          agentName,
+          ordinals: new Map(),
+          started: new Map(),
+          nextOrdinal: 0,
+        };
+        yield* emit({
+          type: "provider_turn.updated",
+          driver: MINIMAX_PROVIDER,
+          threadId: args.threadId,
+          providerTurn,
+        });
+        yield* emit({
+          type: "background_work.updated",
+          driver: MINIMAX_PROVIDER,
+          providerTurnId: providerTurn.id,
+          pending: true,
+        });
+        // `SendMessage` answers with the turn's own SSE stream, so the prompt's
+        // frames arrive on the request that started it.
+        const streamId = `${nativeSessionId}:${args.runId}`;
+        promptStreams.add(streamId);
+        yield* Effect.forkIn(
+          connection
+            .stream({
+              method: "POST",
+              path: `/session/${nativeSessionId}/message`,
+              body: {
+                content: text,
+                ...(args.modelSelection.model.length === 0
+                  ? {}
+                  : { model: { model_id: args.modelSelection.model } }),
+                ...(args.message.attachments.length === 0
+                  ? {}
+                  : {
+                      attachments: args.message.attachments.map((attachment) => ({
+                        path: providerHost.resolveAttachmentPath(attachment),
+                        ...(attachment.mimeType === undefined
+                          ? {}
+                          : { media_type: attachment.mimeType }),
+                      })),
+                    }),
+              },
+            })
+            .pipe(
+              Stream.runForEach(handleFrame),
+              Effect.ensuring(Effect.sync(() => promptStreams.delete(streamId))),
+              // A stream that ends without a terminal frame leaves the turn to
+              // the lifecycle stream, which settles it.
+              Effect.ignore,
+            ),
+          scope,
+        );
+        yield* pollPermissions(active);
+      });
+
+      const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        instanceId: options.instanceId,
+        driver: MINIMAX_PROVIDER,
+        providerSessionId: input.providerSessionId,
+        providerSession: session,
+        events: Stream.fromQueue(events),
+        hasPendingBackgroundWork: Effect.sync(() => active !== undefined),
+        ensureThread: (args) =>
+          openSession(args).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterEnsureThreadError({
+                  driver: MINIMAX_PROVIDER,
+                  threadId: args.threadId,
+                  cause,
+                }),
+            ),
+          ),
+        resumeThread: (args) =>
+          openSession({
+            threadId: args.threadId ?? args.providerThread.appThreadId ?? input.threadId,
+            modelSelection: args.modelSelection ?? input.modelSelection,
+            runtimePolicy: args.runtimePolicy ?? input.runtimePolicy,
+            existingProviderThread: args.providerThread,
+          }).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterResumeThreadError({
+                  driver: MINIMAX_PROVIDER,
+                  providerSessionId: input.providerSessionId,
+                  providerThreadId: args.providerThread.id,
+                  cause,
+                }),
+            ),
+          ),
+        startTurn: (args) =>
+          startTurn(args).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterTurnStartError({
+                  driver: MINIMAX_PROVIDER,
+                  threadId: args.threadId,
+                  providerThreadId: args.providerThread.id,
+                  runId: args.runId,
+                  cause,
+                }),
+            ),
+          ),
+        steerTurn: Effect.fn("MiniMaxAdapter.steerTurn")(
+          function* (args) {
+            const turn = active;
+            if (turn === undefined || turn.providerTurn.id !== args.providerTurnId) {
+              return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                driver: MINIMAX_PROVIDER,
+                providerThreadId: args.providerThread.id,
+                providerTurnId: args.providerTurnId,
+              });
+            }
+            const text = yield* providerMessageTextWithAttachmentPaths({
+              text: args.message.text,
+              attachments: args.message.attachments,
+              resolveAttachmentPath: providerHost.resolveAttachmentPath,
+              resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
+            });
+            yield* connection
+              .call(() => true, {
+                method: "POST",
+                path: `/session/${turn.nativeSessionId}/steer`,
+                body: { content: [{ type: "text", text }] },
+              })
+              .pipe(
+                Effect.mapError((cause) => protocolError("MiniMax Code could not steer", cause)),
+              );
+            yield* emit({
+              type: "steer.updated",
+              driver: MINIMAX_PROVIDER,
+              threadId: args.threadId,
+              runId: args.runId,
+              messageId: args.message.messageId,
+              status: "completed",
+            });
+          },
+          (effect, args) =>
+            effect.pipe(
+              Effect.mapError((cause) =>
+                cause._tag === "ProviderAdapterSteerDeclinedError"
+                  ? cause
+                  : new ProviderAdapter.ProviderAdapterSteerRunError({
+                      driver: MINIMAX_PROVIDER,
+                      providerThreadId: args.providerThread.id,
+                      providerTurnId: args.providerTurnId,
+                      cause,
+                    }),
+              ),
+            ),
+        ),
+        interruptTurn: Effect.fn("MiniMaxAdapter.interruptTurn")(
+          function* (args) {
+            const nativeSessionId = args.providerThread.nativeThreadRef?.nativeId;
+            if (nativeSessionId === null || nativeSessionId === undefined) {
+              return yield* protocolError("This MiniMax Code thread has no native session");
+            }
+            yield* connection
+              .call(() => true, {
+                method: "POST",
+                path: `/session/${nativeSessionId}/abort`,
+                body: {},
+              })
+              .pipe(
+                Effect.mapError((cause) => protocolError("MiniMax Code could not stop", cause)),
+              );
+            const turn = active;
+            if (turn !== undefined && turn.providerTurn.id === args.providerTurnId) {
+              yield* settleTurn(turn, "interrupted", null);
+            }
+          },
+          (effect, args) =>
+            effect.pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterInterruptError({
+                    driver: MINIMAX_PROVIDER,
+                    providerThreadId: args.providerThread.id,
+                    providerTurnId: args.providerTurnId,
+                    cause,
+                  }),
+              ),
+            ),
+        ),
+        respondToRuntimeRequest: Effect.fn("MiniMaxAdapter.respondToRuntimeRequest")(
+          function* (args) {
+            const entry = pending.get(args.requestId);
+            if (entry === undefined) {
+              return yield* protocolError("This MiniMax Code request is no longer pending");
+            }
+            yield* connection
+              .call(() => true, {
+                method: "POST",
+                path: `/agent/${entry.agentName}/permission/${entry.nativeRequestId}/reply`,
+                body: {
+                  reply: minimaxApprovalReply(args.decision),
+                  ...(args.feedback === undefined ? {} : { feedback: args.feedback }),
+                },
+              })
+              .pipe(
+                Effect.mapError((cause) =>
+                  protocolError("MiniMax Code rejected the answer", cause),
+                ),
+              );
+            pending.delete(args.requestId);
+            const at = yield* DateTime.now;
+            yield* emit({
+              type: "runtime_request.updated",
+              driver: MINIMAX_PROVIDER,
+              threadId: active?.input.threadId ?? input.threadId,
+              runtimeRequest: {
+                ...entry.request,
+                status: "resolved",
+                resolvedAt: at,
+                ...(args.decision === undefined ? {} : { decision: args.decision }),
+                ...(args.feedback === undefined ? {} : { feedback: args.feedback }),
+              },
+            });
+          },
+          (effect, args) =>
+            effect.pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
+                    driver: MINIMAX_PROVIDER,
+                    requestId: args.requestId,
+                    cause,
+                  }),
+              ),
+            ),
+        ),
+        // oxlint-disable-next-line t3code/prefer-effect-fn -- inline runtime field, not a reusable function
+        readThreadSnapshot: (args) =>
+          Effect.gen(function* () {
+            const nativeSessionId = args.providerThread.nativeThreadRef?.nativeId;
+            if (nativeSessionId === null || nativeSessionId === undefined) {
+              return yield* protocolError("This MiniMax Code thread has no native session");
+            }
+            const payload = yield* connection
+              .call((value) => value, {
+                method: "GET",
+                path: `/session/${nativeSessionId}`,
+              })
+              .pipe(
+                Effect.mapError((cause) =>
+                  protocolError("MiniMax Code could not read the session", cause),
+                ),
+              );
+            return {
+              providerThread: args.providerThread,
+              messages: [],
+              runtimeRequests: [...pending.values()].map((entry) => entry.request),
+              providerPayload: payload,
+            };
+          }).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterReadThreadSnapshotError({
+                  driver: MINIMAX_PROVIDER,
+                  providerThreadId: args.providerThread.id,
+                  cause,
+                }),
+            ),
+          ),
+        rollbackThread: (args) =>
+          Effect.fail(
+            new ProviderAdapter.ProviderAdapterRollbackThreadError({
+              driver: MINIMAX_PROVIDER,
+              providerThreadId: args.providerThread.id,
+              checkpointId: args.target.checkpointId,
+              cause: "MiniMax Code conversation rollback is not wired in T3 Code yet.",
+            }),
+          ),
+        // oxlint-disable-next-line t3code/prefer-effect-fn -- inline runtime field, not a reusable function
+        forkThread: (args) =>
+          Effect.gen(function* () {
+            const nativeSessionId = args.sourceProviderThread.nativeThreadRef?.nativeId;
+            if (nativeSessionId === null || nativeSessionId === undefined) {
+              return yield* protocolError("This MiniMax Code thread has no native session");
+            }
+            const forkedSessionId = yield* connection
+              .call((value) => asString(asRecord(value)?.["session_id"]), {
+                method: "POST",
+                path: `/session/${nativeSessionId}/fork`,
+                body: {},
+              })
+              .pipe(
+                Effect.mapError((cause) => protocolError("MiniMax Code could not fork", cause)),
+              );
+            if (forkedSessionId === undefined) {
+              return yield* protocolError("MiniMax Code returned no forked session id");
+            }
+            const at = yield* DateTime.now;
+            const providerThread: OrchestrationV2ProviderThread = {
+              id: idAllocator.derive.providerThread({
+                driver: MINIMAX_PROVIDER,
+                providerInstanceId: options.instanceId,
+                nativeThreadId: forkedSessionId,
+              }),
+              driver: MINIMAX_PROVIDER,
+              providerInstanceId: options.instanceId,
+              providerSessionId: input.providerSessionId,
+              appThreadId: args.targetThreadId,
+              ownerNodeId: args.ownerNodeId ?? null,
+              nativeThreadRef: minimaxNativeRef(forkedSessionId),
+              nativeConversationHeadRef: null,
+              status: "idle",
+              firstRunOrdinal: null,
+              lastRunOrdinal: null,
+              handoffIds: [],
+              forkedFrom: {
+                providerThreadId: args.sourceProviderThread.id,
+                ...(args.providerTurnId === undefined
+                  ? {}
+                  : { providerTurnId: args.providerTurnId }),
+              },
+              createdAt: at,
+              updatedAt: at,
+            };
+            threads.set(args.targetThreadId, providerThread);
+            return providerThread;
+          }).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterForkThreadError({
+                  driver: MINIMAX_PROVIDER,
+                  providerThreadId: args.sourceProviderThread.id,
+                  cause,
+                }),
+            ),
+          ),
+      };
+
+      return runtime;
+    }),
+  });
+});
+
+export const makeMiniMaxAdapterV2Driver = (): ProviderAdapterDriver<
+  MiniMaxSettings,
+  MiniMaxAdapterV2DriverEnv
+> => ({
+  driverKind: MINIMAX_PROVIDER,
+  configSchema: MiniMaxSettings,
+  defaultConfig: () => decodeMiniMaxSettings({}),
+  create: Effect.fn("MiniMaxAdapterV2Driver.create")(function* (
+    input: ProviderAdapterDriverCreateInput<MiniMaxSettings>,
+  ) {
+    const processEnv = yield* mergeProviderInstanceEnvironment(input.environment);
+    return yield* makeMiniMaxAdapterV2({
+      instanceId: input.instanceId,
+      settings: { ...input.config, enabled: input.enabled },
+      environment: processEnv,
+    });
+  }),
+});

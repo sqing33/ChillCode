@@ -155,9 +155,7 @@ export function useReasoningTranslation(input: {
 } {
   const { text, streaming, itemId, threadId, environmentId } = input;
   const serverSettings = useAtomValue(
-    environmentId
-      ? serverEnvironment.settingsValueAtom(environmentId)
-      : noEnvironmentSettingsAtom,
+    environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
   );
   const settings = selectTranslationSettings(serverSettings);
   const {

@@ -2053,12 +2053,14 @@ export const layerWsRpc = (
         [WS_METHODS.issuesCandidates]: (input) => issues.candidates(input),
         [WS_METHODS.issuesLinkedThreads]: (input) => threadIssues.linkedThreads(input),
         [WS_METHODS.comparisonGetGroup]: (input) =>
-          comparison.getComparisonGroup({ threadId: input.threadId }).pipe(
-            Effect.mapError(
-              (cause) =>
-                new ComparisonGetGroupError({ message: cause.message, cause: cause.cause }),
+          comparison
+            .getComparisonGroup({ threadId: input.threadId })
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ComparisonGetGroupError({ message: cause.message, cause: cause.cause }),
+              ),
             ),
-          ),
         [WS_METHODS.issuesCreate]: (input) => issues.create(input),
         [WS_METHODS.issuesComment]: (input) => issues.comment(input),
         [WS_METHODS.issuesUpdate]: (input) => issues.update(input),

@@ -4132,11 +4132,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A comparison member is a child of its group's lead, so the group decides its lineage.
     let comparisonLineage: OrchestrationV2AppThread["lineage"] | null = null;
     if (command.comparisonGroupId !== undefined) {
-      const group = yield* comparisonGroups.get(command.comparisonGroupId).pipe(
-        Effect.mapError(
-          (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
-        ),
-      );
+      const group = yield* comparisonGroups
+        .get(command.comparisonGroupId)
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
       if (group === null) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,

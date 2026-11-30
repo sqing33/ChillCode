@@ -4081,10 +4081,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   <div className="me-2">{composerAttachButton}</div>
                 ) : null}
                 {composerRunTiming && !dictationTakesFooter ? (
-                  <ComposerRunDuration
-                    environmentId={environmentId}
-                    timing={composerRunTiming}
-                  />
+                  <ComposerRunDuration environmentId={environmentId} timing={composerRunTiming} />
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
