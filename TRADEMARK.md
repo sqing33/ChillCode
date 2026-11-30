@@ -1,5 +1,7 @@
 # Trademark and Branding Policy
 
+> This is the upstream T3 Code trademark policy, reproduced for attribution. Chill Code is an unofficial fork of T3 Code and is not affiliated with, endorsed by, or supported by T3 Tools, Inc.
+
 The [MIT License](./LICENSE) in this repository applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, service marks, trade names, trade dress, or branding.
 
 ## Protected marks and brand assets
