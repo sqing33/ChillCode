@@ -1,26 +1,32 @@
-# Install T3 Code
+# Install Chill Code
 
-T3 Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install T3 Code on the machine where your agents will run first.
+Chill Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install Chill Code on the machine where your agents will run first.
 
 ## Requirements
 
-You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch T3 Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
+You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch Chill Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
 
 ## Command line
 
-Install the `t3` command to `~/.local/bin`:
+This fork publishes no hosted install script or npm package. Build and install the `t3` command from source:
 
 ```bash
 # macOS / Linux
-curl -fsSL https://t3.codes/install.sh | sh
+git clone https://github.com/sqing33/ChillCode
+cd ChillCode
+pnpm install
+pnpm build:desktop
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://t3.codes/install.ps1 | iex
+git clone https://github.com/sqing33/ChillCode
+cd ChillCode
+pnpm install
+pnpm build:desktop
 ```
 
-Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. To try once without installing, run `npx t3@latest` (requires Node.js; always runs the latest stable release).
+Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version when a release mirror is configured through `T3CODE_RELEASE_BASE_URL`.
 
 | Task                          | Command                                                                 |
 | ----------------------------- | ----------------------------------------------------------------------- |

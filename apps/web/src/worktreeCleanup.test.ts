@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE, type Thread } from "./types";
 import { makeThreadFixture } from "./test-fixtures";
-import { getOrphanedWorktreePathForThread } from "./worktreeCleanup";
+import { getOrphanedWorktreePathForThread, worktreeHasOtherOccupants } from "./worktreeCleanup";
 
 const localEnvironmentId = EnvironmentId.make("environment-local");
 
@@ -87,5 +87,30 @@ describe("getOrphanedWorktreePathForThread", () => {
     ];
     const result = getOrphanedWorktreePathForThread(threads, ThreadId.make("thread-1"));
     expect(result).toBe("/tmp/repo/worktrees/feature-a");
+  });
+});
+
+describe("worktreeHasOtherOccupants", () => {
+  const threadId = ThreadId.make("thread-1");
+  const other = ThreadId.make("thread-2");
+
+  it("is false when the only occupant is the thread itself", () => {
+    expect(worktreeHasOtherOccupants([threadId], threadId, new Set())).toBe(false);
+  });
+
+  it("is true when a thread that survives the delete still occupies it", () => {
+    expect(worktreeHasOtherOccupants([threadId, other], threadId, new Set())).toBe(true);
+  });
+
+  it("is false when every other occupant is removed in the same pass", () => {
+    // A batch delete takes both threads, so the worktree is orphaned once both are gone.
+    expect(worktreeHasOtherOccupants([threadId, other], threadId, new Set([other]))).toBe(false);
+  });
+
+  it("is true when one occupant survives and another is removed", () => {
+    const third = ThreadId.make("thread-3");
+    expect(worktreeHasOtherOccupants([threadId, other, third], threadId, new Set([other]))).toBe(
+      true,
+    );
   });
 });

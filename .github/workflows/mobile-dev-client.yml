@@ -13,20 +13,8 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Dev client {0}
 #   waits for the client in the cache. The run name is how it finds its run.
 # - pull_request (this file or the script): builds without sharing, as a check.
 on:
-  push:
-    branches: [main]
-    paths:
-      - apps/mobile/**
-      - packages/client-runtime/**
-      - packages/contracts/**
-      - packages/shared/**
-      - assets/**
-      - patches/**
-      - scripts/mobile-native-client.ts
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .github/workflows/mobile-dev-client.yml
+  # Fork: no automatic push runs. Building the native client needs the upstream Blacksmith
+  # runners and task-cache token, which this repository does not have.
   pull_request:
     paths:
       - .github/workflows/mobile-dev-client.yml

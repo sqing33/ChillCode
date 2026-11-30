@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
+  # Fork: no automatic push runs. CI needs the upstream Blacksmith runners, which this
+  # repository is not connected to, so a push to main would only queue forever.
+  workflow_dispatch:
 
 permissions:
   contents: read

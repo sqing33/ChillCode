@@ -1,13 +1,24 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  classifyWorktreeStatus,
+  partitionWorktreeReviews,
+  unavailableWorktreeClassification,
+  type WorktreeRiskReason,
+} from "../bulkWorktreeCleanup";
+import {
   parseScopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  settlePromise,
+  squashAtomCommandFailure,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -56,7 +67,11 @@ import { clearThreadPreviewState } from "../previewStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
-import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
+import {
+  formatWorktreePathForDisplay,
+  getOrphanedWorktreePathForThread,
+  worktreeHasOtherOccupants,
+} from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useClientSettings } from "./useSettings";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
@@ -300,6 +315,33 @@ function threadOperationFailure(target: ScopedThreadRef) {
       );
 }
 
+/** Why a worktree's prompt stands apart from the merged ones, in the user's words. */
+function worktreeRiskDescription(reason: WorktreeRiskReason | null, ahead: number | null): string {
+  switch (reason) {
+    case "not-a-repository":
+      return m(msg("This path is not a Git repository, so its work cannot be checked."));
+    case "uncommitted-changes":
+      return m(msg("This worktree has changes that were never committed."));
+    case "unknown-divergence":
+      return m(msg("This worktree's divergence from the default branch could not be read."));
+    case "unmerged-commits":
+      return m(
+        msg(
+          "{count, plural, one {This branch has {count} commit not merged into the default branch.} other {This branch has {count} commits not merged into the default branch.}}",
+          {
+            count: ahead ?? 0,
+          },
+        ),
+      );
+    case "on-default-branch":
+      return m(msg("This worktree has the default branch checked out."));
+    case "status-unavailable":
+      return m(msg("This worktree's Git status could not be read."));
+    case null:
+      return m(msg("This worktree's changes are already on the default branch."));
+  }
+}
+
 export function useThreadActions() {
   const archiveThreadMutation = useOrchestrationCommand(threadEnvironment.archive, {
     reportFailure: false,
@@ -473,7 +515,15 @@ export function useThreadActions() {
 
   const deleteThread = async (
     target: ScopedThreadRef,
-    opts: { deletedThreadKeys?: ReadonlySet<string> } = {},
+    opts: {
+      deletedThreadKeys?: ReadonlySet<string>;
+      /**
+       * A batch resolves every worktree up front so it can prompt once for the merged ones.
+       * `null` means this delete owns no orphaned worktree; otherwise the path and the user's
+       * answer replace the resolution and prompt below.
+       */
+      resolvedWorktree?: { readonly path: string; readonly shouldDelete: boolean } | null;
+    } = {},
   ) => {
     const permissionFailure = threadOperationFailure(target);
     if (permissionFailure) return permissionFailure;
@@ -548,66 +598,73 @@ export function useThreadActions() {
     const environmentConfig = appAtomRegistry
       .get(environmentServerConfigsAtom)
       .get(threadRef.environmentId);
-    let orphanedWorktreePath = getOrphanedWorktreePathForThread(
-      survivingThreads,
-      threadRef.threadId,
-    );
-    // A shell that leaves idle subagent children out cannot prove nobody else uses the worktree,
-    // so the server's list decides. A failed read keeps the worktree.
-    if (orphanedWorktreePath !== null && environmentConfig?.shellThreadFamilies === true) {
-      const occupants = await loadWorktreeThreadIds({
-        environmentId: threadRef.environmentId,
-        input: { worktreePath: orphanedWorktreePath },
-      });
+    // A batch passes its resolution; resolving again here would prompt a second time per thread.
+    const presetWorktree = opts.resolvedWorktree;
+    let orphanedWorktreePath: string | null;
+    let shouldDeleteWorktree: boolean;
+    if (presetWorktree !== undefined) {
+      orphanedWorktreePath = presetWorktree?.path ?? null;
+      shouldDeleteWorktree = presetWorktree?.shouldDelete ?? false;
+    } else {
+      orphanedWorktreePath = getOrphanedWorktreePathForThread(survivingThreads, threadRef.threadId);
+      // A shell that leaves idle subagent children out cannot prove nobody else uses the worktree,
+      // so the server's list decides. A failed read keeps the worktree.
+      if (orphanedWorktreePath !== null && environmentConfig?.shellThreadFamilies === true) {
+        const occupants = await loadWorktreeThreadIds({
+          environmentId: threadRef.environmentId,
+          input: { worktreePath: orphanedWorktreePath },
+        });
+        if (
+          occupants._tag !== "Success" ||
+          worktreeHasOtherOccupants(occupants.value.threadIds, threadRef.threadId, removedIds)
+        ) {
+          orphanedWorktreePath = null;
+        }
+      }
+      const displayWorktreePath = orphanedWorktreePath
+        ? formatWorktreePathForDisplay(orphanedWorktreePath)
+        : null;
+      const localApi = readLocalApi();
+      let canDeleteWorktree = false;
       if (
-        occupants._tag !== "Success" ||
-        occupants.value.threadIds.some(
-          (threadId) => threadId !== threadRef.threadId && !removedIds.has(threadId),
-        )
+        orphanedWorktreePath !== null &&
+        threadProject !== null &&
+        !isScratchProject(threadProject, environmentConfig?.scratchWorkspaceRoot) &&
+        localApi
       ) {
-        orphanedWorktreePath = null;
+        const sessionResult = await loadSessionState(threadRef.environmentId);
+        const permissionFailure = threadOperationFailure(threadRef);
+        if (permissionFailure) return permissionFailure;
+        canDeleteWorktree =
+          sessionResult._tag === "Success" &&
+          sessionGrantsScope(sessionResult.value, AuthSourceControlWriteScope);
+      }
+      shouldDeleteWorktree = false;
+      const environmentSettings = environmentConfig?.settings;
+      const automaticWorktreeCleanup = environmentSettings
+        ? resolveWorktreeCleanup(environmentSettings, thread.projectId).worktreeOnDelete
+        : false;
+      if (canDeleteWorktree && localApi && !automaticWorktreeCleanup) {
+        const confirmationResult = await settlePromise(() =>
+          localApi.dialogs.confirm(
+            [
+              m(msg("This thread is the only one linked to this worktree:")),
+              displayWorktreePath ?? orphanedWorktreePath,
+              "",
+              m(msg("Delete the worktree too?")),
+            ].join("\n"),
+            { variant: "destructive" },
+          ),
+        );
+        if (confirmationResult._tag === "Failure") {
+          return confirmationResult;
+        }
+        shouldDeleteWorktree = confirmationResult.value;
       }
     }
     const displayWorktreePath = orphanedWorktreePath
       ? formatWorktreePathForDisplay(orphanedWorktreePath)
       : null;
-    const localApi = readLocalApi();
-    let canDeleteWorktree = false;
-    if (
-      orphanedWorktreePath !== null &&
-      threadProject !== null &&
-      !isScratchProject(threadProject, environmentConfig?.scratchWorkspaceRoot) &&
-      localApi
-    ) {
-      const sessionResult = await loadSessionState(threadRef.environmentId);
-      const permissionFailure = threadOperationFailure(threadRef);
-      if (permissionFailure) return permissionFailure;
-      canDeleteWorktree =
-        sessionResult._tag === "Success" &&
-        sessionGrantsScope(sessionResult.value, AuthSourceControlWriteScope);
-    }
-    let shouldDeleteWorktree = false;
-    const environmentSettings = environmentConfig?.settings;
-    const automaticWorktreeCleanup = environmentSettings
-      ? resolveWorktreeCleanup(environmentSettings, thread.projectId).worktreeOnDelete
-      : false;
-    if (canDeleteWorktree && localApi && !automaticWorktreeCleanup) {
-      const confirmationResult = await settlePromise(() =>
-        localApi.dialogs.confirm(
-          [
-            m(msg("This thread is the only one linked to this worktree:")),
-            displayWorktreePath ?? orphanedWorktreePath,
-            "",
-            m(msg("Delete the worktree too?")),
-          ].join("\n"),
-          { variant: "destructive" },
-        ),
-      );
-      if (confirmationResult._tag === "Failure") {
-        return confirmationResult;
-      }
-      shouldDeleteWorktree = confirmationResult.value;
-    }
 
     if (thread.runtime !== null) {
       await stopThreadSession({
@@ -1058,10 +1115,181 @@ export function useThreadActions() {
     return deleteThread(target);
   };
 
+  /**
+   * Deletes several threads, resolving every orphaned worktree once so the worktrees already
+   * merged into the default branch share one prompt and each risky one names its own reason.
+   */
+  const deleteThreadsWithWorktreeReview = async (targets: ReadonlyArray<ScopedThreadRef>) => {
+    const permissionFailure = targets.map(threadOperationFailure).find((failure) => failure);
+    if (permissionFailure) return permissionFailure;
+    if (targets.length === 0) return AsyncResult.success(undefined);
+
+    const targetKeys = new Set(targets.map(scopedThreadKey));
+    // Every thread this pass removes, so a worktree shared only among them counts as orphaned.
+    const batchRemovedIds = new Set<ThreadId>();
+    for (const target of targets) batchRemovedIds.add(target.threadId);
+    const shellsByEnvironment = new Map<EnvironmentId, ReadonlyArray<EnvironmentThreadShell>>();
+    for (const target of targets) {
+      const existing = shellsByEnvironment.get(target.environmentId);
+      const shells =
+        existing ??
+        readEnvironmentThreadRefs(target.environmentId).flatMap((ref) => {
+          const shell = readThreadShell(ref);
+          return shell === null ? [] : [shell];
+        });
+      if (existing === undefined) shellsByEnvironment.set(target.environmentId, shells);
+      for (const shell of shells) {
+        if (
+          shell.lineage.sideChat === true &&
+          targetKeys.has(
+            scopedThreadKey(scopeThreadRef(shell.environmentId, shell.lineage.parentThreadId!)),
+          )
+        ) {
+          batchRemovedIds.add(shell.id);
+        }
+      }
+    }
+
+    // Resolve first, prompt once: reading status per thread mid-loop would reopen a dialog per row.
+    const reviews: Array<{
+      readonly target: ScopedThreadRef;
+      readonly path: string | null;
+      readonly classification: ReturnType<typeof unavailableWorktreeClassification>;
+    }> = [];
+    // Threads in one batch can share a worktree; each path is reviewed and removed exactly once.
+    const claimedPaths = new Set<string>();
+    for (const target of targets) {
+      const thread = readThreadShell(target);
+      const shells = shellsByEnvironment.get(target.environmentId) ?? [];
+      const surviving = shells.filter(
+        (entry) => entry.id === target.threadId || !batchRemovedIds.has(entry.id),
+      );
+      let path =
+        thread === null ? null : getOrphanedWorktreePathForThread(surviving, target.threadId);
+      const environmentConfig = appAtomRegistry
+        .get(environmentServerConfigsAtom)
+        .get(target.environmentId);
+      if (path !== null && environmentConfig?.shellThreadFamilies === true) {
+        const occupants = await loadWorktreeThreadIds({
+          environmentId: target.environmentId,
+          input: { worktreePath: path },
+        });
+        if (
+          occupants._tag !== "Success" ||
+          worktreeHasOtherOccupants(occupants.value.threadIds, target.threadId, batchRemovedIds)
+        ) {
+          path = null;
+        }
+      }
+      // The first thread to claim a shared path owns its review; a later one removes nothing.
+      if (path !== null && claimedPaths.has(path)) path = null;
+      if (path === null) {
+        reviews.push({
+          target,
+          path: null,
+          classification: unavailableWorktreeClassification(),
+        });
+        continue;
+      }
+      claimedPaths.add(path);
+      // Full refresh, not localOnly: aheadOfDefaultCount arrives with the remote half.
+      const statusResult = await refreshVcsStatus({
+        environmentId: target.environmentId,
+        input: { cwd: path },
+      });
+      reviews.push({
+        target,
+        path,
+        classification:
+          statusResult._tag === "Success"
+            ? classifyWorktreeStatus(statusResult.value)
+            : unavailableWorktreeClassification(),
+      });
+    }
+
+    const removable = reviews.filter((review) => review.path !== null);
+    const reviewsByKey = new Map(reviews.map((review) => [scopedThreadKey(review.target), review]));
+    const canRemoveWorktrees =
+      removable.length > 0 &&
+      removable.every((review) =>
+        readEnvironmentScope(review.target.environmentId, AuthSourceControlWriteScope),
+      );
+    const localApi = readLocalApi();
+    const approvedWorktrees = new Set<string>();
+
+    if (canRemoveWorktrees && localApi) {
+      const { safe, unsafe } = partitionWorktreeReviews(
+        removable.map((review) => ({ item: review, classification: review.classification })),
+      );
+      if (safe.length > 0) {
+        const confirmationResult = await settlePromise(() =>
+          localApi.dialogs.confirm(
+            [
+              m(
+                msg(
+                  "{count, plural, one {This worktree's changes are already on the default branch.} other {These {count} worktrees' changes are already on the default branch.}}",
+                  { count: safe.length },
+                ),
+              ),
+              "",
+              ...safe.map(({ item }) => formatWorktreePathForDisplay(item.path!)),
+              "",
+              m(msg("Delete them too?")),
+            ].join("\n"),
+            { variant: "destructive" },
+          ),
+        );
+        if (confirmationResult._tag === "Failure") return confirmationResult;
+        if (confirmationResult.value) {
+          for (const { item } of safe) approvedWorktrees.add(scopedThreadKey(item.target));
+        }
+      }
+      for (const { item, classification } of unsafe) {
+        const confirmationResult = await settlePromise(() =>
+          localApi.dialogs.confirm(
+            [
+              formatWorktreePathForDisplay(item.path!),
+              worktreeRiskDescription(classification.reason, classification.aheadOfDefaultCount),
+              "",
+              m(msg("Delete this worktree anyway?")),
+            ].join("\n"),
+            { variant: "destructive" },
+          ),
+        );
+        if (confirmationResult._tag === "Failure") return confirmationResult;
+        if (confirmationResult.value) approvedWorktrees.add(scopedThreadKey(item.target));
+      }
+    }
+
+    let firstFailure: AsyncResult.Failure<unknown, unknown> | null = null;
+    const deletedThreadKeys = new Set<string>();
+    for (const target of targets) {
+      const review = reviewsByKey.get(scopedThreadKey(target));
+      // Every worktree was reviewed above, so each delete takes its answer and never prompts again.
+      // A declined worktree passes `shouldDelete: false`; a thread with none passes null.
+      const resolvedWorktree =
+        review === undefined || review.path === null
+          ? null
+          : {
+              path: review.path,
+              shouldDelete: approvedWorktrees.has(scopedThreadKey(target)),
+            };
+      const result = await deleteThread(target, { deletedThreadKeys, resolvedWorktree });
+      if (result._tag === "Failure") {
+        if (isAtomCommandInterrupted(result)) break;
+        if (firstFailure === null) firstFailure = result;
+        continue;
+      }
+      deletedThreadKeys.add(scopedThreadKey(target));
+    }
+    return firstFailure ?? AsyncResult.success(undefined);
+  };
+
   return {
     archiveThread,
     unarchiveThread,
     deleteThread,
+    deleteThreadsWithWorktreeReview,
     confirmAndDeleteThread,
     settleThread,
     unsettleThread,

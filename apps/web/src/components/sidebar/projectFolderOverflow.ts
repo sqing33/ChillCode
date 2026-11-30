@@ -1,61 +1,51 @@
 /**
- * How many project folders the sidebar lists before the rest collapse behind one row.
- * Counted in folders, not rendered rows: a project gaining a thread would otherwise
- * push an unrelated project out of view.
+ * How many thread rows a project folder lists before the rest fold behind one row.
+ * Counted per folder, so one busy project cannot crowd its neighbours out of the list.
  */
-export const PROJECT_FOLDER_VISIBLE_COUNT = 5;
+export const PROJECT_FOLDER_VISIBLE_THREAD_COUNT = 5;
 
-/** The minimum a folder needs for the split. Callers keep their own extra fields. */
-export interface ProjectFolderLike {
-  readonly threads: readonly unknown[];
-}
-
-export interface ProjectFolderOverflow<TFolder> {
-  readonly visible: readonly TFolder[];
-  readonly hidden: readonly TFolder[];
-  /** Whether the list is longer than the limit, in either direction. */
-  readonly overflows: boolean;
+export interface FolderThreadFold<TThread> {
+  readonly threads: readonly TThread[];
+  /** Threads the row can still reveal. Empty when nothing is folded. */
+  readonly hidden: readonly TThread[];
 }
 
 /**
- * Lists the first `limit` folders, plus the one holding the open thread when it falls
- * past the limit. Appending keeps the collapsed order stable, so a revealed folder does
- * not slide rows under the pointer. Returns hidden folders, not threads: a collapsed
- * folder carries only its open thread, which is not what a summary dot needs.
+ * Lists a folder's first `limit` threads, plus the open one when it falls past the limit:
+ * a user must never lose the row they are looking at. Appending keeps the folded order
+ * stable, so a revealed row does not slide under the pointer and steal a click.
  */
-export function selectVisibleProjectFolders<TFolder extends ProjectFolderLike>(input: {
-  readonly folders: readonly TFolder[];
+export function foldFolderThreads<TThread>(input: {
+  readonly threads: readonly TThread[];
   readonly limit?: number;
   readonly expanded: boolean;
-  /** Whether the folder's open thread would be hidden with it. */
-  readonly holdsOpenThread?: (folder: TFolder) => boolean;
-}): ProjectFolderOverflow<TFolder> {
-  const limit = input.limit ?? PROJECT_FOLDER_VISIBLE_COUNT;
-  const overflows = input.folders.length > limit;
-  if (!overflows || input.expanded) {
-    return { visible: input.folders, hidden: [], overflows };
+  readonly isOpenThread?: (thread: TThread) => boolean;
+}): FolderThreadFold<TThread> {
+  const limit = input.limit ?? PROJECT_FOLDER_VISIBLE_THREAD_COUNT;
+  if (input.expanded || input.threads.length <= limit) {
+    return { threads: input.threads, hidden: [] };
   }
-  const head = input.folders.slice(0, limit);
-  const tail = input.folders.slice(limit);
-  const revealed = input.holdsOpenThread
-    ? tail.find((folder) => input.holdsOpenThread!(folder))
-    : undefined;
-  const hidden = revealed === undefined ? tail : tail.filter((folder) => folder !== revealed);
+  const head = input.threads.slice(0, limit);
+  const tail = input.threads.slice(limit);
+  const openThread = input.isOpenThread ? tail.find(input.isOpenThread) : undefined;
+  if (openThread === undefined) return { threads: head, hidden: tail };
   return {
-    visible: revealed === undefined ? head : [...head, revealed],
-    hidden,
-    overflows,
+    threads: [...head, openThread],
+    hidden: tail.filter((thread) => thread !== openThread),
   };
 }
 
 /**
- * Whether the overflow row has anything to say. Collapsed it can only offer folders it
- * still hides, so a list whose only tail folder is the open thread's has no row to show.
+ * Whether a folder needs the row at all. Folded it can only offer threads it still hides,
+ * so a folder whose only tail thread is the open one has nothing to reveal; unfolded it
+ * needs the row so the list can fold again.
  */
-export function showsProjectFolderOverflowRow(input: {
+export function showsFolderOverflowRow(input: {
+  readonly threadCount: number;
+  readonly limit?: number;
   readonly expanded: boolean;
-  readonly overflows: boolean;
   readonly hiddenCount: number;
 }): boolean {
-  return input.expanded ? input.overflows : input.hiddenCount > 0;
+  const overflows = input.threadCount > (input.limit ?? PROJECT_FOLDER_VISIBLE_THREAD_COUNT);
+  return input.expanded ? overflows : input.hiddenCount > 0;
 }

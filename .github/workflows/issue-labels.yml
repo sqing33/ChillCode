@@ -1,12 +1,7 @@
 name: Issue Labels
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/ISSUE_TEMPLATE/**
-      - .github/workflows/issue-labels.yml
+  # Fork: no automatic push runs.
   workflow_dispatch:
 
 permissions: {}

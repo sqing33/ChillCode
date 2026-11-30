@@ -1,6 +1,7 @@
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import {
   DEFAULT_SERVER_SETTINGS,
+  DEFAULT_UNIFIED_SETTINGS,
   type ModelSelection,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
@@ -28,6 +29,7 @@ import { toastManager } from "../ui/toast";
 import { Switch } from "../ui/switch";
 import { resolveDefaultModelSettingsPresentation } from "./ProjectDefaultsSettings.logic";
 import type { ProjectSettingsCategory } from "./ProjectSettingsPanel";
+import { ScopedSwitch } from "./ScopedSwitch";
 import { useSearchableSetting } from "./settingsSearch";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -360,6 +362,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           {modelRow}
           {fallbackRow}
           {workspaceRow}
+          <StartFromRemoteRow />
         </>
       ) : category === "general" ? (
         <>
@@ -561,6 +564,46 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         </>
       )}
     </SettingsSection>
+  );
+}
+
+export function StartFromRemoteRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["newWorktreesStartFromOrigin"]}
+      {...searchableSetting("start-from-origin")}
+      description={gt(
+        "Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.",
+      )}
+      resetAction={
+        settings.newWorktreesStartFromOrigin !==
+        DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset new worktrees start from remote to default")}
+            onClick={() =>
+              updateSettings({
+                newWorktreesStartFromOrigin: DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["newWorktreesStartFromOrigin"]}
+          checked={settings.newWorktreesStartFromOrigin}
+          onCheckedChange={(checked) =>
+            updateSettings({ newWorktreesStartFromOrigin: Boolean(checked) })
+          }
+          aria-label={gt("Start new worktrees from remote by default")}
+        />
+      }
+    />
   );
 }
 
