@@ -47,10 +47,14 @@ export const SidebarProjectFolderOverflowRow = memo(
           onClick={props.onToggle}
           className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
         >
-          {/* Plus means "add", so revealing more uses a chevron. */}
+          {/* Plus means "add", so revealing more uses a chevron. The revealed rows sit
+              above this button, so folding back points up instead of down. */}
           <ChevronDownIcon
             aria-hidden
-            className={cn("size-4 shrink-0 transition-transform", !expanded && "-rotate-90")}
+            className={cn(
+              "size-4 shrink-0 transition-transform",
+              expanded ? "rotate-180" : "-rotate-90",
+            )}
           />
           <span className="min-w-0 flex-1 truncate">
             {expanded
