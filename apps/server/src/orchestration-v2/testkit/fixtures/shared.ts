@@ -331,6 +331,24 @@ export const CLAUDE_MODEL_SELECTION = {
   model: "claude-sonnet-4-6",
 } satisfies ModelSelection;
 
+/** Kimi's own alias; "default" would leave the session with no model bound. */
+export const KIMI_MODEL_SELECTION = {
+  instanceId: ProviderInstanceId.make("kimiCode"),
+  model: "kimi/kimi-k3.1-pro",
+} satisfies ModelSelection;
+
+/** ZCode binds no model when the selection is empty, so the default slug is explicit. */
+export const ZCODE_MODEL_SELECTION = {
+  instanceId: ProviderInstanceId.make("zcode"),
+  model: "default",
+} satisfies ModelSelection;
+
+/** MiniMax binds no model when the selection is empty, so the default slug is explicit. */
+export const MINIMAX_MODEL_SELECTION = {
+  instanceId: ProviderInstanceId.make("minimaxCode"),
+  model: "default",
+} satisfies ModelSelection;
+
 export const CURSOR_MODEL_SELECTION = {
   instanceId: ProviderInstanceId.make("cursor"),
   model: "composer-2.5",

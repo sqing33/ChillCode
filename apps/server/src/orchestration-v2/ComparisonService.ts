@@ -124,7 +124,9 @@ const make = Effect.gen(function* () {
   const membersOf = Effect.fn("ComparisonService.membersOf")(function* (group: ComparisonGroup) {
     const snapshot = yield* projections
       .getShellSnapshot({ familyOf: group.leadThreadId })
-      .pipe(Effect.mapError((cause) => failed("read", "Could not read the group's threads.", cause)));
+      .pipe(
+        Effect.mapError((cause) => failed("read", "Could not read the group's threads.", cause)),
+      );
     return snapshot.threads
       .filter(
         (thread) =>
@@ -132,17 +134,15 @@ const make = Effect.gen(function* () {
           thread.lineage.parentThreadId === group.leadThreadId &&
           thread.deletedAt === null,
       )
-      .map(
-        (thread): ComparisonGroupMember => ({
-          threadId: thread.id,
-          title: thread.title,
-          status: thread.status,
-          model: thread.modelSelection.model,
-          providerInstanceId: thread.providerInstanceId,
-          worktreePath: thread.worktreePath,
-          branch: thread.branch,
-        }),
-      );
+      .map((thread): ComparisonGroupMember => ({
+        threadId: thread.id,
+        title: thread.title,
+        status: thread.status,
+        model: thread.modelSelection.model,
+        providerInstanceId: thread.providerInstanceId,
+        worktreePath: thread.worktreePath,
+        branch: thread.branch,
+      }));
   });
 
   const memberTitle = (leadTitle: string, model: string) => `${leadTitle} · ${model}`;

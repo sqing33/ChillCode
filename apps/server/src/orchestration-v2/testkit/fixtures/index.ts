@@ -42,11 +42,17 @@ import { claudeResultIsErrorInput } from "./claude_result_is_error/input.ts";
 import { assertClaudeResultIsErrorOutput } from "./claude_result_is_error/output.ts";
 import { assertClaudeUsageLimitOutput } from "./usage_limit/claude_output.ts";
 import { grokAutoBlockedCommandInput } from "./grok_auto_blocked_command/input.ts";
+import { kimiBasicTurnInput } from "./kimi_basic_turn/input.ts";
+import { minimaxBasicTurnInput } from "./minimax_basic_turn/input.ts";
+import { zcodeBasicTurnInput } from "./zcode_basic_turn/input.ts";
 import { kiroCompactionInput } from "./kiro_compaction/input.ts";
 import { kiroForkFromTurnInput } from "./kiro_fork_from_turn/input.ts";
 import { assertKiroForkFromTurnOutput } from "./kiro_fork_from_turn/output.ts";
 import { kiroMessageSteeringInput } from "./kiro_message_steering/input.ts";
 import { assertKiroMessageSteeringOutput } from "./kiro_message_steering/output.ts";
+import { assertKimiBasicTurnOutput } from "./kimi_basic_turn/output.ts";
+import { assertMiniMaxBasicTurnOutput } from "./minimax_basic_turn/output.ts";
+import { assertZCodeBasicTurnOutput } from "./zcode_basic_turn/output.ts";
 import { assertKiroCompactionOutput } from "./kiro_compaction/output.ts";
 import { KIRO_EFFORT_LEVEL, KIRO_EFFORT_MODEL, kiroEffortInput } from "./kiro_effort/input.ts";
 import { assertKiroEffortOutput } from "./kiro_effort/output.ts";
@@ -256,6 +262,9 @@ import {
   CURSOR_MODEL_SELECTION,
   FX_MODEL_SELECTION,
   GROK_MODEL_SELECTION,
+  KIMI_MODEL_SELECTION,
+  MINIMAX_MODEL_SELECTION,
+  ZCODE_MODEL_SELECTION,
   KIRO_MODEL_SELECTION,
   MUSE_MODEL_SELECTION,
   OPENCODE_MODEL_SELECTION,
@@ -269,6 +278,43 @@ import {
 } from "./shared.ts";
 
 export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixture> = [
+  {
+    name: "minimax_basic_turn",
+    buildInput: minimaxBasicTurnInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("minimaxCode"),
+        transcriptFile: new URL("./minimax_basic_turn/minimax_transcript.ndjson", import.meta.url),
+        modelSelection: MINIMAX_MODEL_SELECTION,
+        assertOutput: assertMiniMaxBasicTurnOutput,
+      },
+    ],
+  },
+  {
+    name: "zcode_basic_turn",
+    buildInput: zcodeBasicTurnInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("zcode"),
+        transcriptFile: new URL("./zcode_basic_turn/zcode_transcript.ndjson", import.meta.url),
+        modelSelection: ZCODE_MODEL_SELECTION,
+        assertOutput: assertZCodeBasicTurnOutput,
+      },
+    ],
+  },
+  {
+    name: "kimi_basic_turn",
+    buildInput: kimiBasicTurnInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("kimiCode"),
+        transcriptFile: new URL("./kimi_basic_turn/kimi_transcript.ndjson", import.meta.url),
+        modelSelection: KIMI_MODEL_SELECTION,
+        assertOutput: assertKimiBasicTurnOutput,
+      },
+    ],
+  },
+
   {
     name: "claude_background_subagent_after_root",
     buildInput: claudeBackgroundSubagentAfterRootInput,

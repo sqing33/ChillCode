@@ -17,6 +17,10 @@
       "vite": { "entry": [".github/**/*.test.cjs"] },
       "vitest": { "entry": [".github/**/*.test.cjs"] },
     },
+    "packages/provider-dsh": {
+      // The host plugin is loaded by DSH through its cordis patch, not by T3.
+      "entry": ["plugin/lib/index.js"],
+    },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
       "entry": ["workflow-authoring/fixtures/*.ts"],

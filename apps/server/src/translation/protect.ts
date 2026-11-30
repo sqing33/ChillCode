@@ -221,9 +221,7 @@ export function redactSecrets(text: string): string {
     .replace(
       SECRET_ASSIGNMENT,
       (match, name: string, separator: string, quote: string, value: string) =>
-        looksSecret(value)
-          ? `${name}${separator}${quote}${SECRET_PLACEHOLDER}${quote}`
-          : match,
+        looksSecret(value) ? `${name}${separator}${quote}${SECRET_PLACEHOLDER}${quote}` : match,
     )
     .replace(LONG_RANDOM_TOKEN, (candidate) =>
       looksRandom(candidate, 40) ? SECRET_PLACEHOLDER : candidate,

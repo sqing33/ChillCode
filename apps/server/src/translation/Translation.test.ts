@@ -156,8 +156,9 @@ describe("Translation.translateReasoning", () => {
   it.effect("falls back to the model engine when Google fails", () =>
     Effect.gen(function* () {
       const upstream = vi.fn<typeof fetch>(async () => new Response("nope", { status: 500 }));
-      const runner = vi.fn((request: { readonly prompt: string; readonly outputSchema: Schema.Top }) =>
-        Effect.succeed({ translation: `译:${request.prompt.length}` }),
+      const runner = vi.fn(
+        (request: { readonly prompt: string; readonly outputSchema: Schema.Top }) =>
+          Effect.succeed({ translation: `译:${request.prompt.length}` }),
       );
       const generators = Layer.succeed(
         TextGenerators.TextGenerators,
@@ -181,8 +182,9 @@ describe("Translation.translateReasoning", () => {
   it.effect("never reaches Google when the model engine is chosen", () =>
     Effect.gen(function* () {
       const upstream = vi.fn<typeof fetch>();
-      const runner = vi.fn((request: { readonly prompt: string; readonly outputSchema: Schema.Top }) =>
-        Effect.succeed({ translation: `译:${request.prompt.length}` }),
+      const runner = vi.fn(
+        (request: { readonly prompt: string; readonly outputSchema: Schema.Top }) =>
+          Effect.succeed({ translation: `译:${request.prompt.length}` }),
       );
       const generators = Layer.succeed(
         TextGenerators.TextGenerators,

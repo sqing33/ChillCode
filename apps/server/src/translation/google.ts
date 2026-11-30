@@ -10,7 +10,10 @@ export class GoogleTranslationError extends Schema.TaggedError<GoogleTranslation
 ) {}
 
 const GOOGLE_TIMEOUT = "15 seconds";
-const GOOGLE_HOSTS = ["https://translate.google.com/", "https://translate.googleapis.com/"] as const;
+const GOOGLE_HOSTS = [
+  "https://translate.google.com/",
+  "https://translate.googleapis.com/",
+] as const;
 // Google rejects requests that arrive without a browser User-Agent.
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
@@ -40,7 +43,9 @@ const fetchOne = Effect.fn("Translation.google.fetch")(function* (
     ),
   );
   if (response.status < 200 || response.status >= 300) {
-    return yield* new GoogleTranslationError({ detail: `${host} returned HTTP ${response.status}.` });
+    return yield* new GoogleTranslationError({
+      detail: `${host} returned HTTP ${response.status}.`,
+    });
   }
   const body = yield* response.json.pipe(
     Effect.mapError(

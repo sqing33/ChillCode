@@ -1,0 +1,10 @@
+# Mounts the T3 Code host surface into a DSH profile.
+#
+# The mobile plugin's API is built for phones: it requires a paired device
+# credential and confines sessions to registered workspaces. T3 Code runs on the
+# same machine as DSH and drives it through the host's own services, so it needs
+# neither. This layer mounts a small loopback-only surface that calls
+# `ctx.apiProxy` directly.
+- insert:
+    - id: t3-dsh-host
+      name: "t3-dsh-host"

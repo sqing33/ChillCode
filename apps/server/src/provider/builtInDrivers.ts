@@ -16,6 +16,10 @@ import type {
   ProviderUsageReaderEnv,
 } from "@t3tools/provider-core/server/driver";
 import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
+import { KimiDriver, type KimiDriverEnv } from "@t3tools/provider-kimi/server";
+import { DshDriver, type DshDriverEnv } from "@t3tools/provider-dsh/server";
+import { MiniMaxDriver, type MiniMaxDriverEnv } from "@t3tools/provider-minimax/server";
+import { ZCodeDriver, type ZCodeDriverEnv } from "@t3tools/provider-zcode/server";
 
 export type BuiltInDriversEnv =
   | AcpRegistryDriverEnv
@@ -26,6 +30,10 @@ export type BuiltInDriversEnv =
   | FxDriverEnv
   | GrokDriverEnv
   | KiroDriverEnv
+  | KimiDriverEnv
+  | MiniMaxDriverEnv
+  | DshDriverEnv
+  | ZCodeDriverEnv
   | OpenCodeDriverEnv
   | PiDriverEnv
   | MuseDriverEnv;
@@ -39,6 +47,10 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   OpenCodeDriver,
   AntigravityDriver,
   KiroDriver,
+  KimiDriver,
+  MiniMaxDriver,
+  DshDriver,
+  ZCodeDriver,
   PiDriver,
   MuseDriver,
   AcpRegistryDriver,

@@ -4000,8 +4000,7 @@ const make = Effect.gen(function* () {
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
       const providers = yield* loadProviders;
-      const baseRef =
-        input.baseRef ?? (yield* resolveScheduledTaskBaseRef(project.workspaceRoot));
+      const baseRef = input.baseRef ?? (yield* resolveScheduledTaskBaseRef(project.workspaceRoot));
 
       // Each member resolves its own target, so a group can span models and providers.
       const members: Array<ComparisonService.ComparisonMemberRequest> = [];

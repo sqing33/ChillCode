@@ -1,0 +1,26 @@
+# MiniMax Code
+
+T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. Both read `~/.minimax`, so sessions, models, skills, and MCP servers are shared with the desktop app and the `mcode` CLI.
+
+## Set up MiniMax Code
+
+1. Open **Settings → Providers**, choose your environment, and enable **MiniMax Code**.
+2. Install [MiniMax Code](https://agent.minimax.io) and sign in (`mcode login`). Leave **Binary path** blank to use `mcode` on `PATH`.
+3. Pick your **Account region**: `cn` for agent.minimax.cn, `global` for agent.minimax.io.
+
+- **Home**: Leave **MINIMAX_DATA_DIR path** blank to share `~/.minimax`. Set it to keep an instance's sessions and settings separate.
+- **Sign-in**: T3 Code reads the account MiniMax Code already has.
+
+## What you get
+
+- **Live transcript**: The prompt's own stream carries MiniMax's assistant text, so replies appear as they are produced.
+- **Approvals**: MiniMax's pending permission requests appear in chat and wait for your answer.
+- **Steering and stop**: Both go through MiniMax's own session routes.
+- **Native forks**: Forking uses MiniMax's `session/fork`.
+- **Models**: The picker lists MiniMax's catalog with each model's context window and thinking variant.
+
+## Limits
+
+- **Conversation rollback** is not wired yet. Checkpoint rollback still restores your files.
+- **Questions**: MiniMax asks through its questionnaire routes, which T3 Code does not surface yet.
+- **Subagents**: MiniMax runs them, but T3 Code cannot yet stop or steer one.

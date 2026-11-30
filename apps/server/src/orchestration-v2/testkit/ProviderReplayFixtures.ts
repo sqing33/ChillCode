@@ -33,10 +33,13 @@ const DRIVERS_WITH_REPLAY_FIXTURE_FILES = new Set([
   "cursor",
   "fx",
   "grok",
+  "kimiCode",
+  "minimaxCode",
   "kiro",
   "muse",
   "opencode",
   "pi",
+  "zcode",
 ]);
 for (const fixture of ORCHESTRATOR_REPLAY_FIXTURES) {
   for (const provider of fixture.providers) {
