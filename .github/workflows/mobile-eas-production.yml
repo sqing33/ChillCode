@@ -55,20 +55,8 @@ on:
         description: "OTA update message (mode=update only)"
         required: false
         type: string
-  push:
-    branches: [main]
-    paths:
-      - apps/mobile/**
-      - packages/client-runtime/**
-      - packages/contracts/**
-      - packages/shared/**
-      - assets/**
-      - scripts/**
-      - patches/**
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .github/workflows/mobile-eas-production.yml
-      - .github/workflows/mobile-eas-production-build.yml
+  # Fork: no automatic push runs. A production EAS build needs the upstream Expo token and
+  # store credentials, which this repository does not have.
 
 permissions:
   contents: read
