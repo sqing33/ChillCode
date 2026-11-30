@@ -150,13 +150,18 @@ jobs:
           if ($env:DRAFT -eq 'true') { $args += '--draft' }
           if ($env:PRERELEASE -eq 'true') { $args += '--prerelease' }
 
-          gh @args --repo $env:GITHUB_REPOSITORY --verify-tag 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            # The release already exists; replace its assets with this build's.
-            Write-Host "Release $($env:TAG) exists; uploading assets with --clobber."
+          # `gh release create` makes the tag when it does not exist, which is what a first
+          # release needs. Only take the upload path when the release is already there;
+          # deciding from create's exit code would also swallow real upload failures.
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $($env:TAG) exists; replacing its assets."
             $upload = @('release', 'upload', $env:TAG)
             foreach ($asset in $assets) { $upload += $asset.FullName }
             $upload += '--clobber'
             gh @upload --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+          } else {
+            gh @args --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
           }
