@@ -2548,6 +2548,9 @@
   "fc97f746bdabe59f": "스레드를 정리하지 못했습니다",
   "eaf2e877bdb844c0": "스레드 정리를 취소하지 못했습니다",
   "6f09f810d979df20": "스레드를 깨우지 못했습니다",
+  "8d59f1cbf0e2bad2": "{count, plural, other {스레드 {count}개를 삭제할까요?}}",
+  "a1e95451f9afe978": "이 스레드들의 대화 기록이 영구적으로 삭제됩니다.",
+  "2528011846908083": "스레드를 삭제하지 못했습니다",
   "e26ae432b56a2577": "스레드를 고정하지 못했습니다",
   "b08fe4c9d5c1ef5f": "스레드 고정을 해제하지 못했습니다",
   "ce12d88ccfbf1221": "활성 스레드 순서를 바꾸지 못했습니다",
@@ -2560,9 +2563,6 @@
   "2fe0da9dd046d7e4": "삭제({count})",
   "59aa631a922377dc": "{count, plural, other {스레드 {count}개에 다시 알림을 설정하지 못했습니다}}",
   "f6be9ba107dda27d": "스레드에 다시 알림을 설정하지 못했습니다",
-  "8d59f1cbf0e2bad2": "{count, plural, other {스레드 {count}개를 삭제할까요?}}",
-  "a1e95451f9afe978": "이 스레드들의 대화 기록이 영구적으로 삭제됩니다.",
-  "2528011846908083": "스레드를 삭제하지 못했습니다",
   "55d6dea5414babc3": "스레드를 만들 수 없습니다",
   "ad170edd1d29d3f0": "프로젝트 생성됨",
   "722b23aee8640b09": "스레드를 프로젝트로 전환할 수 없습니다",
@@ -3015,6 +3015,13 @@
   "08f5b642746eebbe": "스레드 \"{title}\"의 고정을 해제할까요?",
   "bc574b901d06687c": "스레드가 고정 섹션에서 빠집니다.",
   "b4f6775203e9d0bc": "스레드를 삭제했지만 이동하지 못했습니다",
+  "60768244bbfddd2a": "This path is not a Git repository, so its work cannot be checked.",
+  "45b5c41ec677ce36": "This worktree has changes that were never committed.",
+  "94f7a0024b0b36bc": "This worktree's divergence from the default branch could not be read.",
+  "d2a6f5b09443aba6": "{count, plural, one {This branch has {count} commit not merged into the default branch.} other {This branch has {count} commits not merged into the default branch.}}",
+  "c7be9af62feff8fb": "This worktree has the default branch checked out.",
+  "86d6d2d372fb621e": "This worktree's Git status could not be read.",
+  "e0d3611836305867": "This worktree's changes are already on the default branch.",
   "2e48bc42b04612ab": "보관을 실행 취소하지 못했습니다",
   "241a9d368c292ddb": "이 워크트리에 연결된 스레드는 이것뿐입니다:",
   "4cce2f30bd1d0d0f": "워크트리도 삭제할까요?",
@@ -3026,6 +3033,9 @@
   "6c7cf4790065f7ed": "고정 해제를 실행 취소하지 못했습니다",
   "43073cef5cd7321c": "정리를 실행 취소하지 못했습니다",
   "61b715e068806a25": "\"이 스레드\"를 삭제할까요?",
+  "84cebd4583fac67f": "{count, plural, one {This worktree's changes are already on the default branch.} other {These {count} worktrees' changes are already on the default branch.}}",
+  "8d0ce58c8ad7c011": "Delete them too?",
+  "40d8c154caf7a0ca": "Delete this worktree anyway?",
   "4fa610c76542a4c0": "사이드바 표시됨",
   "9dddd0641bbf697d": "사이드바 숨겨짐",
   "5ff49c8addea4bf3": "너무 커서 복사할 수 없습니다.",
@@ -3275,7 +3285,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(이 페이지를 연 컴퓨터)"]
+      "c": [
+        " ",
+        "(이 페이지를 연 컴퓨터)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3287,7 +3300,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
+      "c": [
+        " ",
+        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -12153,6 +12169,9 @@
   "8d7631ea8e21d4f8": "단축키 누르기…",
   "d39dd343104c5458": "단축키 변경",
   "9c73aa0c2e2b4e7d": "단축키 선택",
+  "e4b520ed7e98312b": "Select all",
+  "a9634091ec2c3105": "Clear",
+  "a1883110fcefdcac": "Delete",
   "300a948f90c4d75c": "뒤로",
   "2a50e229df85d553": "앞으로",
   "8aa6404c8018ea67": "T3 Code 홈",
@@ -12192,6 +12211,7 @@
   "37ffec8201f153c1": "실패",
   "984b361806ce8d25": "깨어남",
   "c6e8abc00ae470d2": "완료",
+  "c9b8ba8a41e3728a": "Select thread",
   "353b08f4363dbb2c": "대기 중",
   "f31a95961de19433": "이슈 {key}: {title}, {state}",
   "2dd9d295c882ef65": "{count, plural, other {연결된 이슈 {count}개}}",

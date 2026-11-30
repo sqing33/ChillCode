@@ -294,6 +294,7 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { SettledSelectionBar } from "./sidebar/SettledSelectionBar";
 
 function sameSidebarProviderEntries(
   left: ReadonlyMap<string, SidebarProviderEntry>,
@@ -995,6 +996,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     markThreadUnread,
     archiveThread,
     deleteThread,
+    deleteThreadsWithWorktreeReview,
   } = useThreadActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
@@ -1779,6 +1781,43 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
+  const deleteSelectedSettledThreads = useStableCallback(
+    (targets: ReadonlyArray<ScopedThreadRef>) => {
+      void (async () => {
+        const api = readLocalApi();
+        if (!api || targets.length === 0) return;
+        if (confirmThreadDelete) {
+          const confirmed = await settlePromise(() =>
+            api.dialogs.confirm(
+              [
+                gt(
+                  "{count, plural, one {Delete {count} thread?} other {Delete {count} threads?}}",
+                  {
+                    count: targets.length,
+                  },
+                ),
+                gt("This permanently clears conversation history for these threads."),
+              ].join("\n"),
+              { variant: "destructive" },
+            ),
+          );
+          if (confirmed._tag === "Failure" || !confirmed.value) return;
+        }
+        const result = await deleteThreadsWithWorktreeReview(targets);
+        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+          const error = squashAtomCommandFailure(result);
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt("Failed to delete threads"),
+              description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
+            }),
+          );
+        }
+        clearSelection();
+      })();
+    },
+  );
   const restrictBelowPins: Modifier = (args) =>
     restrictBelowSidebarLabel(args, dragLabelOffsetRef.current);
   const dndModifiers = [
@@ -3640,6 +3679,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnsnooze={attemptUnsnooze}
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
+                          onToggleSelect={section === "settled" ? toggleThreadSelection : undefined}
+                          onRangeSelectTo={
+                            section === "settled"
+                              ? (key) => rangeSelectTo(key, orderedThreadKeysRef.current)
+                              : undefined
+                          }
                           onFileDropThreads={handleThreadFileDrop}
                         />
                       );
@@ -3794,6 +3839,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: settledShelfExpanded,
                                 onToggle: toggleSettledShelf,
                               }}
+                            />,
+                            <SettledSelectionBar
+                              key="settled-selection-bar"
+                              shownThreads={renderedSettledThreads}
+                              canDelete={canOperateThreads(renderedSettledThreads)}
+                              onDelete={deleteSelectedSettledThreads}
                             />,
                           );
                           break;

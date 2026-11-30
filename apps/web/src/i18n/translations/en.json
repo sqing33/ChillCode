@@ -2549,6 +2549,9 @@
   "fc97f746bdabe59f": "Failed to settle thread",
   "eaf2e877bdb844c0": "Failed to un-settle thread",
   "6f09f810d979df20": "Failed to wake thread",
+  "8d59f1cbf0e2bad2": "{count, plural, one {Delete {count} thread?} other {Delete {count} threads?}}",
+  "a1e95451f9afe978": "This permanently clears conversation history for these threads.",
+  "2528011846908083": "Failed to delete threads",
   "e26ae432b56a2577": "Failed to pin thread",
   "b08fe4c9d5c1ef5f": "Failed to unpin thread",
   "ce12d88ccfbf1221": "Failed to reorder active threads",
@@ -2561,9 +2564,6 @@
   "2fe0da9dd046d7e4": "Delete ({count})",
   "59aa631a922377dc": "{count, plural, one {Failed to snooze {count} thread} other {Failed to snooze {count} threads}}",
   "f6be9ba107dda27d": "Failed to snooze threads",
-  "8d59f1cbf0e2bad2": "{count, plural, one {Delete {count} thread?} other {Delete {count} threads?}}",
-  "a1e95451f9afe978": "This permanently clears conversation history for these threads.",
-  "2528011846908083": "Failed to delete threads",
   "55d6dea5414babc3": "Could not create thread",
   "ad170edd1d29d3f0": "Project created",
   "722b23aee8640b09": "Could not turn thread into a project",
@@ -3016,6 +3016,13 @@
   "08f5b642746eebbe": "Unpin thread \"{title}\"?",
   "bc574b901d06687c": "This will move the thread out of your pinned section.",
   "b4f6775203e9d0bc": "Thread deleted, but navigation failed",
+  "60768244bbfddd2a": "This path is not a Git repository, so its work cannot be checked.",
+  "45b5c41ec677ce36": "This worktree has changes that were never committed.",
+  "94f7a0024b0b36bc": "This worktree's divergence from the default branch could not be read.",
+  "d2a6f5b09443aba6": "{count, plural, one {This branch has {count} commit not merged into the default branch.} other {This branch has {count} commits not merged into the default branch.}}",
+  "c7be9af62feff8fb": "This worktree has the default branch checked out.",
+  "86d6d2d372fb621e": "This worktree's Git status could not be read.",
+  "e0d3611836305867": "This worktree's changes are already on the default branch.",
   "2e48bc42b04612ab": "Failed to undo archive",
   "241a9d368c292ddb": "This thread is the only one linked to this worktree:",
   "4cce2f30bd1d0d0f": "Delete the worktree too?",
@@ -3027,6 +3034,9 @@
   "6c7cf4790065f7ed": "Failed to undo unpin",
   "43073cef5cd7321c": "Failed to undo settle",
   "61b715e068806a25": "Delete thread \"this thread\"?",
+  "84cebd4583fac67f": "{count, plural, one {This worktree's changes are already on the default branch.} other {These {count} worktrees' changes are already on the default branch.}}",
+  "8d0ce58c8ad7c011": "Delete them too?",
+  "40d8c154caf7a0ca": "Delete this worktree anyway?",
   "4fa610c76542a4c0": "Sidebar shown",
   "9dddd0641bbf697d": "Sidebar hidden",
   "5ff49c8addea4bf3": "Too large to copy.",
@@ -3276,7 +3286,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3288,7 +3301,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -12217,6 +12233,9 @@
   "8d7631ea8e21d4f8": "Press shortcut…",
   "d39dd343104c5458": "Change shortcut",
   "9c73aa0c2e2b4e7d": "Choose shortcut",
+  "e4b520ed7e98312b": "Select all",
+  "a9634091ec2c3105": "Clear",
+  "a1883110fcefdcac": "Delete",
   "300a948f90c4d75c": "Go back",
   "2a50e229df85d553": "Go forward",
   "8aa6404c8018ea67": "T3 Code home",
@@ -12256,6 +12275,7 @@
   "37ffec8201f153c1": "Failed",
   "984b361806ce8d25": "Woke",
   "c6e8abc00ae470d2": "Done",
+  "c9b8ba8a41e3728a": "Select thread",
   "353b08f4363dbb2c": "Pending",
   "f31a95961de19433": "Issue {key}: {title}, {state}",
   "2dd9d295c882ef65": "{count, plural, one {{count} linked issue} other {{count} linked issues}}",

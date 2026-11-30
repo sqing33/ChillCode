@@ -2549,6 +2549,9 @@
   "fc97f746bdabe59f": "Не удалось отметить тред разобранным",
   "eaf2e877bdb844c0": "Не удалось вернуть тред из разобранных",
   "6f09f810d979df20": "Не удалось разбудить тред",
+  "8d59f1cbf0e2bad2": "{count, plural, one {Удалить {count} тред?} few {Удалить {count} треда?} many {Удалить {count} тредов?} other {Удалить {count} треда?}}",
+  "a1e95451f9afe978": "История бесед этих тредов будет удалена безвозвратно.",
+  "2528011846908083": "Не удалось удалить треды",
   "e26ae432b56a2577": "Не удалось закрепить тред",
   "b08fe4c9d5c1ef5f": "Не удалось открепить тред",
   "ce12d88ccfbf1221": "Не удалось изменить порядок активных тредов",
@@ -2561,9 +2564,6 @@
   "2fe0da9dd046d7e4": "Удалить ({count})",
   "59aa631a922377dc": "{count, plural, one {Не удалось отложить {count} тред} few {Не удалось отложить {count} треда} many {Не удалось отложить {count} тредов} other {Не удалось отложить {count} треда}}",
   "f6be9ba107dda27d": "Не удалось отложить треды",
-  "8d59f1cbf0e2bad2": "{count, plural, one {Удалить {count} тред?} few {Удалить {count} треда?} many {Удалить {count} тредов?} other {Удалить {count} треда?}}",
-  "a1e95451f9afe978": "История бесед этих тредов будет удалена безвозвратно.",
-  "2528011846908083": "Не удалось удалить треды",
   "55d6dea5414babc3": "Не удалось создать тред",
   "ad170edd1d29d3f0": "Проект создан",
   "722b23aee8640b09": "Не удалось превратить тред в проект",
@@ -3015,6 +3015,13 @@
   "08f5b642746eebbe": "Открепить тред «{title}»?",
   "bc574b901d06687c": "Тред будет убран из раздела закреплённых.",
   "b4f6775203e9d0bc": "Тред удалён, но переход не удался",
+  "60768244bbfddd2a": "This path is not a Git repository, so its work cannot be checked.",
+  "45b5c41ec677ce36": "This worktree has changes that were never committed.",
+  "94f7a0024b0b36bc": "This worktree's divergence from the default branch could not be read.",
+  "d2a6f5b09443aba6": "{count, plural, one {This branch has {count} commit not merged into the default branch.} other {This branch has {count} commits not merged into the default branch.}}",
+  "c7be9af62feff8fb": "This worktree has the default branch checked out.",
+  "86d6d2d372fb621e": "This worktree's Git status could not be read.",
+  "e0d3611836305867": "This worktree's changes are already on the default branch.",
   "2e48bc42b04612ab": "Не удалось отменить архивацию",
   "241a9d368c292ddb": "Только этот тред связан с этим рабочим деревом:",
   "4cce2f30bd1d0d0f": "Удалить и рабочее дерево?",
@@ -3026,6 +3033,9 @@
   "6c7cf4790065f7ed": "Не удалось отменить открепление",
   "43073cef5cd7321c": "Не удалось отменить разбор",
   "61b715e068806a25": "Удалить тред «этот тред»?",
+  "84cebd4583fac67f": "{count, plural, one {This worktree's changes are already on the default branch.} other {These {count} worktrees' changes are already on the default branch.}}",
+  "8d0ce58c8ad7c011": "Delete them too?",
+  "40d8c154caf7a0ca": "Delete this worktree anyway?",
   "4fa610c76542a4c0": "Боковая панель показана",
   "9dddd0641bbf697d": "Боковая панель скрыта",
   "5ff49c8addea4bf3": "Слишком большой объём для копирования.",
@@ -3275,7 +3285,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "на компьютере, который открыл эту страницу"]
+      "c": [
+        " ",
+        "на компьютере, который открыл эту страницу"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3287,7 +3300,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· этот доступ получит любой, кто это запустит"]
+      "c": [
+        " ",
+        "· этот доступ получит любой, кто это запустит"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
@@ -12207,6 +12223,9 @@
   "8d7631ea8e21d4f8": "Нажмите сочетание…",
   "d39dd343104c5458": "Изменить сочетание",
   "9c73aa0c2e2b4e7d": "Выбрать сочетание",
+  "e4b520ed7e98312b": "Select all",
+  "a9634091ec2c3105": "Clear",
+  "a1883110fcefdcac": "Delete",
   "300a948f90c4d75c": "Назад",
   "2a50e229df85d553": "Вперёд",
   "8aa6404c8018ea67": "Главная T3 Code",
@@ -12246,6 +12265,7 @@
   "37ffec8201f153c1": "Ошибка",
   "984b361806ce8d25": "Проснулся",
   "c6e8abc00ae470d2": "Готово",
+  "c9b8ba8a41e3728a": "Select thread",
   "353b08f4363dbb2c": "Ожидает",
   "f31a95961de19433": "Задача {key}: {title}, {state}",
   "2dd9d295c882ef65": "{count, plural, one {{count} связанная задача} few {{count} связанные задачи} many {{count} связанных задач} other {{count} связанной задачи}}",
