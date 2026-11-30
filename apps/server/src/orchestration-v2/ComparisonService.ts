@@ -33,7 +33,7 @@ export interface StartComparisonInput {
   readonly projectId: ProjectId;
   readonly prompt: string;
   readonly members: ReadonlyArray<ComparisonMemberRequest>;
-  readonly baseRef: GitRefName;
+  readonly baseRef: typeof GitRefName.Type;
   readonly title?: string | undefined;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
