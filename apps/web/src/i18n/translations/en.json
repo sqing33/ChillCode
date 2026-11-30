@@ -1877,7 +1877,7 @@
   "594bcbef04093f72": "Open WSL folder",
   "04fd71efaa2c3b92": "Open pull requests",
   "57e875b79b98ab82": "Open issues",
-  "f1db0a234c777a1d": "Use T3 Code in another app (MCP)",
+  "914b799a484eb9fe": "Use Chill Code in another app (MCP)",
   "6050f22f63e2bcb5": "Open workflows",
   "a0cc19e60dd99851": "Open usage",
   "46694969044eee98": "Focus Next Workspace Area",
@@ -3286,10 +3286,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3301,16 +3298,13 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
   "e9f4b93c4ec30453": "Sign-in code",
-  "33194f3e1b80f838": [
-    "Get one from Use T3 Code in another app (MCP), Settings → Sharing & access, or",
+  "b872e410430604ff": [
+    "Get one from Use Chill Code in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
       "t": "code",
@@ -4166,7 +4160,7 @@
   "0a390286be34ef82": "Saving",
   "aa48b4d278b7fae5": "Editing in the composer",
   "49414ffb9aed57ab": "Remove from queue",
-  "de5c52c3f47ff209": "Sent by T3 Code",
+  "ebe7d4a7940120ed": "Sent by Chill Code",
   "ded43a280aed9f20": "Open thread",
   "7635dd64bbbe10ec": "Open automation",
   "6327e4ffa0f2366d": "Pull requests unavailable",
@@ -10433,9 +10427,9 @@
   "c424bee294b9f778": "This environment is managed by {organization}. Some settings and features follow its policy.",
   "82d9538af590f58c": "See your agents, import projects, and set up your phone.",
   "6a48fd0a37e725a1": "Legal",
-  "d6d3ea46ac979e1c": "How we handle your data, including the anonymous usage data T3 Code collects.",
+  "7bbd4acaa3363297": "How we handle your data, including the anonymous usage data Chill Code collects.",
   "e741b1ab9396053a": "How we handle your data. {telemetryOff}",
-  "0bffbbf4d7f780c0": "Notices for dependencies, assets, and optional tools used by T3 Code.",
+  "311feefb908c4afc": "Notices for dependencies, assets, and optional tools used by Chill Code.",
   "e39a57514be028e9": "Review",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
@@ -12238,7 +12232,7 @@
   "a1883110fcefdcac": "Delete",
   "300a948f90c4d75c": "Go back",
   "2a50e229df85d553": "Go forward",
-  "8aa6404c8018ea67": "T3 Code home",
+  "7e6dc62482227218": "Chill Code home",
   "8e9626aa27cb188a": "Issues",
   "9d2fc1003e82feb1": "Usage",
   "20283eb1dd6119f9": "{count, plural, one {{count} attachment} other {{count} attachments}}",
@@ -12262,6 +12256,9 @@
   "bcda2ccaa871dc46": "New thread in current project: Shift+click ({shortcut})",
   "aa5c379423baace1": "New thread in current project: Shift+click",
   "9d9d32b401d2931a": "{count, plural, one {{count} terminal process running} other {{count} terminal processes running}}",
+  "8d1204c3a9198a06": "Delegated from {title}",
+  "e36e449e37afeff9": "Forked from another thread",
+  "c596781788814cce": "Created from the link “{label}”",
   "ade06f6723949b39": "Error occurred",
   "021fe65858278fe9": "Snooze thread",
   "e7c18f33bc1326f7": "Setting up",
@@ -12284,6 +12281,22 @@
   "e9ced65134f2f36c": "Wake thread now",
   "a8f30f631e2b010e": "Waiting to sync with its environment",
   "374dac09151d4578": "Pending",
+  "831f44ef429f83f7": [
+    "Last activity ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "44f010f9be4efa2c": [
+    "Created ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "aca5896600bf173e": "You're currently checked out on another branch.",
   "f665b5be60d8c144": [
     "Handed off from ",
@@ -13096,24 +13109,5 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide",
-  "831f44ef429f83f7": [
-    "Last activity ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "44f010f9be4efa2c": [
-    "Created ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8d1204c3a9198a06": "Delegated from {title}",
-  "e36e449e37afeff9": "Forked from another thread",
-  "c596781788814cce": "Created from the link “{label}”"
+  "9e91e9a77b664e4e": "Could not start a review guide"
 }

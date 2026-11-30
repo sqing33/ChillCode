@@ -1876,7 +1876,7 @@
   "594bcbef04093f72": "WSL-Ordner öffnen",
   "04fd71efaa2c3b92": "Pull Requests öffnen",
   "57e875b79b98ab82": "Issues öffnen",
-  "f1db0a234c777a1d": "T3 Code in einer anderen App verwenden (MCP)",
+  "914b799a484eb9fe": "Chill Code in einer anderen App verwenden (MCP)",
   "6050f22f63e2bcb5": "Workflows öffnen",
   "a0cc19e60dd99851": "Nutzung öffnen",
   "46694969044eee98": "Nächsten Arbeitsbereich fokussieren",
@@ -3287,10 +3287,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3302,16 +3299,13 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
   "e9f4b93c4ec30453": "Anmeldecode",
-  "33194f3e1b80f838": [
-    "Hol dir einen über „T3 Code in einer anderen App verwenden (MCP)“, Einstellungen → Freigabe & Zugriff oder",
+  "b872e410430604ff": [
+    "Hol dir einen über „Chill Code in einer anderen App verwenden (MCP)“, Einstellungen → Freigabe & Zugriff oder",
     " ",
     {
       "t": "code",
@@ -4168,7 +4162,7 @@
   "0a390286be34ef82": "Wird gespeichert",
   "aa48b4d278b7fae5": "Wird im Eingabefeld bearbeitet",
   "49414ffb9aed57ab": "Aus der Warteschlange entfernen",
-  "de5c52c3f47ff209": "Von T3 Code gesendet",
+  "ebe7d4a7940120ed": "Von Chill Code gesendet",
   "ded43a280aed9f20": "Thread öffnen",
   "7635dd64bbbe10ec": "Automatisierung öffnen",
   "6327e4ffa0f2366d": "Pull Requests nicht verfügbar",
@@ -10424,9 +10418,9 @@
   "c424bee294b9f778": "Diese Umgebung wird von {organization} verwaltet. Einige Einstellungen und Funktionen folgen deren Richtlinie.",
   "82d9538af590f58c": "Sieh deine Agenten, importiere Projekte und richte dein Smartphone ein.",
   "6a48fd0a37e725a1": "Rechtliches",
-  "d6d3ea46ac979e1c": "Wie wir mit deinen Daten umgehen, einschließlich der anonymen Nutzungsdaten, die T3 Code erfasst.",
+  "7bbd4acaa3363297": "Wie wir mit deinen Daten umgehen, einschließlich der anonymen Nutzungsdaten, die Chill Code erfasst.",
   "e741b1ab9396053a": "Wie wir mit deinen Daten umgehen. {telemetryOff}",
-  "0bffbbf4d7f780c0": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die T3 Code verwendet.",
+  "311feefb908c4afc": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die Chill Code verwendet.",
   "e39a57514be028e9": "Review",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
@@ -12230,7 +12224,7 @@
   "a1883110fcefdcac": "Delete",
   "300a948f90c4d75c": "Zurück",
   "2a50e229df85d553": "Vorwärts",
-  "8aa6404c8018ea67": "T3-Code-Startseite",
+  "7e6dc62482227218": "Chill-Code-Startseite",
   "8e9626aa27cb188a": "Issues",
   "9d2fc1003e82feb1": "Nutzung",
   "20283eb1dd6119f9": "{count, plural, one {{count} Anhang} other {{count} Anhänge}}",
@@ -12254,6 +12248,9 @@
   "bcda2ccaa871dc46": "Neuer Thread im aktuellen Projekt: Shift+Klick ({shortcut})",
   "aa5c379423baace1": "Neuer Thread im aktuellen Projekt: Shift+Klick",
   "9d9d32b401d2931a": "{count, plural, one {{count} Terminal-Prozess läuft} other {{count} Terminal-Prozesse laufen}}",
+  "8d1204c3a9198a06": "Delegated from {title}",
+  "e36e449e37afeff9": "Forked from another thread",
+  "c596781788814cce": "Created from the link “{label}”",
   "ade06f6723949b39": "Fehler aufgetreten",
   "021fe65858278fe9": "Thread zurückstellen",
   "e7c18f33bc1326f7": "Wird eingerichtet",
@@ -12276,6 +12273,22 @@
   "e9ced65134f2f36c": "Thread jetzt aufwecken",
   "a8f30f631e2b010e": "Wartet auf die Synchronisierung mit seiner Umgebung",
   "374dac09151d4578": "Ausstehend",
+  "831f44ef429f83f7": [
+    "Last activity ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "44f010f9be4efa2c": [
+    "Created ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "aca5896600bf173e": "Du hast gerade einen anderen Branch ausgecheckt.",
   "f665b5be60d8c144": [
     "Übergeben von ",
@@ -13087,24 +13100,5 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
-  "831f44ef429f83f7": [
-    "Last activity ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "44f010f9be4efa2c": [
-    "Created ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8d1204c3a9198a06": "Delegated from {title}",
-  "e36e449e37afeff9": "Forked from another thread",
-  "c596781788814cce": "Created from the link “{label}”"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
 }

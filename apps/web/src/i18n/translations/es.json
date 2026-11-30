@@ -1877,7 +1877,7 @@
   "594bcbef04093f72": "Abrir carpeta de WSL",
   "04fd71efaa2c3b92": "Abrir pull requests",
   "57e875b79b98ab82": "Abrir issues",
-  "f1db0a234c777a1d": "Usar T3 Code en otra app (MCP)",
+  "914b799a484eb9fe": "Usar Chill Code en otra app (MCP)",
   "6050f22f63e2bcb5": "Abrir flujos de trabajo",
   "a0cc19e60dd99851": "Abrir uso",
   "46694969044eee98": "Enfocar la siguiente área de trabajo",
@@ -3286,10 +3286,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3301,16 +3298,13 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
   "e9f4b93c4ec30453": "Código de inicio de sesión",
-  "33194f3e1b80f838": [
-    "Obtén uno en Usar T3 Code en otra app (MCP), Ajustes → Compartir y acceso, o con",
+  "b872e410430604ff": [
+    "Obtén uno en Usar Chill Code en otra app (MCP), Ajustes → Compartir y acceso, o con",
     " ",
     {
       "t": "code",
@@ -4164,7 +4158,7 @@
   "0a390286be34ef82": "Guardando",
   "aa48b4d278b7fae5": "Editando en el cuadro de mensaje",
   "49414ffb9aed57ab": "Quitar de la cola",
-  "de5c52c3f47ff209": "Enviado por T3 Code",
+  "ebe7d4a7940120ed": "Enviado por Chill Code",
   "ded43a280aed9f20": "Abrir hilo",
   "7635dd64bbbe10ec": "Abrir automatización",
   "6327e4ffa0f2366d": "Pull requests no disponibles",
@@ -10421,9 +10415,9 @@
   "c424bee294b9f778": "Este entorno lo gestiona {organization}. Algunos ajustes y funciones siguen su política.",
   "82d9538af590f58c": "Consulta tus agentes, importa proyectos y configura tu teléfono.",
   "6a48fd0a37e725a1": "Legal",
-  "d6d3ea46ac979e1c": "Cómo tratamos tus datos, incluidos los datos de uso anónimos que recopila T3 Code.",
+  "7bbd4acaa3363297": "Cómo tratamos tus datos, incluidos los datos de uso anónimos que recopila Chill Code.",
   "e741b1ab9396053a": "Cómo tratamos tus datos. {telemetryOff}",
-  "0bffbbf4d7f780c0": "Avisos de las dependencias, recursos y herramientas opcionales que usa T3 Code.",
+  "311feefb908c4afc": "Avisos de las dependencias, recursos y herramientas opcionales que usa Chill Code.",
   "e39a57514be028e9": "Revisar",
   "7c0512387c3a42ea": "Estable",
   "3476687eaa175b32": "Nightly",
@@ -12223,7 +12217,7 @@
   "a1883110fcefdcac": "Delete",
   "300a948f90c4d75c": "Atrás",
   "2a50e229df85d553": "Adelante",
-  "8aa6404c8018ea67": "Inicio de T3 Code",
+  "7e6dc62482227218": "Inicio de Chill Code",
   "8e9626aa27cb188a": "Issues",
   "9d2fc1003e82feb1": "Uso",
   "20283eb1dd6119f9": "{count, plural, one {{count} adjunto} other {{count} adjuntos}}",
@@ -12247,6 +12241,9 @@
   "bcda2ccaa871dc46": "Nuevo hilo en el proyecto actual: Shift+clic ({shortcut})",
   "aa5c379423baace1": "Nuevo hilo en el proyecto actual: Shift+clic",
   "9d9d32b401d2931a": "{count, plural, one {{count} proceso de terminal en ejecución} other {{count} procesos de terminal en ejecución}}",
+  "8d1204c3a9198a06": "Delegated from {title}",
+  "e36e449e37afeff9": "Forked from another thread",
+  "c596781788814cce": "Created from the link “{label}”",
   "ade06f6723949b39": "Se produjo un error",
   "021fe65858278fe9": "Posponer hilo",
   "e7c18f33bc1326f7": "Preparando",
@@ -12269,6 +12266,22 @@
   "e9ced65134f2f36c": "Reactivar hilo ahora",
   "a8f30f631e2b010e": "Esperando para sincronizar con su entorno",
   "374dac09151d4578": "Pendiente",
+  "831f44ef429f83f7": [
+    "Last activity ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "44f010f9be4efa2c": [
+    "Created ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "aca5896600bf173e": "Ahora mismo tienes otra rama en el checkout.",
   "f665b5be60d8c144": [
     "Traspasado desde ",
@@ -13082,24 +13095,5 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
-  "831f44ef429f83f7": [
-    "Last activity ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "44f010f9be4efa2c": [
-    "Created ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8d1204c3a9198a06": "Delegated from {title}",
-  "e36e449e37afeff9": "Forked from another thread",
-  "c596781788814cce": "Created from the link “{label}”"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
 }
