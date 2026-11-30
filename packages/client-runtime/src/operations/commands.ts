@@ -174,6 +174,7 @@ interface StartThreadBootstrap {
     readonly modelSelection: ModelSelection;
     readonly runtimeMode: RuntimeMode;
     readonly interactionMode: ProviderInteractionMode;
+    readonly t3InstructionsEnabled?: boolean;
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly createdAt: string;
@@ -626,6 +627,20 @@ export const setThreadAutoSettle = Effect.fn("EnvironmentCommands.setThreadAutoS
   });
 });
 
+export interface SetThreadT3InstructionsInput extends ThreadCommandInput {
+  readonly enabled: boolean;
+}
+export const setThreadT3Instructions = Effect.fn("EnvironmentCommands.setThreadT3Instructions")(
+  function* (input: SetThreadT3InstructionsInput) {
+    return yield* dispatch({
+      type: "thread.t3-instructions.set",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      enabled: input.enabled,
+    });
+  },
+);
+
 export const reorderPinnedThread = Effect.fn("EnvironmentCommands.reorderPinnedThread")(function* (
   input: ReorderPinnedThreadInput,
 ) {
@@ -836,6 +851,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       modelSelection: input.modelSelection ?? thread.modelSelection,
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
+      ...(bootstrap?.t3InstructionsEnabled === false ? { t3InstructionsEnabled: false } : {}),
       workspaceStrategy,
       initialMessage: {
         messageId: input.message.messageId,

@@ -1,6 +1,7 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
+import { presentProviderGoal } from "@t3tools/client-runtime/state/thread-execution";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
@@ -42,6 +43,7 @@ import {
   AlarmClockIcon,
   AlarmClockOffIcon,
   ArrowRightLeftIcon,
+  CalendarIcon,
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
@@ -55,6 +57,7 @@ import {
   PinOffIcon,
   ShieldQuestionIcon,
   SquarePenIcon,
+  TargetIcon,
   TerminalIcon,
   Undo2Icon,
   UserRoundIcon,
@@ -77,6 +80,7 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
@@ -88,8 +92,12 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../../state/session";
-import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
-import type { SidebarThreadSummary } from "../../types";
+import {
+  formatDayAwareTimestamp,
+  formatRelativeTime,
+  parseTimestampDate,
+} from "../../timestampFormat";
+import { DEFAULT_RUNTIME_MODE, type SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -129,6 +137,7 @@ import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
+import { resolveRuntimeModeOption } from "../chat/runtimeModeConfig";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
@@ -317,6 +326,36 @@ function SidebarThreadTooltip({
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const lastActivityAt = resolveThreadActivityTimestamp(thread);
+  const lastActivityLabel =
+    lastActivityAt === null
+      ? null
+      : formatDayAwareTimestamp(lastActivityAt, timestampFormat, undefined, undefined, m);
+  const createdLabel = formatDayAwareTimestamp(
+    thread.createdAt,
+    timestampFormat,
+    undefined,
+    undefined,
+    m,
+  );
+  // Full access is the default, so only the narrower modes are worth a line.
+  const runtimeModeOption =
+    thread.runtimeMode === DEFAULT_RUNTIME_MODE
+      ? null
+      : resolveRuntimeModeOption(thread.runtimeMode, m);
+  // Subagents, side chats and workflow steps never reach the list, so lineage only shows forks.
+  const delegatedFrom = thread.delegatedFrom ?? null;
+  const linkOrigin = thread.linkOrigin ?? null;
+  const origin =
+    delegatedFrom !== null
+      ? gt("Delegated from {title}", { title: delegatedFrom.title })
+      : thread.lineage.relationshipToParent === "fork"
+        ? gt("Forked from another thread")
+        : linkOrigin !== null
+          ? gt("Created from the link “{label}”", { label: linkOrigin.label })
+          : null;
+  const goal = thread.goal === null ? null : presentProviderGoal(thread.goal, false, m);
   return (
     <>
       <ThreadHoverCard
@@ -354,6 +393,41 @@ function SidebarThreadTooltip({
           <div className="flex min-w-0 items-center gap-2">
             <FolderGit2Icon className="size-3 shrink-0 stroke-muted-foreground" />
             <MiddleTruncate value={formatWorktreePathForDisplay(worktreePath)} className="flex" />
+          </div>
+        ) : null}
+        {lastActivityLabel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <ClockIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">
+              <T>
+                Last activity <Var>{lastActivityLabel}</Var>
+              </T>
+            </div>
+          </div>
+        ) : null}
+        {createdLabel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <CalendarIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">
+              <T>
+                Created <Var>{createdLabel}</Var>
+              </T>
+            </div>
+          </div>
+        ) : null}
+        {origin ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <ArrowRightLeftIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">{origin}</div>
+          </div>
+        ) : null}
+        {runtimeModeOption ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <runtimeModeOption.icon
+              aria-hidden
+              className="size-3 shrink-0 stroke-muted-foreground"
+            />
+            <div className="min-w-0 truncate text-foreground/75">{runtimeModeOption.label}</div>
           </div>
         ) : null}
         {branchMismatch ? (
@@ -404,6 +478,18 @@ function SidebarThreadTooltip({
             />
             <div className="min-w-0 truncate text-foreground/75">
               {terminalProcessLabel(terminalProcessCount, m)}
+            </div>
+          </div>
+        ) : null}
+        {goal ? (
+          <div className="flex min-w-0 items-start gap-2">
+            <TargetIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-foreground/75">
+                {goal.title}
+                {goal.usage === null ? null : ` · ${goal.usage}`}
+              </div>
+              <div className="line-clamp-2 text-muted-foreground">{goal.objective}</div>
             </div>
           </div>
         ) : null}

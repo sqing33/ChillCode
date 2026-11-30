@@ -9,6 +9,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import {
+  isComparisonMemberLineage,
   isListedThreadLineage,
   isProviderNativeSubagentThread,
   OrchestrationV2ThreadShell,
@@ -56,17 +57,20 @@ const isChildRunLive = (thread: Pick<OrchestrationV2ThreadShell, "activityRunSta
       thread.status === "waiting";
 
 /**
- * Whether a thread shows under its parent rather than in thread lists: a
- * subagent, a side chat, or a task a linked environment delegated here whose parent the
- * client lists (`delegatedUnderParent`, by thread key). A task whose parent
- * the client cannot list stays in the lists, so its work is never out of reach.
+ * Whether a thread shows under its parent rather than in thread lists: a subagent, a side chat,
+ * a comparison member, or a task a linked environment delegated here whose parent the client
+ * lists. A comparison member stays listed in the shell; only its row is hidden.
  */
 export function isShownUnderParent(
   ref: ScopedThreadRef,
   lineage: OrchestrationV2ThreadShell["lineage"],
   delegatedUnderParent: ReadonlySet<string>,
 ): boolean {
-  return !isListedThreadLineage(lineage) || delegatedUnderParent.has(threadKey(ref));
+  return (
+    !isListedThreadLineage(lineage) ||
+    isComparisonMemberLineage(lineage) ||
+    delegatedUnderParent.has(threadKey(ref))
+  );
 }
 
 // Subagents, side chats and tasks delegated from a listed parent have no list row,
@@ -88,7 +92,7 @@ export function resolveListedAncestorThreadRef(
   let thread = findThread(current);
   while (thread !== undefined) {
     let parent: ScopedThreadRef;
-    if (!isListedThreadLineage(thread.lineage)) {
+    if (!isListedThreadLineage(thread.lineage) || isComparisonMemberLineage(thread.lineage)) {
       if (thread.lineage.parentThreadId === null) return ref;
       parent = { environmentId: thread.environmentId, threadId: thread.lineage.parentThreadId };
     } else if (thread.delegatedFrom != null) {

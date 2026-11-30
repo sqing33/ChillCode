@@ -866,6 +866,25 @@ describe("rightPanelStore", () => {
     ).toBe("files");
   });
 
+  it("opens the comparison group as one singleton tab per thread", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "comparison");
+    store.open(refA, "comparison");
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(state.activeSurfaceId).toBe("comparison");
+    expect(state.surfaces.map((surface) => surface.id)).toEqual(["comparison"]);
+    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe(
+      "comparison",
+    );
+    // Another thread's group gets its own tab.
+    store.open(refB, "comparison");
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB).surfaces.map(
+        (surface) => surface.id,
+      ),
+    ).toEqual(["comparison"]);
+  });
+
   it("walks a folder browser up and back down in one tab", () => {
     const store = useRightPanelStore.getState();
     const state = () =>

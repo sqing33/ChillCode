@@ -53,6 +53,7 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  setThreadT3Instructions,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -321,6 +322,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setAutoSettle: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-auto-settle",
       execute: setThreadAutoSettle,
+      scheduler,
+      concurrency,
+    }),
+    setT3Instructions: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-t3-instructions",
+      execute: setThreadT3Instructions,
       scheduler,
       concurrency,
     }),
@@ -641,6 +648,10 @@ export function createThreadEnvironmentAtoms<R, E>(
     setAutoSettle: optimistic.wrap(commands.setAutoSettle, (thread, input, now) => ({
       ...thread,
       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
+    })),
+    setT3Instructions: optimistic.wrap(commands.setT3Instructions, (thread, input) => ({
+      ...thread,
+      t3InstructionsEnabled: input.enabled,
     })),
     pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
       ...thread,

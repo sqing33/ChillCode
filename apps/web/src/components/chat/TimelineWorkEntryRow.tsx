@@ -66,9 +66,13 @@ import {
   TimelineRowActivityCtx,
   WorkGroupViewCtx,
   type TimelineRow,
+  type TimelineRowSharedState,
   type TimelineWorkEntry,
 } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, TimelineRowTimestamp } from "./TimelineRowParts";
+import { ReasoningTranslationView } from "../../reasoningTranslation/ReasoningTranslationView";
+import { useReasoningTranslation } from "../../reasoningTranslation/useReasoningTranslation";
+import { useEnvironmentSettings } from "../../hooks/useSettings";
 import {
   failedToolIconClassName,
   toolIconAcceptsTint,
@@ -208,22 +212,64 @@ export function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<Time
   return (
     <WorkLogDetails followLive={entries.some(isStreaming)}>
       {entries.map((entry) => (
-        <ChatMarkdown
+        <ReasoningTraceEntry
           key={entry.id}
-          className="text-foreground"
-          text={entry.detail ?? ""}
-          cwd={ctx.markdownCwd}
-          threadRef={ctx.threadRef ?? undefined}
-          skills={ctx.skills}
-          isStreaming={isStreaming(entry)}
-          streamingId={entry.id}
-          headingLevelOffset={MESSAGE_HEADING_LEVEL}
-          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-          onImageExpand={ctx.onImageExpand}
-          lineBreaks
+          entry={entry}
+          streaming={isStreaming(entry)}
+          markdown={ctx}
         />
       ))}
     </WorkLogDetails>
+  );
+}
+
+function ReasoningTraceEntry({
+  entry,
+  streaming,
+  markdown,
+}: {
+  entry: TimelineWorkEntry;
+  streaming: boolean;
+  markdown: TimelineRowSharedState;
+}) {
+  const original = entry.detail ?? "";
+  const threadRef = markdown.threadRef;
+  const environmentId = threadRef ? threadRef.environmentId : null;
+  const display = useEnvironmentSettings(
+    markdown.activeThreadEnvironmentId,
+    (settings) => settings.reasoningTranslationDisplay,
+  );
+  const translation = useReasoningTranslation({
+    text: original,
+    streaming,
+    itemId: entry.id,
+    threadId: threadRef?.threadId ?? null,
+    environmentId,
+  });
+  const render = (text: string) => (
+    <ChatMarkdown
+      className="text-foreground"
+      text={text}
+      cwd={markdown.markdownCwd}
+      threadRef={markdown.threadRef ?? undefined}
+      skills={markdown.skills}
+      isStreaming={streaming}
+      streamingId={entry.id}
+      headingLevelOffset={MESSAGE_HEADING_LEVEL}
+      onUseArtifactTemplate={markdown.onUseArtifactTemplate}
+      onImageExpand={markdown.onImageExpand}
+      lineBreaks
+    />
+  );
+  if (translation.status === "idle") return render(original);
+  return (
+    <ReasoningTranslationView
+      original={original}
+      translated={translation.translated}
+      status={translation.status}
+      display={display}
+      render={render}
+    />
   );
 }
 

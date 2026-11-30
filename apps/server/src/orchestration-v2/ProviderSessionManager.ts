@@ -639,10 +639,21 @@ export const layerWithOptions = (
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
-                const subagent = yield* projectionStore.getThread(threadId).pipe(
-                  Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
-                  Effect.orElseSucceed(() => false),
-                );
+                const threadRecord = yield* projectionStore.getThread(threadId).pipe(Effect.option);
+                const subagent = Option.match(threadRecord, {
+                  onNone: () => false,
+                  onSome: (thread) => thread.lineage.relationshipToParent === "subagent",
+                });
+                // A bare thread gets neither the T3 MCP server nor its instruction text.
+                if (
+                  Option.match(threadRecord, {
+                    onNone: () => false,
+                    onSome: (thread) => thread.t3InstructionsEnabled === false,
+                  })
+                ) {
+                  yield* mcpSessions.clear(threadId);
+                  return { mcpCredentialId: undefined, issued: false };
+                }
                 const existing = yield* mcpSessions.read(threadId);
                 if (existing !== undefined) {
                   // Reserve before async validation so release cannot revoke between validation and reservation.

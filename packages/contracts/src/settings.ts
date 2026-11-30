@@ -1014,6 +1014,38 @@ export const TextGeneratorModel = Schema.Struct({
 });
 export type TextGeneratorModel = typeof TextGeneratorModel.Type;
 
+/** BCP 47 tags the translation providers accept. Google takes these directly; models are told the name. */
+export const TRANSLATION_TARGET_LANGUAGES = [
+  "zh-CN",
+  "zh-TW",
+  "en",
+  "ja",
+  "ko",
+  "es",
+  "fr",
+  "de",
+  "ru",
+  "pt",
+] as const;
+export type TranslationTargetLanguage = (typeof TRANSLATION_TARGET_LANGUAGES)[number];
+
+/** How a translated reasoning block reads next to its original. */
+export const ReasoningTranslationDisplay = Schema.Literals([
+  "replace",
+  "below",
+  "sideBySide",
+  "toggle",
+]);
+export type ReasoningTranslationDisplay = typeof ReasoningTranslationDisplay.Type;
+
+/** Which engine translates. `google` is the free keyless endpoint; `model` uses the chosen text generator. */
+export const ReasoningTranslationEngine = Schema.Literals(["google", "model"]);
+export type ReasoningTranslationEngine = typeof ReasoningTranslationEngine.Type;
+
+/** `streaming` follows the reasoning as it arrives; `settled` waits for the block to finish. */
+export const ReasoningTranslationTiming = Schema.Literals(["streaming", "settled"]);
+export type ReasoningTranslationTiming = typeof ReasoningTranslationTiming.Type;
+
 export const ListTextGeneratorModelsInput = Schema.Struct({
   id: ProviderInstanceId,
   /**
@@ -1640,6 +1672,28 @@ export const ServerSettings = Schema.Struct({
   textGenerators: Schema.Record(ProviderInstanceId, TextGeneratorConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+
+  // Display-layer translation of reasoning blocks. Off until a user turns it on, because it sends
+  // reasoning text to the chosen engine.
+  reasoningTranslationEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
+  reasoningTranslationTargetLanguage: Schema.Literals(TRANSLATION_TARGET_LANGUAGES).pipe(
+    Schema.withDecodingDefault(Effect.succeed("zh-CN" as const)),
+  ),
+  reasoningTranslationDisplay: ReasoningTranslationDisplay.pipe(
+    Schema.withDecodingDefault(Effect.succeed("toggle" as const)),
+  ),
+  reasoningTranslationEngine: ReasoningTranslationEngine.pipe(
+    Schema.withDecodingDefault(Effect.succeed("google" as const)),
+  ),
+  reasoningTranslationTiming: ReasoningTranslationTiming.pipe(
+    Schema.withDecodingDefault(Effect.succeed("streaming" as const)),
+  ),
+  /** The text generator used when the engine is `model`; null falls back to the text generation model. */
+  reasoningTranslationModelSelection: Schema.NullOr(ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   secretProviders: Schema.Record(SecretProviderId, SecretProviderConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -2036,6 +2090,14 @@ export const ServerSettingsPatch = Schema.Struct({
   textGenerators: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.NullOr(TextGeneratorConfig)),
   ),
+  reasoningTranslationEnabled: Schema.optionalKey(Schema.Boolean),
+  reasoningTranslationTargetLanguage: Schema.optionalKey(
+    Schema.Literals(TRANSLATION_TARGET_LANGUAGES),
+  ),
+  reasoningTranslationDisplay: Schema.optionalKey(ReasoningTranslationDisplay),
+  reasoningTranslationEngine: Schema.optionalKey(ReasoningTranslationEngine),
+  reasoningTranslationTiming: Schema.optionalKey(ReasoningTranslationTiming),
+  reasoningTranslationModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   secretProviders: Schema.optionalKey(
     Schema.Record(SecretProviderId, Schema.NullOr(SecretProviderConfigWrite)),
   ),

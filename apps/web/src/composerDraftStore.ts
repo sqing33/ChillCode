@@ -30,6 +30,7 @@ import {
   type ScopedThreadRef,
   ThreadId,
   SnapShotSource,
+  type ComparisonGroupId,
 } from "@t3tools/contracts";
 import {
   parseScopedProjectKey,
@@ -482,6 +483,8 @@ export interface ComposerThreadDraftState {
   modelSelectionExplicit?: boolean;
   runtimeMode: RuntimeMode | null;
   interactionMode: ProviderInteractionMode | null;
+  /** Set when this draft was opened to add a member to a comparison group. */
+  comparisonGroupId: ComparisonGroupId | null;
 }
 
 export function composerDraftHasUserContent(
@@ -649,6 +652,7 @@ interface ComposerDraftStoreState {
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
   setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
+  setComparisonGroupId: (threadRef: ComposerThreadTarget, groupId: ComparisonGroupId | null) => void;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
     threadRef: ComposerThreadTarget,
@@ -914,6 +918,7 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   activeProvider: null,
   runtimeMode: null,
   interactionMode: null,
+  comparisonGroupId: null,
 });
 
 function createEmptyThreadDraft(): ComposerThreadDraftState {
@@ -933,6 +938,7 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     activeProvider: null,
     runtimeMode: null,
     interactionMode: null,
+    comparisonGroupId: null,
   };
 }
 
@@ -3326,6 +3332,18 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             } else {
               nextDraftsByThreadKey[threadKey] = nextDraft;
             }
+            return { draftsByThreadKey: nextDraftsByThreadKey };
+          });
+        },
+        setComparisonGroupId: (threadRef, groupId) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          if (threadKey.length === 0) {
+            return;
+          }
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
+            nextDraftsByThreadKey[threadKey] = { ...existing, comparisonGroupId: groupId };
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },

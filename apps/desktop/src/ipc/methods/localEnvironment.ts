@@ -31,6 +31,26 @@ export const setLocalEnvironmentEnabled = makeIpcMethod({
   }),
 });
 
+// Read at startup only, so changing this needs no relaunch.
+export const getAutoTakeOverSshServer = makeSyncIpcMethod({
+  channel: IpcChannels.GET_AUTO_TAKE_OVER_SSH_SERVER_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.localEnvironment.getAutoTakeOverSshServer")(function* () {
+    const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
+    return (yield* appSettings.get).autoTakeOverSshServer;
+  }),
+});
+
+export const setAutoTakeOverSshServer = makeIpcMethod({
+  channel: IpcChannels.SET_AUTO_TAKE_OVER_SSH_SERVER_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.localEnvironment.setAutoTakeOverSshServer")(function* (enabled) {
+    const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
+    yield* appSettings.setAutoTakeOverSshServer(enabled);
+  }),
+});
+
 // A background service sharing this app's T3 home records its environment ID in the same state dir.
 export const getHostEnvironmentId = makeIpcMethod({
   channel: IpcChannels.GET_HOST_ENVIRONMENT_ID_CHANNEL,
