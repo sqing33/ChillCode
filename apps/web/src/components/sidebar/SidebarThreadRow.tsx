@@ -399,9 +399,11 @@ function SidebarThreadTooltip({
         {lastActivityLabel ? (
           <div className="flex min-w-0 items-center gap-2">
             <ClockIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
-            <div className="min-w-0 truncate text-foreground/75">
+            <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-foreground/75">
               <T>
-                Last activity <Var>{lastActivityLabel}</Var>
+                Last activity <Var>
+                  <span className="shrink-0 whitespace-nowrap">{lastActivityLabel}</span>
+                </Var>
               </T>
             </div>
           </div>
@@ -409,9 +411,11 @@ function SidebarThreadTooltip({
         {createdLabel ? (
           <div className="flex min-w-0 items-center gap-2">
             <CalendarIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
-            <div className="min-w-0 truncate text-foreground/75">
+            <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-foreground/75">
               <T>
-                Created <Var>{createdLabel}</Var>
+                Created <Var>
+                  <span className="shrink-0 whitespace-nowrap">{createdLabel}</span>
+                </Var>
               </T>
             </div>
           </div>
