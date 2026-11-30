@@ -105,12 +105,14 @@ jobs:
         shell: pwsh
         run: vp run --filter "@t3tools/desktop" ensure:electron
 
-      # dist:desktop:win runs `vp run build:desktop` itself, so no separate build step and
-      # no --skip-build. Unsigned: no --signed, so no Azure Trusted Signing secrets needed.
+      # The script runs `vp run build:desktop` itself, so no separate build step and no
+      # --skip-build. Unsigned: no --signed, so no Azure Trusted Signing secrets needed.
+      # Call the script directly: `vp run <task> -- <flags>` forwards them as positional
+      # arguments, which this CLI rejects.
       - name: Build the installer
         shell: pwsh
         run: |
-          vp run dist:desktop:win -- --build-version "${{ steps.version.outputs.version }}" --arch x64 --verbose
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --build-version "${{ steps.version.outputs.version }}" --verbose
         env:
           # Keep any signing credentials out of electron-builder, which treats empty
           # signing variables as enabled.
