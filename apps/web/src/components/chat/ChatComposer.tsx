@@ -310,6 +310,8 @@ import {
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
+import { ComposerRunDuration } from "./ComposerRunDuration";
+import { deriveComposerRunTiming } from "./composerRunDuration.logic";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -3645,6 +3647,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton onOpenPicker={() => composerAttachInputRef.current?.click()} />
   ) : null;
+  const composerRunTiming = deriveComposerRunTiming(activeThreadRuns);
   return (
     <form
       ref={composerFormRef}
@@ -4076,6 +4079,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               >
                 {composerAttachButton && !dictationTakesFooter ? (
                   <div className="me-2">{composerAttachButton}</div>
+                ) : null}
+                {composerRunTiming && !dictationTakesFooter ? (
+                  <ComposerRunDuration
+                    environmentId={environmentId}
+                    timing={composerRunTiming}
+                  />
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
