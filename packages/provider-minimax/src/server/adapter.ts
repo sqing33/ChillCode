@@ -60,6 +60,12 @@ import {
   type MiniMaxEvent,
 } from "./protocol.ts";
 import { parseMiniMaxModelSlug } from "./status.ts";
+import {
+  accumulateMiniMaxUsage,
+  emptyMiniMaxUsageAccumulator,
+  toMiniMaxTurnTokenUsage,
+  type MiniMaxUsageAccumulator,
+} from "./usage.ts";
 
 /**
  * MiniMax's desktop service exposes permissions, queueing, goals and background
@@ -187,6 +193,8 @@ interface ActiveTurn {
   readonly ordinals: Map<string, number>;
   readonly started: Map<string, DateTime.Utc>;
   nextOrdinal: number;
+  /** Usage the prompt stream reported for this turn, folded frame by frame. */
+  usage: MiniMaxUsageAccumulator;
 }
 
 interface PendingInteraction {
@@ -360,6 +368,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           if (node !== null) yield* emit({ type: "node.updated", driver: MINIMAX_PROVIDER, node });
           yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: settled });
         }
+        const tokenUsage = toMiniMaxTurnTokenUsage(turn.usage);
         yield* emit({
           type: "provider_turn.updated",
           driver: MINIMAX_PROVIDER,
@@ -368,6 +377,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             ...turn.providerTurn,
             status: failure === null ? status : "failed",
             completedAt: at,
+            // Without this the thread details panel has no context window and no
+            // token totals: both are derived from the turn's token usage.
+            ...(tokenUsage === null ? {} : { tokenUsage }),
           },
         });
         for (const [requestId, entry] of pending) {
@@ -555,6 +567,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         const turn = active;
         if (turn === undefined) return;
         const at = yield* DateTime.now;
+        turn.usage = accumulateMiniMaxUsage(turn.usage, frame, DateTime.formatIso(at));
         const item = projectMiniMaxFrame(projectionContext(turn, at), frame);
         if (item !== undefined) {
           yield* emitItem(turn, item);
@@ -752,6 +765,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           ordinals: new Map(),
           started: new Map(),
           nextOrdinal: 0,
+          usage: emptyMiniMaxUsageAccumulator(),
         };
         yield* emit({
           type: "provider_turn.updated",
