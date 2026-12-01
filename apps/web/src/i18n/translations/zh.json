@@ -2260,14 +2260,6 @@
   "0bafdf01b3799538": "提交",
   "2d786f6466f42ba1": "中止",
   "809d74fd98dd8b0f": "检出功能分支并继续",
-  "88b4d905ceab8dd2": "正在加星…",
-  "a3b65ac8567c151f": "感谢你的加星！",
-  "eaaab38a83bf32cf": "这对 T3 Code 的发展很有帮助。",
-  "627b9319f42ac2d5": "打开 GitHub",
-  "a76da92cec318964": "喜欢 T3 Code 吗？",
-  "7ffe3705e7b0ed0b": "在 GitHub 上给我们一颗星，让我们知道！",
-  "4c58cf06d9a4496c": "在 GitHub 上加星",
-  "5bbf199afe39d5e1": "忽略",
   "6df5a5badc04a75a": "此电脑已停用",
   "ae659281075cedc6": "尚未连接电脑",
   "3ad17519c118edf8": "重新启用此电脑，或连接另一台电脑。",
@@ -2333,6 +2325,7 @@
   "d95275127354650e": "{label} 的权限已变更",
   "c87e4484112112e3": "此连接仍在使用旧权限，部分操作可能已不可用。请使用包含所需权限的新链接重新配对。",
   "41ef5fd3a5051f37": "打开共享与访问",
+  "5bbf199afe39d5e1": "忽略",
   "5f1f54e42cd5b57a": "上一个工作树",
   "b11375ba00e506b5": "正在克隆 {name}",
   "00ad8aeed0a6c461": "取消",
@@ -8060,6 +8053,79 @@
     "中移除快捷键以释放按键。"
   ],
   "4bf700ad94c0c486": "我已添加快捷键",
+  "3244473b68afb752": "NAS · MiniMax",
+  "8a27ad822c26ccf7": "Stored key, enter a new value to replace",
+  "86c0a967441db3be": "Use accent color {color}",
+  "a973feb98f1e3428": "Enable channel",
+  "51a554c7b218b79f": "Edit channel",
+  "2e6c75d9a13ca039": "New channel",
+  "e3d63aeebbde6dfd": "A channel stores an endpoint and a credential. Models are picked separately and bound to the channel.",
+  "ee21fef822c4f18b": "显示名称",
+  "82fe9bab67114f9d": "Decides the model-list endpoint and the injected variables.",
+  "6a02be240757bb65": "Key field",
+  "be7228e656f3163b": "Which environment variable carries the key.",
+  "c732b08a5fa8c3d7": "基础 URL",
+  "5325c26cf217667c": "API Key",
+  "09455633d6d8eb3a": "强调色",
+  "a64cd4ce499fb678": "已启用",
+  "91157a082e2087ad": "Create channel",
+  "3a7529fa3d46d68d": "Show {model} in the model picker",
+  "651cb409bda342a8": "Remove {model}",
+  "e2bb27f565850657": "Max input tokens for {model}",
+  "fbce7c42e7e8e1cf": "Max output tokens for {model}",
+  "9f45b330f6e0a2c3": "{level} thinking for {model}",
+  "46f8dfd04a4515ed": "Max input",
+  "87dbbb5fafb1cf11": "Max output",
+  "87f3ee97f5d740f9": "Thinking levels",
+  "bb3e32ee13288db5": "never fetched",
+  "2dc900266c9c6924": "fetched {time}",
+  "5e5edba5f90057ef": "No channels configured.",
+  "7e9a78dac8a723af": "Enable {channel}",
+  "e721abdf963be57c": "Edit {channel}",
+  "df4424a20bc05c6b": "Remove {channel}",
+  "0373810ac12fed74": [
+    "fetched",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "ago"
+  ],
+  "bdcba3cccdb642ae": [
+    "A channel defines an endpoint and a credential; models are fetched from a channel and bound to it. It is injected only into processes T3 launches, and never writes",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "~/.claude"
+    },
+    " or",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "~/.codex"
+    },
+    "."
+  ],
+  "a3538ba5ca802bd7": [
+    "移除 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "？"
+  ],
+  "4a898179a037f117": "The saved endpoint and its credential are removed from this environment. Models bound to it stay listed but stop reaching the upstream.",
+  "111a44209dc6e701": "移除",
   "bcdea6ebe1a65e63": "要连接的 ChatGPT 账户",
   "b0f535667fb1e651": "重新连接 ChatGPT",
   "0060cf3253f851c6": "请在 OpenAI 页面使用此处选择的账户登录。",
@@ -8448,7 +8514,6 @@
   "d4703b165d6e7c97": "自定义…",
   "a3ff891f04a7a07f": "下拉选择",
   "0eef76cf8ecee457": "添加候选项",
-  "ee21fef822c4f18b": "显示名称",
   "7ea2b2ddea55aa92": "输入框中显示的选项",
   "b1137657751dd7f0": "复制自…",
   "5bcce79726ce6ad8": "没有自定义选项。输入框使用提供方的默认选项。",
@@ -8812,6 +8877,26 @@
   "7ee376c7db73ab57": "关联时间",
   "e9f7a62ecd609a46": "上次连通",
   "70bae47e93a2f207": "显示完整错误",
+  "d72d695ec7cabd2a": "Could not fetch models from this channel.",
+  "fe0f3212ce82fdc4": "{tokens}k context",
+  "1860d10048845142": "Select models to add",
+  "ef7c6e0230ef62f4": "Add {count, plural, one {{count} model} other {{count} models}}",
+  "4349dc4c504bcf49": "Add models",
+  "e80959b75a710cf6": "Fetch models from a channel",
+  "03b69d0cfcc7b302": [
+    "Pick a channel, fetch its model list, then choose which models to add to",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Each added model remembers the channel it came from."
+  ],
+  "3dc33abe3a41ce9a": "Enable a channel first, then fetch its models.",
+  "d55f486ad8964dac": "Fetch models",
+  "e6e56c5b3c45513d": "This channel returned no models.",
+  "53fd6f1a8ec47a28": "Already added",
   "e4099af6d85770ff": "“{font}”不是等宽字体",
   "a8448493d83279e2": "代码和终端需要等宽字体，已保留当前字体。",
   "e8622c39abe68f9d": "默认",
@@ -9389,7 +9474,6 @@
   "e749b8ba2ff18f8f": "将 {name} 添加到项目",
   "6d08f0285e2bbf34": "添加文件夹",
   "b7820a37d8ff1918": "此文件夹内的仓库一旦存在即属于该项目。添加文件夹可引入其他位置的仓库。",
-  "111a44209dc6e701": "移除",
   "daafb41c2b3c066f": "在工作区文件中",
   "2c5c798252f91fdc": "添加",
   "7e4d1ce9725c2327": "跟踪此项目所在机器上任意位置的仓库或文件夹。",
@@ -9475,7 +9559,6 @@
   "6dfc513ab89edf28": "添加颜色",
   "b6475c221b0fa725": "更改强调色",
   "68f5659ea150ca22": "清除颜色",
-  "09455633d6d8eb3a": "强调色",
   "10b231df80936899": "无法打开提供方链接。",
   "e1fc1080e7443320": "无法加载登录终端。请取消后重试登录。",
   "a67036b21929fcd5": "提供方登录终端",
@@ -9605,6 +9688,13 @@
     "，当前版本不支持。其配置会保留。"
   ],
   "b534d4cd528ede39": "模型偏好和自定义模型保存在所选环境中，并在已连接的设备间共享。",
+  "5f7c103460f1f65f": "Channel models",
+  "74759b199de4fd09": "channel",
+  "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
+  "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
+  "a8d3094e7789aadd": "Agent models",
+  "1edc27d83d60b904": "agent",
+  "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
   "caaef21e8722857d": "快速模式",
   "a860db2b1bb3aa31": "无推理",
   "3b67fce5df949e14": "请输入模型标识。",
@@ -9673,6 +9763,9 @@
   "b7e33c69bf8a50d0": "留空则让 T3 Code 在需要时启动服务器。",
   "ed42d531a626ffe4": "单独存储在主机上。",
   "41bf44b0cfbc4394": "Pi 编码智能体可执行文件的路径。",
+  "508ea94a0b7fdd3b": "Runtime",
+  "804e917e0c56d53f": "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+  "b76eb1b824a2d155": "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
   "af059d908bee1496": "启动智能体会话时传给 pi --mode rpc 的额外 CLI 参数。",
   "3770de9ed9b3c704": "作用范围为一个仓库、项目或工作区。请在该项的 Bitbucket 设置中创建。",
   "70752f3aba4894ff": "使用 API token 而不是访问 token。",
@@ -10149,7 +10242,6 @@
   "aceef99b454c3fd2": "运行时间",
   "06c1387ed52a09c7": "星期",
   "c252355a8f2e8f2d": "运行间隔",
-  "a64cd4ce499fb678": "已启用",
   "a8fad08ceff4e04f": "已停用的任务仍会保存，但不会运行。",
   "af3bf76ebab013ff": "已保存凭据，输入新值可替换",
   "6d5cbb6a55929e77": "未设置",
@@ -10198,15 +10290,6 @@
   ],
   "13d4f258e93f1dc1": "连接一个环境，即可管理其提供方变量使用的凭据提供方。",
   "88466f5a03be2419": "这是环境级设置，请先选择一个环境再修改。",
-  "a3538ba5ca802bd7": [
-    "移除 ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "？"
-  ],
   "0d5b3b39f92c04e4": "移除提供方",
   "c52bdbe39649742c": [
     "没有任何内容从 ",
@@ -11480,7 +11563,6 @@
     " 上的 API 密钥。所有设为使用此生成器的项都会回退到文本生成模型。"
   ],
   "2e487089c231536b": "服务",
-  "c732b08a5fa8c3d7": "基础 URL",
   "3953d1cccd71ab7e": "名称（可选）",
   "304d6712ac5d3a89": [
     {
@@ -12188,6 +12270,8 @@
   "dd95128501e22145": "截图闪光",
   "9f5280c955132ee1": "截图动画",
   "f8d32e19131fd5b3": "智能体 cli codex claude cursor grok fx kiro opencode antigravity google 登录 退出登录 安装 订阅 实例 身份验证 api 密钥 模型 配置 可执行文件 路径 配置目录 codex_home 影子主目录 端点 参数 环境变量 显示名称 强调色 自定义 收藏 隐藏 自动压缩 原生 运行实例 导入 恢复",
+  "7deb4c3af0b03198": "Channels",
+  "846f796c7d211eca": "channel endpoint base url protocol api key anthropic openai gemini upstream proxy models fetch token auth",
   "ad371af21e5b4b01": "用量数据提供方",
   "9d9d31a4f3d5ff69": "用量来源 CLIProxyAPI CLI 代理 hub 配额 订阅 限制 管理 密钥 添加 移除",
   "d65fa0946585b245": "文本生成器",

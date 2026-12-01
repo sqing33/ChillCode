@@ -20,6 +20,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   defaultInstanceIdForDriver,
+  type ChannelModelEntry,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
   PROVIDER_DISPLAY_NAMES,
@@ -96,6 +97,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
+import { ChannelsSettingsSection } from "./ChannelsSettingsSection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
@@ -964,6 +966,11 @@ export function EnvironmentProviderSettings({
 
   const stableUpdateModelPreferences = useStableCallback(updateModelPreferences);
   const stableToggleModelFavorite = useStableCallback(toggleModelFavorite);
+  const writeChannelModels = useStableCallback(
+    (instanceId: ProviderInstanceId, next: ReadonlyArray<ChannelModelEntry>) => {
+      updateSettings({ channelModels: { [instanceId]: next } });
+    },
+  );
   const actions: ProviderInstanceRowActions = {
     acceptUrlAuthentication,
     runProviderUpdate,
@@ -974,6 +981,7 @@ export function EnvironmentProviderSettings({
     writeProjectOverride,
     updateModelPreferences: stableUpdateModelPreferences,
     toggleModelFavorite: stableToggleModelFavorite,
+    writeChannelModels,
     selectInstance: setSelectedInstanceId,
   };
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
@@ -1017,6 +1025,8 @@ export function EnvironmentProviderSettings({
             : false
         }
         modelPreferences={settings.providerModelPreferences?.[row.instanceId]}
+        channelModels={settings.channelModels?.[row.instanceId] ?? NO_CHANNEL_MODELS}
+        channels={settings.channels}
         favorites={favorites}
         actions={actions}
       />
@@ -1025,6 +1035,13 @@ export function EnvironmentProviderSettings({
 
   return (
     <>
+      <ChannelsSettingsSection
+        environmentId={environmentId}
+        channels={settings.channels}
+        channelModels={settings.channelModels}
+        readOnly={readOnly}
+      />
+
       <SettingsSection
         {...searchableSetting("providers")}
         variant="plain"
@@ -1282,10 +1299,15 @@ interface ProviderInstanceRowActions {
   ) => void;
   readonly updateModelPreferences: ReturnType<typeof useUpdateEnvironmentModelPreferences>;
   readonly toggleModelFavorite: ReturnType<typeof useToggleEnvironmentModelFavorite>;
+  readonly writeChannelModels: (
+    instanceId: ProviderInstanceId,
+    next: ReadonlyArray<ChannelModelEntry>,
+  ) => void;
   readonly selectInstance: (instanceId: ProviderInstanceId) => void;
 }
 
 const NO_MODELS: ReadonlyArray<string> = [];
+const NO_CHANNEL_MODELS: ReadonlyArray<ChannelModelEntry> = [];
 
 /** Stable props let this boundary return cached cards even when settings rebuild parent row elements. */
 function ProviderInstanceRow({
@@ -1306,6 +1328,8 @@ function ProviderInstanceRow({
   projectOverrideValue,
   projectOverrideEffectiveEnabled,
   modelPreferences,
+  channelModels,
+  channels,
   favorites,
   actions,
 }: {
@@ -1328,6 +1352,8 @@ function ProviderInstanceRow({
   readonly modelPreferences:
     | { readonly hiddenModels: ReadonlyArray<string>; readonly modelOrder: ReadonlyArray<string> }
     | undefined;
+  readonly channelModels: ReadonlyArray<ChannelModelEntry>;
+  readonly channels: UnifiedSettings["channels"];
   readonly favorites: UnifiedSettings["favorites"];
   readonly actions: ProviderInstanceRowActions;
 }) {
@@ -1475,6 +1501,9 @@ function ProviderInstanceRow({
       hiddenModels={hiddenModels}
       favoriteModels={favoriteModels}
       modelOrder={modelOrder}
+      channelModels={channelModels}
+      channels={channels}
+      onChannelModelsChange={(next) => actions.writeChannelModels(instanceId, next)}
       onHiddenModelsChange={(next, affectedModels) => {
         const hidden = new Set(next);
         void actions.updateModelPreferences({

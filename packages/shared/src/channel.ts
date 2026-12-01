@@ -1,0 +1,182 @@
+import {
+  type Channel,
+  type ChannelId,
+  type ChannelModelEntry,
+  type ChannelProtocol,
+  type ProviderDriverKind,
+  isChannelSecretReference,
+  parseChannelModelSlug,
+} from "@t3tools/contracts";
+
+const ANTHROPIC_DEFAULT_KEY_FIELD = "ANTHROPIC_AUTH_TOKEN";
+const OPENAI_DEFAULT_KEY_FIELD = "OPENAI_API_KEY";
+const GEMINI_DEFAULT_KEY_FIELD = "GEMINI_API_KEY";
+
+/** The env var a channel's credential goes into when the channel does not name one. */
+export const channelKeyField = (protocol: ChannelProtocol, configured: string | undefined) => {
+  const trimmed = configured?.trim();
+  if (trimmed && trimmed.length > 0) return trimmed;
+  switch (protocol) {
+    case "anthropic":
+      return ANTHROPIC_DEFAULT_KEY_FIELD;
+    case "gemini-native":
+      return GEMINI_DEFAULT_KEY_FIELD;
+    default:
+      return OPENAI_DEFAULT_KEY_FIELD;
+  }
+};
+
+const ANTHROPIC_BASE_URL_FIELD = "ANTHROPIC_BASE_URL";
+const OPENAI_BASE_URL_FIELD = "OPENAI_BASE_URL";
+const GEMINI_BASE_URL_FIELD = "GEMINI_BASE_URL";
+
+export const channelBaseUrlField = (protocol: ChannelProtocol) => {
+  switch (protocol) {
+    case "anthropic":
+      return ANTHROPIC_BASE_URL_FIELD;
+    case "gemini-native":
+      return GEMINI_BASE_URL_FIELD;
+    default:
+      return OPENAI_BASE_URL_FIELD;
+  }
+};
+
+/**
+ * A channel's endpoint and credential as env vars. An unresolved secret reference contributes
+ * nothing: the registry resolves it for the provider, and writing an empty value here would make a
+ * channel silently fall back to the host's own credential.
+ */
+export const channelEnvironment = (channel: Channel): Record<string, string> => {
+  const environment: Record<string, string> = {
+    [channelBaseUrlField(channel.protocol)]: channel.baseUrl,
+  };
+  if (typeof channel.apiKey === "string" && channel.apiKey.length > 0) {
+    environment[channelKeyField(channel.protocol, channel.apiKeyField)] = channel.apiKey;
+  } else if (!isChannelSecretReference(channel.apiKey)) {
+    environment[channelKeyField(channel.protocol, channel.apiKeyField)] = "";
+  }
+  return environment;
+};
+
+/** A channel's credential, or undefined while it is an unresolved secret reference. */
+export const channelApiKeyLiteral = (channel: Channel): string | undefined =>
+  typeof channel.apiKey === "string" && channel.apiKey.length > 0 ? channel.apiKey : undefined;
+
+export interface ChannelBoundModel {
+  readonly slug: string;
+  readonly channelId: ChannelId | undefined;
+  readonly contextWindow: number | undefined;
+  readonly maxOutputTokens: number | undefined;
+}
+
+export const modelChannelId = (
+  models: ReadonlyArray<ChannelBoundModel>,
+  slug: string,
+): ChannelId | undefined => models.find((model) => model.slug === slug)?.channelId;
+
+/**
+ * Driver kinds that reach an upstream through env vars or CLI overrides and so can be pointed at a
+ * channel. Pi is excluded on purpose: it resolves a model's base URL from its own models config and
+ * ignores an injected endpoint env var, so pointing it at a channel would mean writing that config.
+ */
+export const driverSupportsChannel = (driver: ProviderDriverKind): boolean =>
+  driver === "claudeAgent" || driver === "codex";
+
+export interface ResolvedChannelBinding {
+  readonly channelEnvironment: Readonly<Record<string, string>> | undefined;
+  readonly modelLimits:
+    | {
+        readonly maxOutputTokens?: number;
+        readonly contextWindow?: number;
+      }
+    | undefined;
+}
+
+/**
+ * The channel env and per-model limits for one selected model. A model with no channel binding, or
+ * bound to a channel that is missing or disabled, resolves to nothing so the instance keeps its own
+ * endpoint rather than silently pointing at another upstream.
+ */
+export const resolveChannelBinding = (input: {
+  readonly channels: Readonly<Record<string, Channel>>;
+  readonly modelChannelId: ChannelId | undefined;
+  readonly contextWindow: number | undefined;
+  readonly maxOutputTokens: number | undefined;
+}): ResolvedChannelBinding => {
+  const modelLimits =
+    input.contextWindow === undefined && input.maxOutputTokens === undefined
+      ? undefined
+      : {
+          ...(input.contextWindow === undefined ? {} : { contextWindow: input.contextWindow }),
+          ...(input.maxOutputTokens === undefined
+            ? {}
+            : { maxOutputTokens: input.maxOutputTokens }),
+        };
+  if (input.modelChannelId === undefined) {
+    return { channelEnvironment: undefined, modelLimits };
+  }
+  const channel = input.channels[input.modelChannelId];
+  if (channel === undefined || !channel.enabled) {
+    return { channelEnvironment: undefined, modelLimits };
+  }
+  return { channelEnvironment: channelEnvironment(channel), modelLimits };
+};
+
+/**
+ * Codex reads no endpoint env var, so a channel reaches it as per-thread config overrides. Codex
+ * 0.172 rejects `wire_api = "chat"`, and it applies a thread's `model_provider` only from
+ * `thread/start` and `thread/resume`, so a channel model is bound when its thread opens.
+ */
+const CODEX_CHANNEL_PROVIDER_ID = "t3_channel";
+
+const tomlString = (value: string) => JSON.stringify(value);
+
+export interface CodexChannelConfig {
+  /** `-c key=value` overrides to append to the app-server launch arguments. */
+  readonly launchArgs: ReadonlyArray<string>;
+  /** Per-thread `config` entries merged into `thread/start` and `thread/resume`. */
+  readonly threadConfig: Readonly<Record<string, unknown>>;
+  /** The `modelProvider` a channel model names, so Codex resolves the provider from the thread. */
+  readonly modelProvider: string;
+}
+
+export const channelCodexConfig = (
+  channel: Channel,
+  options: { readonly apiKey: string | undefined },
+): CodexChannelConfig => {
+  const httpHeaders: Record<string, string> = { ...channel.headers };
+  if (options.apiKey !== undefined && options.apiKey.length > 0) {
+    httpHeaders.Authorization = `Bearer ${options.apiKey}`;
+  }
+  const provider: Record<string, unknown> = {
+    name: channel.displayName,
+    base_url: channel.baseUrl,
+    wire_api: "responses",
+    requires_openai_auth: false,
+    supports_websockets: false,
+    ...(Object.keys(httpHeaders).length === 0 ? {} : { http_headers: httpHeaders }),
+  };
+  const providerTable = Object.entries(provider)
+    .map(([key, value]) => `${key}=${tomlString(String(value))}`)
+    .join(",");
+  return {
+    launchArgs: [`model_providers.${CODEX_CHANNEL_PROVIDER_ID}={${providerTable}}`],
+    threadConfig: {
+      model_provider: CODEX_CHANNEL_PROVIDER_ID,
+      [`model_providers.${CODEX_CHANNEL_PROVIDER_ID}`]: provider,
+    },
+    modelProvider: CODEX_CHANNEL_PROVIDER_ID,
+  };
+};
+
+/** The channel-bound row a model selection names, or undefined when the model is the agent's own. */
+export const channelModelForSlug = (
+  models: ReadonlyArray<ChannelModelEntry>,
+  slug: string,
+): ChannelModelEntry | undefined => {
+  const parsed = parseChannelModelSlug(slug);
+  if (parsed === undefined) return undefined;
+  return models.find(
+    (model) => model.channelId === parsed.channelId && model.modelId === parsed.modelId,
+  );
+};

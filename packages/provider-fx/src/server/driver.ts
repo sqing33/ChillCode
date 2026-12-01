@@ -131,7 +131,7 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
         Effect.provideService(Path.Path, path),
       ),
     );
-    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
+    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<FxSettings>>({
       resolveMaintenance,
       getSettings: snapshotSettings.getSettings,

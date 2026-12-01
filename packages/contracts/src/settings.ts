@@ -37,6 +37,7 @@ import {
 import { ModelSelection } from "./modelSelection.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
+import { Channel, ChannelId, ChannelModelEntry } from "./channel.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
   BrowserRecordingFrameRate,
@@ -1657,6 +1658,12 @@ export const ServerSettings = Schema.Struct({
   providerInstances: Schema.Record(ProviderInstanceId, ProviderInstanceConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  /** Upstream endpoints agents can be pointed at. A channel holds no model list. */
+  channels: Schema.Record(ChannelId, Channel).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** Channel-bound models, per provider instance: `<modelId>@<channelId>` is the row identity. */
+  channelModels: Schema.Record(ProviderInstanceId, Schema.Array(ChannelModelEntry)).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   observability: ObservabilitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sourceControlHosts: Schema.Record(Schema.String, SourceControlHostSettings).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
@@ -2082,6 +2089,12 @@ export const ServerSettingsPatch = Schema.Struct({
   offeredSourceControlProviders: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   // Replace whole maps to avoid half-merged driver configs.
   providerInstances: Schema.optionalKey(Schema.Record(ProviderInstanceId, ProviderInstanceConfig)),
+  // Merge per entry like usageLimitSources; null removes an entry.
+  channels: Schema.optionalKey(Schema.Record(ChannelId, Schema.NullOr(Channel))),
+  // Replace whole lists: the client edits one instance's rows as a set.
+  channelModels: Schema.optionalKey(
+    Schema.Record(ProviderInstanceId, Schema.Array(ChannelModelEntry)),
+  ),
   // Merge per source to avoid racing other edits; null removes an entry.
   usageLimitSources: Schema.optionalKey(
     Schema.Record(UsageLimitSourceId, Schema.NullOr(UsageLimitSourceConfig)),
@@ -2143,6 +2156,8 @@ export function requiredScopesForServerSettingsPatch(
     } else if (
       key === "providers" ||
       key === "providerInstances" ||
+      key === "channels" ||
+      key === "channelModels" ||
       key === "usageLimitSources" ||
       key === "textGenerators" ||
       key === "secretProviders"

@@ -137,6 +137,8 @@ import {
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { codexAppServerArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import * as ChannelBindings from "../../channel/ChannelBindings.ts";
+import { channelCodexConfig } from "@t3tools/shared/channel";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
@@ -1710,15 +1712,24 @@ function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
     .map(([name]) => name);
 }
 
+type ChannelThreadParams = {
+  readonly agentModelId: string;
+  readonly modelProvider: string;
+  readonly threadConfig: Readonly<Record<string, unknown>>;
+};
+
 function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  /** A channel model reaches Codex through its own provider entry, set on the thread. */
+  readonly channel?: ChannelThreadParams;
 }): {
   readonly cwd?: string;
   readonly model?: string;
+  readonly modelProvider?: string;
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession } = input;
@@ -1732,9 +1743,14 @@ function codexThreadRuntimeParams(input: {
         };
   return {
     ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
-    ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
+    ...(input.channel === undefined
+      ? input.modelSelection === undefined
+        ? {}
+        : { model: input.modelSelection.model }
+      : { model: input.channel.agentModelId, modelProvider: input.channel.modelProvider }),
     config: {
       ...CODEX_THREAD_CONFIG,
+      ...input.channel?.threadConfig,
       // One app-server serves many threads, so the id goes in per-thread shell config, not its env.
       ...(input.threadId === null
         ? {}
@@ -2124,12 +2140,15 @@ export interface CodexAdapterV2Options {
   };
   /** Omitting this reports a command the user stopped as one that finished by itself. */
   readonly watchCommandStops?: PortScanner.PortDiscovery["Service"]["watchAgentCommandStops"];
+  /** Resolves the channel a selected model is bound to, so the thread reaches that upstream. */
+  readonly channelBindings?: ChannelBindings.ChannelBindings["Service"];
 }
 
 export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   adapterOptions: CodexAdapterV2Options,
 ) {
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const channelBindings = yield* ChannelBindings.resolve(adapterOptions.channelBindings);
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const readMcpSession = (threadId: ThreadId | null) =>
@@ -2317,6 +2336,28 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }),
             );
         // Read per thread: a workspace's project config can add its own servers.
+        // Codex applies a thread's model provider only from thread/start and thread/resume, so a
+        // channel is bound when its thread opens or resumes.
+        const channelThreadParams = (model: string | undefined) =>
+          model === undefined
+            ? Effect.succeed<ChannelThreadParams | undefined>(undefined)
+            : channelBindings.forSelection({ instanceId: adapterOptions.instanceId, model }).pipe(
+                Effect.map((binding) =>
+                  binding === undefined
+                    ? undefined
+                    : (() => {
+                        const codex = channelCodexConfig(binding.channel, {
+                          apiKey: binding.apiKey,
+                        });
+                        return {
+                          agentModelId: binding.agentModelId,
+                          modelProvider: codex.modelProvider,
+                          threadConfig: codex.threadConfig,
+                        } satisfies ChannelThreadParams;
+                      })(),
+                ),
+                Effect.orElseSucceed(() => undefined),
+              );
         const readStdioMcpServers = (cwd: string | null | undefined) =>
           ensureInitialized.pipe(
             Effect.andThen(
@@ -8526,19 +8567,22 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ]),
               ),
               Effect.flatMap(([mcpSession, stdioMcpServers]) =>
-                client.request("thread/start", {
-                  ...codexThreadRuntimeParams({
-                    threadId: threadInput.threadId,
-                    mcpSession,
-                    stdioMcpServers,
-                    modelSelection: threadInput.modelSelection,
-                    runtimePolicy: threadInput.runtimePolicy,
+                Effect.flatMap(channelThreadParams(threadInput.modelSelection?.model), (channel) =>
+                  client.request("thread/start", {
+                    ...codexThreadRuntimeParams({
+                      threadId: threadInput.threadId,
+                      mcpSession,
+                      stdioMcpServers,
+                      modelSelection: threadInput.modelSelection,
+                      runtimePolicy: threadInput.runtimePolicy,
+                      ...(channel === undefined ? {} : { channel }),
+                    }),
+                    // Codex tags the child's MCP calls with thread_source "subagent".
+                    ...(IdAllocator.isDelegatedTaskThread(threadInput.threadId)
+                      ? { threadSource: "subagent" }
+                      : {}),
                   }),
-                  // Codex tags the child's MCP calls with thread_source "subagent".
-                  ...(IdAllocator.isDelegatedTaskThread(threadInput.threadId)
-                    ? { threadSource: "subagent" }
-                    : {}),
-                }),
+                ),
               ),
               Effect.tap((response) => {
                 appThreadByNativeThread.set(response.thread.id, threadInput.threadId);
@@ -8570,18 +8614,24 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const nativeThreadId = yield* getNativeThreadId(threadInput.providerThread);
               const appThreadId = threadInput.threadId ?? threadInput.providerThread.appThreadId;
               if (appThreadId != null) appThreadByNativeThread.set(nativeThreadId, appThreadId);
+              const [mcpSession, stdioMcpServers, channel] = yield* Effect.all([
+                readMcpSession(appThreadId),
+                readStdioMcpServers(threadInput.runtimePolicy?.cwd),
+                channelThreadParams(threadInput.modelSelection?.model),
+              ]);
               const resume = resumeNativeThread(nativeThreadId, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   threadId: appThreadId,
-                  mcpSession: yield* readMcpSession(appThreadId),
-                  stdioMcpServers: yield* readStdioMcpServers(threadInput.runtimePolicy?.cwd),
+                  mcpSession,
+                  stdioMcpServers,
                   ...(threadInput.modelSelection === undefined
                     ? {}
                     : { modelSelection: threadInput.modelSelection }),
                   ...(threadInput.runtimePolicy === undefined
                     ? {}
                     : { runtimePolicy: threadInput.runtimePolicy }),
+                  ...(channel === undefined ? {} : { channel }),
                 }),
               });
               // Codex resumes an active goal's turns right after the response; own them before it.

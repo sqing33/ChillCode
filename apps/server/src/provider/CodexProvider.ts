@@ -31,7 +31,8 @@ import type {
   ServerProviderModel,
   ServerProviderSkill,
 } from "@t3tools/contracts";
-import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
+import {
+  type ChannelModelEntry, PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
 
 import {
   codexModelFamily,
@@ -474,9 +475,10 @@ function applyConfiguredCodexCyberAccess(
 function appendCustomCodexModels(
   models: ReadonlyArray<ServerProviderModel>,
   customModels: ReadonlyArray<CustomModelSetting>,
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): ReadonlyArray<ServerProviderModel> {
   const fallbackCapabilities = models.find((model) => model.capabilities)?.capabilities ?? null;
-  return providerModelsFromSettings(models, customModels, fallbackCapabilities);
+  return providerModelsFromSettings(models, customModels, fallbackCapabilities, channelModels);
 }
 
 function parseCodexSkillsListResponse(
@@ -925,14 +927,18 @@ export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* 
   });
 });
 
-const emptyCodexModelsFromSettings = (codexSettings: CodexSettings): ServerProvider["models"] =>
-  appendCustomCodexModels([], codexSettings.customModels);
+const emptyCodexModelsFromSettings = (
+  codexSettings: CodexSettings,
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
+): ServerProvider["models"] =>
+  appendCustomCodexModels([], codexSettings.customModels, channelModels);
 
 const makePendingCodexProvider = Effect.fn("CodexProvider.makePendingCodexProvider")(function* (
   codexSettings: CodexSettings,
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): Effect.fn.Return<ServerProviderDraft> {
   const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
-  const models = emptyCodexModelsFromSettings(codexSettings);
+  const models = emptyCodexModelsFromSettings(codexSettings, channelModels);
 
   if (!codexSettings.enabled) {
     return buildServerProvider({
@@ -1026,6 +1032,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
   > = probeCodexAppServerProvider,
   environment?: NodeJS.ProcessEnv,
   managedAuth?: ServerProvider["auth"],
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): Effect.fn.Return<
   ServerProviderDraft,
   ServerSettingsError,
@@ -1033,7 +1040,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
 > {
   const resolvedEnvironment = providerProbeEnvironment(environment ?? process.env);
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
-  const emptyModels = emptyCodexModelsFromSettings(codexSettings);
+  const emptyModels = emptyCodexModelsFromSettings(codexSettings, channelModels);
 
   if (!codexSettings.enabled) {
     return buildServerProvider({
@@ -1153,7 +1160,11 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     enabled: codexSettings.enabled,
     checkedAt,
     models: pipe(
-      appendCustomCodexModels(snapshot.models ?? [], codexSettings.customModels),
+      appendCustomCodexModels(
+        snapshot.models ?? [],
+        codexSettings.customModels,
+        channelModels,
+      ),
       applyPreferredCodexDefaultModel,
       (models) => applyConfiguredCodexServiceTier(models, snapshot.serviceTier),
       (models) => applyConfiguredCodexCyberAccess(models, snapshot),

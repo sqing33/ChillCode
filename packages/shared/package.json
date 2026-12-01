@@ -67,6 +67,10 @@
       "types": "./src/model.ts",
       "import": "./src/model.ts"
     },
+    "./channel": {
+      "types": "./src/channel.ts",
+      "import": "./src/channel.ts"
+    },
     "./advertisedEndpoint": {
       "types": "./src/advertisedEndpoint.ts",
       "import": "./src/advertisedEndpoint.ts"

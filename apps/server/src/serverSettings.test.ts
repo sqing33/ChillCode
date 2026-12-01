@@ -2,6 +2,7 @@ import { deriveProviderInstanceConfigMap } from "./provider/ProviderInstanceRegi
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  ChannelId,
   DEFAULT_SERVER_SETTINGS,
   globalIdleCompaction,
   type ManagedPolicyDocument,
@@ -2062,6 +2063,52 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect("a channel key lives in the secret store and never reaches a client", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const secrets = yield* ServerSecretStore.ServerSecretStore;
+      const channelId = ChannelId.make("nas");
+      const slot = `channel-${Buffer.from("nas", "utf8").toString("base64url")}-apiKey`;
+
+      const saved = yield* service.updateSettings({
+        channels: {
+          [channelId]: {
+            id: channelId,
+            displayName: "NAS",
+            protocol: "openai-chat",
+            baseUrl: "https://nas.test/v1",
+            apiKey: "sk-nas-secret",
+            enabled: true,
+          },
+        },
+      });
+      assert.equal(saved.channels[channelId]?.apiKey, "sk-nas-secret");
+      assert.isTrue(Option.isSome(yield* secrets.get(slot)));
+
+      const forClient = ServerSettingsModule.redactServerSettingsForClient(saved, {
+        secretReferences: true,
+      });
+      assert.notInclude(JSON.stringify(forClient), "sk-nas-secret");
+
+      // Echoing the redacted channel back keeps the saved key; clearing it removes the secret.
+      const echoed = yield* service.updateSettings({ channels: forClient.channels });
+      assert.equal(echoed.channels[channelId]?.apiKey, "sk-nas-secret");
+
+      const reference = {
+        provider: SecretProviderId.make("personal"),
+        reference: "op://Private/NAS/key",
+      };
+      const referenced = yield* service.updateSettings({
+        channels: { [channelId]: { ...echoed.channels[channelId]!, apiKey: reference } },
+      });
+      assert.deepEqual(referenced.channels[channelId]?.apiKey, reference);
+      assert.isTrue(Option.isNone(yield* secrets.get(slot)));
+
+      const removed = yield* service.updateSettings({ channels: { [channelId]: null } });
+      assert.deepEqual(removed.channels, {});
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("removing a secret provider unsets every field that read from it", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
@@ -2094,6 +2141,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           github: { tokens: { "github.com": personal("GitHub/token"), "ghe.acme.test": work } },
         },
         cloudSpeechCredentials: { openai: personal("Voice/key"), xai: work },
+        channels: {
+          [ChannelId.make("nas")]: {
+            id: ChannelId.make("nas"),
+            displayName: "NAS",
+            protocol: "openai-chat",
+            baseUrl: "https://nas.test/v1",
+            apiKey: personal("NAS/key"),
+            enabled: true,
+          },
+        },
         usageLimitSources: {
           [hub]: {
             kind: "cliproxy",
@@ -2140,6 +2197,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(removed.usageLimitSources[hub]?.managementKey, "");
       assert.deepEqual(removed.cloudSpeechCredentials, { openai: "", xai: work, openrouter: "" });
       assert.equal(removed.easDeviceHosts[0]?.accessToken, "");
+      assert.equal(removed.channels[ChannelId.make("nas")]?.apiKey, "");
       assert.deepEqual(Object.keys(removed.secretProviders), ["work"]);
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
@@ -2153,6 +2211,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openrouter",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
+        "channels.*.apiKey",
         "usageLimitSources.*.managementKey",
         "textGenerators.*.apiKey",
       ]);
