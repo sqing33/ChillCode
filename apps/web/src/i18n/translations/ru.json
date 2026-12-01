@@ -2256,14 +2256,6 @@
   "0bafdf01b3799538": "Закоммитить",
   "2d786f6466f42ba1": "Прервать",
   "809d74fd98dd8b0f": "Переключиться на feature-ветку и продолжить",
-  "88b4d905ceab8dd2": "Ставим звезду…",
-  "a3b65ac8567c151f": "Спасибо за звезду!",
-  "eaaab38a83bf32cf": "Это правда помогает T3 Code расти.",
-  "627b9319f42ac2d5": "Открыть GitHub",
-  "a76da92cec318964": "Нравится T3 Code?",
-  "7ffe3705e7b0ed0b": "Поставьте нам звезду на GitHub!",
-  "4c58cf06d9a4496c": "Звезда на GitHub",
-  "5bbf199afe39d5e1": "Закрыть",
   "6df5a5badc04a75a": "Этот компьютер выключен",
   "ae659281075cedc6": "Компьютер не подключён",
   "3ad17519c118edf8": "Включите его снова или подключите другой компьютер.",
@@ -2329,6 +2321,7 @@
   "d95275127354650e": "Разрешения для {label} изменились",
   "c87e4484112112e3": "Это подключение всё ещё использует старые разрешения, поэтому некоторые действия могут быть недоступны. Выполните сопряжение заново по новой ссылке с нужными разрешениями.",
   "41ef5fd3a5051f37": "Открыть «Общий доступ»",
+  "5bbf199afe39d5e1": "Закрыть",
   "5f1f54e42cd5b57a": "Предыдущее рабочее дерево",
   "b11375ba00e506b5": "Клонирование {name}",
   "00ad8aeed0a6c461": "Отмена",
@@ -8042,6 +8035,79 @@
     "чтобы освободить клавиши."
   ],
   "4bf700ad94c0c486": "Я добавил(а) сочетание",
+  "3244473b68afb752": "NAS · MiniMax",
+  "8a27ad822c26ccf7": "Stored key, enter a new value to replace",
+  "86c0a967441db3be": "Use accent color {color}",
+  "a973feb98f1e3428": "Enable channel",
+  "51a554c7b218b79f": "Edit channel",
+  "2e6c75d9a13ca039": "New channel",
+  "e3d63aeebbde6dfd": "A channel stores an endpoint and a credential. Models are picked separately and bound to the channel.",
+  "ee21fef822c4f18b": "Отображаемое имя",
+  "82fe9bab67114f9d": "Decides the model-list endpoint and the injected variables.",
+  "6a02be240757bb65": "Key field",
+  "be7228e656f3163b": "Which environment variable carries the key.",
+  "c732b08a5fa8c3d7": "Базовый URL",
+  "5325c26cf217667c": "API Key",
+  "09455633d6d8eb3a": "Акцентный цвет",
+  "a64cd4ce499fb678": "Включён",
+  "91157a082e2087ad": "Create channel",
+  "3a7529fa3d46d68d": "Show {model} in the model picker",
+  "651cb409bda342a8": "Remove {model}",
+  "e2bb27f565850657": "Max input tokens for {model}",
+  "fbce7c42e7e8e1cf": "Max output tokens for {model}",
+  "9f45b330f6e0a2c3": "{level} thinking for {model}",
+  "46f8dfd04a4515ed": "Max input",
+  "87dbbb5fafb1cf11": "Max output",
+  "87f3ee97f5d740f9": "Thinking levels",
+  "bb3e32ee13288db5": "never fetched",
+  "2dc900266c9c6924": "fetched {time}",
+  "5e5edba5f90057ef": "No channels configured.",
+  "7e9a78dac8a723af": "Enable {channel}",
+  "e721abdf963be57c": "Edit {channel}",
+  "df4424a20bc05c6b": "Remove {channel}",
+  "0373810ac12fed74": [
+    "fetched",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "ago"
+  ],
+  "bdcba3cccdb642ae": [
+    "A channel defines an endpoint and a credential; models are fetched from a channel and bound to it. It is injected only into processes T3 launches, and never writes",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "~/.claude"
+    },
+    " or",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "~/.codex"
+    },
+    "."
+  ],
+  "a3538ba5ca802bd7": [
+    "Удалить ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "?"
+  ],
+  "4a898179a037f117": "The saved endpoint and its credential are removed from this environment. Models bound to it stay listed but stop reaching the upstream.",
+  "111a44209dc6e701": "Удалить",
   "bcdea6ebe1a65e63": "Аккаунт ChatGPT для подключения",
   "b0f535667fb1e651": "Переподключить ChatGPT",
   "0060cf3253f851c6": "На OpenAI войдите в аккаунт, выбранный здесь.",
@@ -8429,7 +8495,6 @@
   "d4703b165d6e7c97": "Другое…",
   "a3ff891f04a7a07f": "Варианты",
   "0eef76cf8ecee457": "Добавить вариант",
-  "ee21fef822c4f18b": "Отображаемое имя",
   "7ea2b2ddea55aa92": "Параметры в поле ввода",
   "b1137657751dd7f0": "Копировать из…",
   "5bcce79726ce6ad8": "Нет своих параметров. Поле ввода использует параметры провайдера по умолчанию.",
@@ -8796,6 +8861,26 @@
   "7ee376c7db73ab57": "Привязано",
   "e9f7a62ecd609a46": "Последняя связь",
   "70bae47e93a2f207": "Показать ошибку полностью",
+  "d72d695ec7cabd2a": "Could not fetch models from this channel.",
+  "fe0f3212ce82fdc4": "{tokens}k context",
+  "1860d10048845142": "Select models to add",
+  "ef7c6e0230ef62f4": "Add {count, plural, one {{count} model} other {{count} models}}",
+  "4349dc4c504bcf49": "Add models",
+  "e80959b75a710cf6": "Fetch models from a channel",
+  "03b69d0cfcc7b302": [
+    "Pick a channel, fetch its model list, then choose which models to add to",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Each added model remembers the channel it came from."
+  ],
+  "3dc33abe3a41ce9a": "Enable a channel first, then fetch its models.",
+  "d55f486ad8964dac": "Fetch models",
+  "e6e56c5b3c45513d": "This channel returned no models.",
+  "53fd6f1a8ec47a28": "Already added",
   "e4099af6d85770ff": "«{font}» не моноширинный",
   "a8448493d83279e2": "Коду и терминалу нужен моноширинный шрифт, поэтому текущий шрифт сохранён.",
   "e8622c39abe68f9d": "по умолчанию",
@@ -9373,7 +9458,6 @@
   "e749b8ba2ff18f8f": "Добавить {name} в проект",
   "6d08f0285e2bbf34": "Добавить папку",
   "b7820a37d8ff1918": "Репозитории внутри этой папки становятся частью проекта, как только появляются в ней. Добавьте папку, чтобы подключить репозиторий из другого места.",
-  "111a44209dc6e701": "Удалить",
   "daafb41c2b3c066f": "В файле рабочей области",
   "2c5c798252f91fdc": "Добавить",
   "7e4d1ce9725c2327": "Отслеживайте репозиторий или папку в любом месте на машине этого проекта.",
@@ -9459,7 +9543,6 @@
   "6dfc513ab89edf28": "Добавить цвет",
   "b6475c221b0fa725": "Изменить акцентный цвет",
   "68f5659ea150ca22": "Очистить цвет",
-  "09455633d6d8eb3a": "Акцентный цвет",
   "10b231df80936899": "Не удалось открыть ссылку провайдера.",
   "e1fc1080e7443320": "Не удалось загрузить терминал входа. Отмените и повторите вход.",
   "a67036b21929fcd5": "Терминал входа провайдера",
@@ -9589,6 +9672,13 @@
     ", который недоступен в этой сборке. Его конфигурация сохранена."
   ],
   "b534d4cd528ede39": "Настройки моделей и свои модели сохраняются в выбранном окружении и доступны на всех подключённых устройствах.",
+  "5f7c103460f1f65f": "Channel models",
+  "74759b199de4fd09": "channel",
+  "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
+  "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
+  "a8d3094e7789aadd": "Agent models",
+  "1edc27d83d60b904": "agent",
+  "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
   "caaef21e8722857d": "Быстрый режим",
   "a860db2b1bb3aa31": "Без рассуждений",
   "3b67fce5df949e14": "Введите slug модели.",
@@ -9657,6 +9747,9 @@
   "b7e33c69bf8a50d0": "Оставьте пустым, чтобы T3 Code запускал сервер при необходимости.",
   "ed42d531a626ffe4": "Хранится на хосте отдельно.",
   "41bf44b0cfbc4394": "Путь к исполняемому файлу агента Pi.",
+  "508ea94a0b7fdd3b": "Runtime",
+  "804e917e0c56d53f": "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+  "b76eb1b824a2d155": "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
   "af059d908bee1496": "Дополнительные аргументы CLI, передаваемые pi --mode rpc при запуске сеанса.",
   "3770de9ed9b3c704": "Ограничен одним репозиторием, проектом или рабочей областью. Создайте его в настройках Bitbucket этого элемента.",
   "70752f3aba4894ff": "С API-токеном вместо токена доступа.",
@@ -10135,7 +10228,6 @@
   "aceef99b454c3fd2": "Запускать в",
   "06c1387ed52a09c7": "в",
   "c252355a8f2e8f2d": "Запускать каждые",
-  "a64cd4ce499fb678": "Включён",
   "a8fad08ceff4e04f": "Отключённые задачи сохраняются, но не выполняются.",
   "af3bf76ebab013ff": "Секрет сохранён; введите новое значение, чтобы заменить",
   "6d5cbb6a55929e77": "Не задано",
@@ -10185,15 +10277,6 @@
   ],
   "13d4f258e93f1dc1": "Подключите окружение, чтобы управлять провайдерами секретов, из которых читают его переменные провайдеров.",
   "88466f5a03be2419": "Настройка для всего окружения. Выберите окружение, чтобы изменить её.",
-  "a3538ba5ca802bd7": [
-    "Удалить ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "?"
-  ],
   "0d5b3b39f92c04e4": "Удалить провайдер",
   "c52bdbe39649742c": [
     "Из ",
@@ -11459,7 +11542,6 @@
     ", будет удалён. Всё, что использует этот генератор, переключится на модель генерации текста."
   ],
   "2e487089c231536b": "Сервис",
-  "c732b08a5fa8c3d7": "Базовый URL",
   "3953d1cccd71ab7e": "Название (необязательно)",
   "304d6712ac5d3a89": [
     {
@@ -12164,6 +12246,8 @@
   "dd95128501e22145": "Вспышка при захвате",
   "9f5280c955132ee1": "Анимации захвата",
   "f8d32e19131fd5b3": "агенты cli codex claude cursor grok fx kiro opencode antigravity google войти выйти установить подписка экземпляры аутентификация api-ключ модели конфигурация исполняемый файл путь каталог конфигурации codex_home теневой домашний каталог конечная точка аргументы переменные окружения отображаемое имя акцентный цвет свой избранное скрытые автосжатие нативные сеансы импорт возобновить",
+  "7deb4c3af0b03198": "Channels",
+  "846f796c7d211eca": "channel endpoint base url protocol api key anthropic openai gemini upstream proxy models fetch token auth",
   "ad371af21e5b4b01": "Провайдеры использования",
   "9d9d31a4f3d5ff69": "источники использования CLIProxyAPI CLI прокси хаб квота подписка лимиты ключ управления добавить удалить",
   "d65fa0946585b245": "Генераторы текста",

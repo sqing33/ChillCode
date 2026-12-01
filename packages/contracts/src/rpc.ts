@@ -419,6 +419,7 @@ import {
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import { ChannelModelListError, ChannelModelListing, ListChannelModelsInput } from "./channel.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,

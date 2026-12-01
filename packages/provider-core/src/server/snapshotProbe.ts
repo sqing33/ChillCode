@@ -1,4 +1,5 @@
 import type {
+  ChannelModelEntry,
   CustomModelSetting,
   ProviderDriverKind,
   ModelCapabilities,

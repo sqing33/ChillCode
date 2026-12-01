@@ -107,13 +107,11 @@ export function mapSettingsSecrets(
       // A secret reference is not itself secret; storage and clients see it as written.
       if (isSecretReference(apiKey)) return apiKey;
       const result = map({
-        secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
-        kind: "environment",
-        value: typeof variable.value === "string" ? variable.value : "",
-        redacted: reference === undefined && variable.valueRedacted === true,
-        sensitive: variable.sensitive,
-        providerInstanceId: instanceId,
-        environmentVariable: variable.name,
+        secretName: `channel-${encode(channelId)}-apiKey`,
+        kind: "field",
+        value: apiKey,
+        redacted: apiKey === SECRET_REDACTED,
+        sensitive: true,
       });
       return result.redacted ? SECRET_REDACTED : result.value;
     },

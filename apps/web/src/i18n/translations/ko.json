@@ -2255,14 +2255,6 @@
   "0bafdf01b3799538": "커밋",
   "2d786f6466f42ba1": "중단",
   "809d74fd98dd8b0f": "기능 브랜치 체크아웃 후 계속",
-  "88b4d905ceab8dd2": "별표 추가하는 중…",
-  "a3b65ac8567c151f": "별표를 주셔서 감사합니다!",
-  "eaaab38a83bf32cf": "T3 Code가 성장하는 데 큰 도움이 됩니다.",
-  "627b9319f42ac2d5": "GitHub 열기",
-  "a76da92cec318964": "T3 Code가 마음에 드시나요?",
-  "7ffe3705e7b0ed0b": "GitHub에서 별표로 알려 주세요!",
-  "4c58cf06d9a4496c": "GitHub에서 별표 주기",
-  "5bbf199afe39d5e1": "닫기",
   "6df5a5badc04a75a": "이 컴퓨터가 꺼져 있습니다",
   "ae659281075cedc6": "연결된 컴퓨터 없음",
   "3ad17519c118edf8": "다시 켜거나 다른 컴퓨터를 연결하세요.",
@@ -2328,6 +2320,7 @@
   "d95275127354650e": "{label}의 권한이 변경되었습니다",
   "c87e4484112112e3": "이 연결은 아직 이전 권한을 사용하므로 일부 작업을 더 이상 사용하지 못할 수 있습니다. 필요한 권한이 있는 새 링크로 다시 페어링하세요.",
   "41ef5fd3a5051f37": "공유 및 액세스 열기",
+  "5bbf199afe39d5e1": "닫기",
   "5f1f54e42cd5b57a": "이전 워크트리",
   "b11375ba00e506b5": "{name} 복제하는 중",
   "00ad8aeed0a6c461": "취소",
@@ -8008,6 +8001,78 @@
     "단축키를 제거하세요."
   ],
   "4bf700ad94c0c486": "단축키를 추가했습니다",
+  "3244473b68afb752": "NAS · MiniMax",
+  "8a27ad822c26ccf7": "Stored key, enter a new value to replace",
+  "86c0a967441db3be": "Use accent color {color}",
+  "a973feb98f1e3428": "Enable channel",
+  "51a554c7b218b79f": "Edit channel",
+  "2e6c75d9a13ca039": "New channel",
+  "e3d63aeebbde6dfd": "A channel stores an endpoint and a credential. Models are picked separately and bound to the channel.",
+  "ee21fef822c4f18b": "표시 이름",
+  "82fe9bab67114f9d": "Decides the model-list endpoint and the injected variables.",
+  "6a02be240757bb65": "Key field",
+  "be7228e656f3163b": "Which environment variable carries the key.",
+  "c732b08a5fa8c3d7": "기본 URL",
+  "5325c26cf217667c": "API Key",
+  "09455633d6d8eb3a": "강조 색상",
+  "a64cd4ce499fb678": "사용",
+  "91157a082e2087ad": "Create channel",
+  "3a7529fa3d46d68d": "Show {model} in the model picker",
+  "651cb409bda342a8": "Remove {model}",
+  "e2bb27f565850657": "Max input tokens for {model}",
+  "fbce7c42e7e8e1cf": "Max output tokens for {model}",
+  "9f45b330f6e0a2c3": "{level} thinking for {model}",
+  "46f8dfd04a4515ed": "Max input",
+  "87dbbb5fafb1cf11": "Max output",
+  "87f3ee97f5d740f9": "Thinking levels",
+  "bb3e32ee13288db5": "never fetched",
+  "2dc900266c9c6924": "fetched {time}",
+  "5e5edba5f90057ef": "No channels configured.",
+  "7e9a78dac8a723af": "Enable {channel}",
+  "e721abdf963be57c": "Edit {channel}",
+  "df4424a20bc05c6b": "Remove {channel}",
+  "0373810ac12fed74": [
+    "fetched",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "ago"
+  ],
+  "bdcba3cccdb642ae": [
+    "A channel defines an endpoint and a credential; models are fetched from a channel and bound to it. It is injected only into processes T3 launches, and never writes",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "~/.claude"
+    },
+    " or",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "~/.codex"
+    },
+    "."
+  ],
+  "a3538ba5ca802bd7": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "을(를) 제거할까요?"
+  ],
+  "4a898179a037f117": "The saved endpoint and its credential are removed from this environment. Models bound to it stay listed but stop reaching the upstream.",
+  "111a44209dc6e701": "제거",
   "bcdea6ebe1a65e63": "연결할 ChatGPT 계정",
   "b0f535667fb1e651": "ChatGPT 다시 연결",
   "0060cf3253f851c6": "OpenAI에서 여기서 선택한 계정으로 로그인하세요.",
@@ -8392,7 +8457,6 @@
   "d4703b165d6e7c97": "사용자 지정…",
   "a3ff891f04a7a07f": "선택지",
   "0eef76cf8ecee457": "선택지 추가",
-  "ee21fef822c4f18b": "표시 이름",
   "7ea2b2ddea55aa92": "입력창에 표시되는 옵션",
   "b1137657751dd7f0": "복사할 위치…",
   "5bcce79726ce6ad8": "사용자 지정 옵션이 없습니다. 입력창은 제공자의 기본 옵션을 사용합니다.",
@@ -8755,6 +8819,26 @@
   "7ee376c7db73ab57": "링크한 날짜",
   "e9f7a62ecd609a46": "마지막 연결",
   "70bae47e93a2f207": "전체 오류 표시",
+  "d72d695ec7cabd2a": "Could not fetch models from this channel.",
+  "fe0f3212ce82fdc4": "{tokens}k context",
+  "1860d10048845142": "Select models to add",
+  "ef7c6e0230ef62f4": "Add {count, plural, one {{count} model} other {{count} models}}",
+  "4349dc4c504bcf49": "Add models",
+  "e80959b75a710cf6": "Fetch models from a channel",
+  "03b69d0cfcc7b302": [
+    "Pick a channel, fetch its model list, then choose which models to add to",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Each added model remembers the channel it came from."
+  ],
+  "3dc33abe3a41ce9a": "Enable a channel first, then fetch its models.",
+  "d55f486ad8964dac": "Fetch models",
+  "e6e56c5b3c45513d": "This channel returned no models.",
+  "53fd6f1a8ec47a28": "Already added",
   "e4099af6d85770ff": "\"{font}\"은(는) 고정폭 글꼴이 아닙니다",
   "a8448493d83279e2": "코드와 터미널에는 고정폭 글꼴이 필요하므로 현재 글꼴을 유지했습니다.",
   "e8622c39abe68f9d": "기본값",
@@ -9332,7 +9416,6 @@
   "e749b8ba2ff18f8f": "프로젝트에 {name} 추가",
   "6d08f0285e2bbf34": "폴더 추가",
   "b7820a37d8ff1918": "이 폴더 안의 저장소는 그곳에 생기는 즉시 프로젝트에 포함됩니다. 다른 위치의 저장소를 가져오려면 폴더를 추가하세요.",
-  "111a44209dc6e701": "제거",
   "daafb41c2b3c066f": "작업 영역 파일에 있음",
   "2c5c798252f91fdc": "추가",
   "7e4d1ce9725c2327": "이 프로젝트의 컴퓨터 어디에 있든 저장소나 폴더를 추적합니다.",
@@ -9417,7 +9500,6 @@
   "6dfc513ab89edf28": "색상 추가",
   "b6475c221b0fa725": "강조 색상 변경",
   "68f5659ea150ca22": "색상 지우기",
-  "09455633d6d8eb3a": "강조 색상",
   "10b231df80936899": "제공자 링크를 열 수 없습니다.",
   "e1fc1080e7443320": "로그인 터미널을 불러올 수 없습니다. 취소하고 다시 로그인하세요.",
   "a67036b21929fcd5": "제공자 로그인 터미널",
@@ -9546,6 +9628,13 @@
     "을(를) 사용하지만 이 빌드에서는 사용할 수 없습니다. 구성은 보존됩니다."
   ],
   "b534d4cd528ede39": "모델 기본 설정과 사용자 지정 모델은 선택한 환경에 저장되며 연결된 기기 간에 공유됩니다.",
+  "5f7c103460f1f65f": "Channel models",
+  "74759b199de4fd09": "channel",
+  "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
+  "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
+  "a8d3094e7789aadd": "Agent models",
+  "1edc27d83d60b904": "agent",
+  "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
   "caaef21e8722857d": "빠른 모드",
   "a860db2b1bb3aa31": "추론 없음",
   "3b67fce5df949e14": "모델 슬러그를 입력하세요.",
@@ -9614,6 +9703,9 @@
   "b7e33c69bf8a50d0": "비워 두면 필요할 때 T3 Code가 서버를 실행합니다.",
   "ed42d531a626ffe4": "호스트에 따로 저장됩니다.",
   "41bf44b0cfbc4394": "Pi 코딩 에이전트 바이너리 경로입니다.",
+  "508ea94a0b7fdd3b": "Runtime",
+  "804e917e0c56d53f": "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+  "b76eb1b824a2d155": "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
   "af059d908bee1496": "세션 시작 시 pi --mode rpc에 전달할 추가 CLI 인수입니다.",
   "3770de9ed9b3c704": "하나의 저장소, 프로젝트 또는 작업 영역으로 범위가 지정됩니다. 해당 항목의 Bitbucket 설정에서 만드세요.",
   "70752f3aba4894ff": "액세스 토큰 대신 API 토큰을 사용합니다.",
@@ -10090,7 +10182,6 @@
   "aceef99b454c3fd2": "실행 시간",
   "06c1387ed52a09c7": "요일:",
   "c252355a8f2e8f2d": "실행 간격",
-  "a64cd4ce499fb678": "사용",
   "a8fad08ceff4e04f": "비활성화된 작업은 저장된 상태로 유지되지만 실행되지 않습니다.",
   "af3bf76ebab013ff": "저장된 시크릿입니다. 바꾸려면 새 값을 입력하세요",
   "6d5cbb6a55929e77": "설정되지 않음",
@@ -10139,14 +10230,6 @@
   ],
   "13d4f258e93f1dc1": "제공자 변수가 읽는 시크릿 제공자를 관리하려면 환경을 연결하세요.",
   "88466f5a03be2419": "환경 전체 설정입니다. 변경하려면 환경을 선택하세요.",
-  "a3538ba5ca802bd7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "을(를) 제거할까요?"
-  ],
   "0d5b3b39f92c04e4": "제공자 제거",
   "c52bdbe39649742c": [
     {
@@ -11405,7 +11488,6 @@
     "에 저장된 API 키가 삭제됩니다. 이 생성기를 사용하도록 설정된 항목은 텍스트 생성 모델로 대체됩니다."
   ],
   "2e487089c231536b": "서비스",
-  "c732b08a5fa8c3d7": "기본 URL",
   "3953d1cccd71ab7e": "이름(선택 사항)",
   "304d6712ac5d3a89": [
     {
@@ -12110,6 +12192,8 @@
   "dd95128501e22145": "캡처 깜박임",
   "9f5280c955132ee1": "캡처 애니메이션",
   "f8d32e19131fd5b3": "에이전트 CLI Codex Claude Cursor Grok fx Kiro OpenCode Antigravity Google 로그인 로그아웃 설치 구독 인스턴스 인증 API 키 모델 구성 바이너리 경로 구성 디렉터리 codex_home 섀도 홈 엔드포인트 인수 환경 변수 표시 이름 강조 색상 사용자 지정 즐겨찾기 숨김 자동 압축 네이티브 세션 가져오기 재개",
+  "7deb4c3af0b03198": "Channels",
+  "846f796c7d211eca": "channel endpoint base url protocol api key anthropic openai gemini upstream proxy models fetch token auth",
   "ad371af21e5b4b01": "사용량 제공자",
   "9d9d31a4f3d5ff69": "사용량 소스 CLIProxyAPI CLI 프록시 허브 할당량 구독 한도 관리 키 추가 제거",
   "d65fa0946585b245": "텍스트 생성기",

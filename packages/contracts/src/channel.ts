@@ -113,3 +113,32 @@ export type ResolvedChannel = typeof ResolvedChannel.Type;
 
 export const isChannelSecretReference = (value: unknown): value is SecretReference =>
   value !== null && typeof value === "object" && "provider" in value && "reference" in value;
+
+/**
+ * One model an agent instance offers through a channel. Two channels offering the same model id
+ * are two entries: the row identity is `slug`, and `channelId` says which upstream serves it.
+ */
+export const ChannelModelEntry = Schema.Struct({
+  channelId: ChannelId,
+  modelId: TrimmedNonEmptyString.check(Schema.isMaxLength(MODEL_ID_MAX_CHARS)),
+  /** What a model selection carries: `<modelId>@<channelId>`. */
+  slug: TrimmedNonEmptyString.check(
+    Schema.isMaxLength(MODEL_ID_MAX_CHARS + CHANNEL_SLUG_MAX_CHARS + 1),
+  ),
+  name: Schema.optional(TrimmedNonEmptyString),
+  contextWindow: Schema.optional(NonNegativeInt),
+  maxOutputTokens: Schema.optional(NonNegativeInt),
+  thinkingLevels: Schema.optional(Schema.Array(ChannelThinkingLevel)),
+});
+export type ChannelModelEntry = typeof ChannelModelEntry.Type;
+
+export const channelModelSlug = (modelId: string, channelId: string): string =>
+  `${modelId}@${channelId}`;
+
+export const parseChannelModelSlug = (
+  slug: string,
+): { readonly modelId: string; readonly channelId: ChannelId } | undefined => {
+  const at = slug.lastIndexOf("@");
+  if (at <= 0 || at === slug.length - 1) return undefined;
+  return { modelId: slug.slice(0, at), channelId: ChannelId.make(slug.slice(at + 1)) };
+};
