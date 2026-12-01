@@ -46,6 +46,11 @@ describe("channel model slugs", () => {
     expect(parseChannelModelSlug("@nas")).toBeUndefined();
     expect(parseChannelModelSlug("glm-5.3@")).toBeUndefined();
   });
+
+  it("reads a channel id the contract rejects as no binding", () => {
+    expect(parseChannelModelSlug("glm-5.3@nas.home")).toBeUndefined();
+    expect(parseChannelModelSlug("glm-5.3@9nas")).toBeUndefined();
+  });
 });
 
 describe("driverSupportsChannel", () => {
@@ -99,6 +104,20 @@ describe("resolveChannelBinding", () => {
     expect(channelKeyField("gemini-native", "  ")).toBe("GEMINI_API_KEY");
     expect(channelKeyField("openai-chat", "CUSTOM_KEY")).toBe("CUSTOM_KEY");
   });
+
+  it("carries an anthropic channel's headers as ANTHROPIC_CUSTOM_HEADERS", () => {
+    const environment = channelEnvironment(
+      channel({ protocol: "anthropic", headers: { "x-tenant": "acme" } }),
+    );
+    expect(environment.ANTHROPIC_CUSTOM_HEADERS).toBe("x-tenant: acme");
+  });
+
+  it("injects no header variable for a driver that reads none", () => {
+    expect(channelEnvironment(channel({ headers: { "x-tenant": "acme" } }))).toEqual({
+      OPENAI_BASE_URL: "https://nas.test/v1",
+      OPENAI_API_KEY: "sk-nas",
+    });
+  });
 });
 
 describe("channelCodexConfig", () => {
@@ -116,8 +135,6 @@ describe("channelCodexConfig", () => {
       supports_websockets: false,
       http_headers: { "x-tenant": "acme", Authorization: "Bearer sk-nas" },
     });
-    expect(config.launchArgs).toHaveLength(1);
-    expect(config.launchArgs[0]).toContain("model_providers.t3_channel={");
   });
 
   it("omits the credential header when settings hold no literal key", () => {

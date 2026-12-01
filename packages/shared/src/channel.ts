@@ -44,7 +44,8 @@ export const channelBaseUrlField = (protocol: ChannelProtocol) => {
 /**
  * A channel's endpoint and credential as env vars. An unresolved secret reference contributes
  * nothing: the registry resolves it for the provider, and writing an empty value here would make a
- * channel silently fall back to the host's own credential.
+ * channel silently fall back to the host's own credential. Claude Code reads extra request headers
+ * from `ANTHROPIC_CUSTOM_HEADERS`, one `Name: value` per line; no other injected driver reads one.
  */
 export const channelEnvironment = (channel: Channel): Record<string, string> => {
   const environment: Record<string, string> = {
@@ -54,6 +55,12 @@ export const channelEnvironment = (channel: Channel): Record<string, string> => 
     environment[channelKeyField(channel.protocol, channel.apiKeyField)] = channel.apiKey;
   } else if (!isChannelSecretReference(channel.apiKey)) {
     environment[channelKeyField(channel.protocol, channel.apiKeyField)] = "";
+  }
+  const headerLines = Object.entries(channel.headers ?? {}).map(
+    ([name, value]) => `${name.trim()}: ${value}`,
+  );
+  if (channel.protocol === "anthropic" && headerLines.length > 0) {
+    environment.ANTHROPIC_CUSTOM_HEADERS = headerLines.join("\n");
   }
   return environment;
 };
@@ -129,11 +136,7 @@ export const resolveChannelBinding = (input: {
  */
 const CODEX_CHANNEL_PROVIDER_ID = "t3_channel";
 
-const tomlString = (value: string) => JSON.stringify(value);
-
 export interface CodexChannelConfig {
-  /** `-c key=value` overrides to append to the app-server launch arguments. */
-  readonly launchArgs: ReadonlyArray<string>;
   /** Per-thread `config` entries merged into `thread/start` and `thread/resume`. */
   readonly threadConfig: Readonly<Record<string, unknown>>;
   /** The `modelProvider` a channel model names, so Codex resolves the provider from the thread. */
@@ -156,11 +159,7 @@ export const channelCodexConfig = (
     supports_websockets: false,
     ...(Object.keys(httpHeaders).length === 0 ? {} : { http_headers: httpHeaders }),
   };
-  const providerTable = Object.entries(provider)
-    .map(([key, value]) => `${key}=${tomlString(String(value))}`)
-    .join(",");
   return {
-    launchArgs: [`model_providers.${CODEX_CHANNEL_PROVIDER_ID}={${providerTable}}`],
     threadConfig: {
       model_provider: CODEX_CHANNEL_PROVIDER_ID,
       [`model_providers.${CODEX_CHANNEL_PROVIDER_ID}`]: provider,

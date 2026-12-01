@@ -27,13 +27,17 @@ const MAX_MODEL_PAGES = 10;
 const MAX_MODELS = 2_000;
 
 const ModelEntry = Schema.Struct({
-  id: Schema.String,
+  id: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
   display_name: Schema.optional(Schema.String),
   context_window: Schema.optional(Schema.Number),
   context_length: Schema.optional(Schema.Number),
   max_output_tokens: Schema.optional(Schema.Number),
   max_tokens: Schema.optional(Schema.Number),
+  // Gemini lists `models/<id>` in `name` and carries no `id`.
+  contextWindow: Schema.optional(Schema.Number),
+  inputTokenLimit: Schema.optional(Schema.Number),
+  outputTokenLimit: Schema.optional(Schema.Number),
 });
 
 const OpenAiModelList = Schema.Struct({ data: Schema.Array(ModelEntry) });
@@ -54,13 +58,21 @@ type ListedModel = {
 };
 
 const listedModel = (entry: typeof ModelEntry.Type): ListedModel | undefined => {
-  const id = entry.id.trim();
-  if (id.length === 0) return undefined;
   const positive = (value: number | undefined) =>
     value !== undefined && Number.isFinite(value) && value > 0 ? Math.trunc(value) : undefined;
-  const name = (entry.name ?? entry.display_name)?.trim();
-  const contextWindow = positive(entry.context_window ?? entry.context_length);
-  const maxOutputTokens = positive(entry.max_output_tokens ?? entry.max_tokens);
+  // Gemini names a model `models/<id>` and has no `id`; the other protocols carry a bare `id`.
+  const fromName = entry.id === undefined;
+  const rawId = entry.id ?? entry.name?.replace(/^models\//, "");
+  const id = rawId?.trim();
+  if (id === undefined || id.length === 0) return undefined;
+  // A name the id was derived from is the id itself; only a separate display name is worth keeping.
+  const name = (entry.display_name ?? (fromName ? undefined : entry.name))?.trim();
+  const contextWindow = positive(
+    entry.context_window ?? entry.context_length ?? entry.contextWindow ?? entry.inputTokenLimit,
+  );
+  const maxOutputTokens = positive(
+    entry.max_output_tokens ?? entry.max_tokens ?? entry.outputTokenLimit,
+  );
   return {
     id,
     ...(name === undefined || name.length === 0 || name === id ? {} : { name }),
@@ -69,7 +81,7 @@ const listedModel = (entry: typeof ModelEntry.Type): ListedModel | undefined => 
   };
 };
 
-const describeStatus = (label: string, status: number) => {
+const describeStatus = (label: string, status: number, message: string | undefined) => {
   const reason =
     status === 401 || status === 403
       ? "rejected the API key"
@@ -78,8 +90,15 @@ const describeStatus = (label: string, status: number) => {
         : status === 429
           ? "is rate-limiting requests"
           : `returned HTTP ${status}`;
-  return `${label} ${reason}.`;
+  const detail = message?.trim().slice(0, 300);
+  return `${label} ${reason}${detail ? `: ${detail}` : "."}`;
 };
+
+/** The message an upstream error body carries, when it has the usual shape. */
+const ApiErrorBody = Schema.Struct({
+  error: Schema.Union([Schema.String, Schema.Struct({ message: Schema.optional(Schema.String) })]),
+});
+const readApiErrorMessage = Schema.decodeUnknownOption(ApiErrorBody);
 
 /** Sends the request and decodes a 2xx JSON body; anything else becomes a readable error. */
 const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>(
@@ -99,11 +118,30 @@ const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>
         }),
     ),
   );
-  const body = yield* response.json.pipe(Effect.orElseSucceed((): unknown => undefined));
+  // A body that is not JSON at all (an HTML page from a gateway's own web app) must be told apart
+  // from JSON in the wrong shape, so whether the read succeeded is carried next to the value.
+  const parsed = yield* response.json.pipe(
+    Effect.map((body: unknown) => ({ read: true, body })),
+    Effect.orElseSucceed(() => ({ read: false, body: undefined as unknown })),
+  );
   if (response.status < 200 || response.status >= 300) {
-    return yield* new ChannelModelListError({ detail: describeStatus(label, response.status) });
+    const decoded = readApiErrorMessage(parsed.body);
+    const message =
+      decoded._tag === "Some"
+        ? typeof decoded.value.error === "string"
+          ? decoded.value.error
+          : decoded.value.error.message
+        : undefined;
+    return yield* new ChannelModelListError({
+      detail: describeStatus(label, response.status, message),
+    });
   }
-  return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
+  if (!parsed.read) {
+    return yield* new ChannelModelListError({
+      detail: `${label} has no model list at that path: it answered with something other than JSON. Check the base URL.`,
+    });
+  }
+  return yield* Schema.decodeUnknownEffect(schema)(parsed.body).pipe(
     Effect.mapError(
       () =>
         new ChannelModelListError({
@@ -113,8 +151,31 @@ const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>
   );
 });
 
+/** The version segment a protocol's endpoints live under, or none when the base URL carries it. */
+const versionSegment = (protocol: Channel["protocol"], baseUrl: string) => {
+  const path = (() => {
+    try {
+      return new URL(baseUrl).pathname.replace(/\/+$/, "");
+    } catch {
+      return baseUrl.replace(/^https?:\/\/[^/]+/i, "").replace(/\/+$/, "");
+    }
+  })();
+  // OpenAI-compatible bases are written with the version already in them (`.../v1`), so they are
+  // used as given; Anthropic and Gemini bases are conventionally the host, which the agent CLI and
+  // the SDK append their own version to, so the model list needs it added.
+  if (path.endsWith("/v1") || path.endsWith("/v1beta")) return "";
+  switch (protocol) {
+    case "anthropic":
+      return "/v1";
+    case "gemini-native":
+      return "/v1beta";
+    default:
+      return "";
+  }
+};
+
 const endpoint = (channel: Channel, path: string) =>
-  `${channel.baseUrl.replace(/\/+$/, "")}${path}`;
+  `${channel.baseUrl.replace(/\/+$/, "")}${versionSegment(channel.protocol, channel.baseUrl)}${path}`;
 
 /** The request a protocol's model-list endpoint expects, carrying the channel's credential. */
 const modelsRequest = (
@@ -215,11 +276,21 @@ export const make = Effect.gen(function* () {
     if (channel === undefined) {
       return yield* new ChannelModelListError({ detail: "That channel no longer exists." });
     }
+    if (!channel.enabled) {
+      return yield* new ChannelModelListError({
+        detail: `${channel.displayName} is disabled. Enable it to fetch its models.`,
+      });
+    }
     const apiKey = isChannelSecretReference(channel.apiKey)
       ? yield* requireSettingsSecret(secrets, channel.apiKey).pipe(
           Effect.mapError((cause) => new ChannelModelListError({ detail: cause.message })),
         )
       : channel.apiKey;
+    if (apiKey.trim().length === 0) {
+      return yield* new ChannelModelListError({
+        detail: `${channel.displayName} has no API key saved, so its upstream would reject the request.`,
+      });
+    }
     const models = yield* listModels(channel, apiKey).pipe(
       Effect.provideService(HttpClient.HttpClient, http),
       Effect.timeoutOrElse({

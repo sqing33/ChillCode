@@ -38,14 +38,14 @@ const layer = (settings: {
   readonly channels: Record<string, Channel>;
   readonly channelModels: Record<string, ReadonlyArray<ChannelModelEntry>>;
   readonly driver?: string;
+  readonly secret?: string | undefined;
 }) =>
   Layer.effect(ChannelBindings.ChannelBindings, ChannelBindings.make).pipe(
-    // No fixture uses a secret reference, so the resolver never reads one.
     Layer.provide(
       Layer.succeed(
         SecretResolver.SecretResolver,
         SecretResolver.SecretResolver.of({
-          read: () => Effect.succeed([]),
+          read: () => Effect.succeed(settings.secret === undefined ? [] : [settings.secret]),
           label: () => Effect.succeed("fake"),
           invalidate: () => Effect.void,
         } as never),
@@ -155,5 +155,66 @@ describe("ChannelBindings.forSelection", () => {
         }),
       );
     }).pipe(Effect.provide(layer({ channels: { nas: channel() }, channelModels: {} }))),
+  );
+
+  it.effect("reads a secret reference the channel names", () =>
+    Effect.gen(function* () {
+      const bindings = yield* ChannelBindings.ChannelBindings;
+      const binding = yield* bindings.forSelection({
+        instanceId,
+        model: channelModelSlug("glm-5.3", "nas"),
+      });
+      assert.deepEqual(binding?.environment, {
+        OPENAI_BASE_URL: "https://nas.test/v1",
+        OPENAI_API_KEY: "sk-from-provider",
+      });
+      assert.equal(binding?.apiKey, "sk-from-provider");
+    }).pipe(
+      Effect.provide(
+        layer({
+          channels: {
+            nas: channel({
+              apiKey: { provider: "personal", reference: "op://Private/NAS/key" } as never,
+            }),
+          },
+          channelModels: { [instanceId]: [model] },
+          secret: "sk-from-provider",
+        }),
+      ),
+    ),
+  );
+
+  it.effect("keeps the endpoint without a key when the referenced secret cannot be read", () =>
+    Effect.gen(function* () {
+      const bindings = yield* ChannelBindings.ChannelBindings;
+      const binding = yield* bindings.forSelection({
+        instanceId,
+        model: channelModelSlug("glm-5.3", "nas"),
+      });
+      assert.deepEqual(binding?.environment, { OPENAI_BASE_URL: "https://nas.test/v1" });
+      assert.isUndefined(binding?.apiKey);
+    }).pipe(
+      Effect.provide(
+        layer({
+          channels: {
+            nas: channel({
+              apiKey: { provider: "personal", reference: "op://Private/NAS/key" } as never,
+            }),
+          },
+          channelModels: { [instanceId]: [model] },
+        }),
+      ),
+    ),
+  );
+
+  it.effect("reads a slug whose channel id the contract rejects as no binding", () =>
+    Effect.gen(function* () {
+      const bindings = yield* ChannelBindings.ChannelBindings;
+      assert.isUndefined(yield* bindings.forSelection({ instanceId, model: "glm-5.3@nas.home" }));
+    }).pipe(
+      Effect.provide(
+        layer({ channels: { nas: channel() }, channelModels: { [instanceId]: [model] } }),
+      ),
+    ),
   );
 });

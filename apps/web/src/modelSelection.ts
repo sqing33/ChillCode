@@ -72,6 +72,8 @@ export interface AppModelOption {
   isDefault?: boolean;
   isLegacy?: boolean;
   isUnavailable?: boolean;
+  /** Set when a channel serves this model, so pickers can say which upstream answers it. */
+  channelId?: string;
 }
 
 function appendUnavailableDynamicModelSelection(
@@ -109,7 +111,33 @@ function toAppModelOption(
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
+  if (model.channelId !== undefined) option.channelId = model.channelId;
   return option;
+}
+
+/**
+ * The rows `settings.channelModels` holds for one instance. The server publishes the same rows in
+ * its snapshot, but a snapshot can lag a settings edit, so they are rebuilt here the way custom
+ * models are: the settings list is the source of truth for what a picker may offer.
+ */
+function readInstanceChannelModelOptions(
+  settings: UnifiedSettings,
+  instanceId: ProviderInstanceId,
+): AppModelOption[] {
+  const entries = settings.channelModels?.[instanceId] ?? [];
+  const options: AppModelOption[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (seen.has(entry.slug)) continue;
+    seen.add(entry.slug);
+    options.push({
+      slug: entry.slug,
+      name: entry.name ?? entry.modelId,
+      isCustom: true,
+      channelId: entry.channelId,
+    });
+  }
+  return options;
 }
 
 function readInstanceModelPreferences(
@@ -196,6 +224,12 @@ function getAppModelOptions(
     });
   }
 
+  for (const entry of readInstanceChannelModelOptions(settings, defaultInstanceId)) {
+    if (seen.has(entry.slug)) continue;
+    seen.add(entry.slug);
+    options.push(entry);
+  }
+
   const preferences = readInstanceModelPreferences(settings, defaultInstanceId);
   return appendUnavailableDynamicModelSelection(
     applyInstanceModelPreferences(options, preferences),
@@ -237,7 +271,16 @@ export function getAppModelOptionsForInstance(
     });
   }
 
+  // Channel rows are published as custom rows, so the filter above dropped them; the settings list
+  // is what the picker offers, and a row the user hid from the picker stays out.
   const preferences = readInstanceModelPreferences(settings, entry.instanceId);
+  const hiddenModels = new Set(preferences.hiddenModels);
+  for (const channelOption of readInstanceChannelModelOptions(settings, entry.instanceId)) {
+    if (seen.has(channelOption.slug) || hiddenModels.has(channelOption.slug)) continue;
+    seen.add(channelOption.slug);
+    options.push(channelOption);
+  }
+
   return appendUnavailableDynamicModelSelection(
     applyInstanceModelPreferences(options, preferences),
     entry.models,

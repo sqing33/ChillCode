@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  ChannelId,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
@@ -333,6 +334,40 @@ describe("instance-scoped model selection", () => {
         (option) => option.slug,
       ),
     ).toEqual(["claude-sonnet-4-6", "openai/gpt-5.5"]);
+  });
+
+  it("offers the instance's channel models and keeps a hidden one out", () => {
+    const instanceId = ProviderInstanceId.make("claude_openrouter");
+    const providers = [
+      provider({
+        provider: ProviderDriverKind.make("claudeAgent"),
+        instanceId: "claude_openrouter",
+      }),
+    ];
+    const settings: UnifiedSettings = {
+      ...settingsWithProviderInstances(),
+      channelModels: {
+        [instanceId]: [
+          { channelId: ChannelId.make("nas"), modelId: "glm-5.3", slug: "glm-5.3@nas" },
+          { channelId: ChannelId.make("nas"), modelId: "hidden-one", slug: "hidden-one@nas" },
+        ],
+      },
+      providerModelPreferences: {
+        [instanceId]: { hiddenModels: ["hidden-one@nas"], modelOrder: [] },
+      },
+    };
+    const entry = deriveProviderInstanceEntries(providers)[0]!;
+
+    const options = getAppModelOptionsForInstance(settings, entry);
+    expect(options.map((option) => option.slug)).toEqual(["openai/gpt-5.5", "glm-5.3@nas"]);
+    expect(options.find((option) => option.slug === "glm-5.3@nas")).toMatchObject({
+      name: "glm-5.3",
+      channelId: "nas",
+      isCustom: true,
+    });
+    expect(
+      resolveAppModelSelectionForInstance(instanceId, settings, providers, "glm-5.3@nas"),
+    ).toBe("glm-5.3@nas");
   });
 
   it("falls back when the selected model is hidden", () => {

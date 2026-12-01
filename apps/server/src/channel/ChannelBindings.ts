@@ -1,9 +1,9 @@
 import {
   type Channel,
-  Channel as ChannelSchema,
   type ChannelModelEntry,
   type ProviderInstanceId,
   parseChannelModelSlug,
+  isChannelSecretReference,
 } from "@t3tools/contracts";
 import {
   channelApiKeyLiteral,
@@ -17,7 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
-import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
+import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 /** What a selected model needs from its channel, resolved at turn time from live settings. */
@@ -70,10 +70,12 @@ export const make = Effect.gen(function* () {
     // A reference names a secret the user manages; read it here. An unreadable one leaves the
     // endpoint injected without a key, so the upstream rejects the turn instead of another
     // endpoint answering it.
-    const resolved = yield* resolveSettingsSecrets(secrets, ChannelSchema, {
-      channels: { [parsed.channelId]: saved },
-    }).pipe(Effect.orElseSucceed(() => undefined));
-    const channel = resolved?.channels[parsed.channelId] ?? saved;
+    const apiKey = isChannelSecretReference(saved.apiKey)
+      ? yield* requireSettingsSecret(secrets, saved.apiKey).pipe(
+          Effect.orElseSucceed((): string | undefined => undefined),
+        )
+      : channelApiKeyLiteral(saved);
+    const channel: Channel = apiKey === undefined ? saved : { ...saved, apiKey };
     return {
       channel,
       model,

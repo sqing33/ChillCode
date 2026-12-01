@@ -135,10 +135,20 @@ export type ChannelModelEntry = typeof ChannelModelEntry.Type;
 export const channelModelSlug = (modelId: string, channelId: string): string =>
   `${modelId}@${channelId}`;
 
+const isChannelId = Schema.is(ChannelId);
+
+/**
+ * The model id and channel id a selection slug names, or undefined when it names no channel model.
+ * A channel id the contract rejects reads as no binding: the selection keeps the agent's own model
+ * rather than failing the turn.
+ */
 export const parseChannelModelSlug = (
   slug: string,
 ): { readonly modelId: string; readonly channelId: ChannelId } | undefined => {
   const at = slug.lastIndexOf("@");
   if (at <= 0 || at === slug.length - 1) return undefined;
-  return { modelId: slug.slice(0, at), channelId: ChannelId.make(slug.slice(at + 1)) };
+  const channelId = slug.slice(at + 1);
+  return isChannelId(channelId)
+    ? { modelId: slug.slice(0, at), channelId: ChannelId.make(channelId) }
+    : undefined;
 };

@@ -31,7 +31,7 @@ export const CHANNEL_ACCENT_SWATCHES = [
  * A channel id is a plain slug written into env var values, so it must start with a letter and
  * hold no spaces or punctuation. A name with no usable characters falls back to a numbered id.
  */
-export function slugifyChannelName(name: string): string {
+function slugifyChannelName(name: string): string {
   const slug = name
     .trim()
     .toLowerCase()
