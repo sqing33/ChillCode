@@ -100,3 +100,33 @@ describe("timestamps after the system time zone changes", () => {
     );
   });
 });
+
+describe("formatDayAwareTimestamp includeToday", () => {
+  const now = Date.parse("2026-11-19T18:05:00.000Z");
+  const sameDay = "2026-11-19T09:30:00.000Z";
+  const yesterday = "2026-11-18T09:30:00.000Z";
+
+  it("labels a same-day time instead of leaving a bare clock", () => {
+    using _zone = useTimeZone("UTC");
+    const withToday = formatDayAwareTimestamp(sameDay, "24-hour", now, "UTC", undefined, {
+      includeToday: true,
+    });
+    expect(withToday).toContain("today at");
+    expect(withToday).toContain("09:30");
+  });
+
+  it("keeps the bare time when the caller does not opt in", () => {
+    using _zone = useTimeZone("UTC");
+    expect(formatDayAwareTimestamp(sameDay, "24-hour", now, "UTC")).toBe("09:30");
+  });
+
+  it("leaves other days untouched", () => {
+    using _zone = useTimeZone("UTC");
+    const withToday = formatDayAwareTimestamp(yesterday, "24-hour", now, "UTC", undefined, {
+      includeToday: true,
+    });
+    const without = formatDayAwareTimestamp(yesterday, "24-hour", now, "UTC");
+    expect(withToday).toBe(without);
+    expect(withToday).toContain("yesterday at");
+  });
+});
