@@ -169,6 +169,7 @@ const piDiscoverySpawner = (
 
 const settings = {
   enabled: true,
+  runtime: "pi",
   binaryPath: "pi",
   launchArgs: "",
   customModels: [],
