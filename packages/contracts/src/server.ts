@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AcpRegistryUrlAuthAction } from "./acpRegistry.ts";
+import { ChannelId } from "./channel.ts";
 import {
   type EnvironmentMachineKind,
   ExecutionEnvironmentDescriptor,

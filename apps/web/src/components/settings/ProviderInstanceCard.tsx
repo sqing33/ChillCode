@@ -21,6 +21,8 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
   resolveProviderInstanceEnabled,
+  type Channel,
+  type ChannelModelEntry,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
@@ -63,6 +65,9 @@ import {
   seedRowsDraft,
 } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
+import { ChannelModelRow } from "./ChannelModelRow";
+import { FetchChannelModelsDialog } from "./FetchChannelModelsDialog";
+import { driverSupportsChannel } from "@t3tools/shared/channel";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
@@ -180,12 +185,15 @@ export function deriveProviderModelsForDisplay(input: {
   readonly liveModels: ReadonlyArray<ServerProviderModel> | undefined;
   readonly customModels: ReadonlyArray<CustomModelDefinition>;
 }): ReadonlyArray<ServerProviderModel> {
+  // A channel-bound row is the agent's own list only for the channel group, which renders
+  // `settings.channelModels` instead; keeping it here would show it twice.
+  const agentModels = (input.liveModels ?? []).filter((model) => model.channelId === undefined);
   const liveCustomModelsBySlug = new Map(
-    Arr.filterMap(input.liveModels ?? [], (model) =>
+    Arr.filterMap(agentModels, (model) =>
       model.isCustom ? Result.succeed([model.slug, model] as const) : Result.failVoid,
     ),
   );
-  const serverModels = input.liveModels?.filter((model) => !model.isCustom) ?? [];
+  const serverModels = agentModels.filter((model) => !model.isCustom);
   const serverSlugs = new Set(serverModels.map((model) => model.slug));
   const customModels = input.customModels.flatMap((entry) =>
     serverSlugs.has(entry.slug)
@@ -712,6 +720,11 @@ interface ProviderInstanceCardProps {
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
   readonly modelOrder: ReadonlyArray<string>;
+  /** Channel-bound rows for this instance; only drivers that support channels render them. */
+  readonly channelModels?: ReadonlyArray<ChannelModelEntry>;
+  /** Every channel on the environment, for the chip and the fetch dialog. */
+  readonly channels?: Readonly<Record<string, Channel>>;
+  readonly onChannelModelsChange?: (next: ReadonlyArray<ChannelModelEntry>) => void;
   readonly onHiddenModelsChange: (
     next: ReadonlyArray<string>,
     affectedModels: ReadonlyArray<string>,
@@ -738,6 +751,8 @@ interface ProviderInstanceCardProps {
 const EMPTY_ACP_PROJECTS: NonNullable<ProviderInstanceCardProps["acpProjects"]> = [];
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
 const NO_CUSTOM_MODELS: ReadonlyArray<CustomModelDefinition> = [];
+const NO_CHANNEL_MODELS: ReadonlyArray<ChannelModelEntry> = [];
+const NO_CHANNELS: Readonly<Record<string, Channel>> = {};
 
 /**
  * Every custom model save writes the whole list, so the next edit starts from the last list sent
@@ -786,6 +801,9 @@ export function ProviderInstanceCard({
   hiddenModels,
   favoriteModels,
   modelOrder,
+  channelModels = NO_CHANNEL_MODELS,
+  channels = NO_CHANNELS,
+  onChannelModelsChange,
   onHiddenModelsChange,
   onFavoriteModelsChange,
   onToggleFavorite,
@@ -901,6 +919,9 @@ export function ProviderInstanceCard({
     liveModels: liveProvider?.models,
     customModels,
   });
+  const [isFetchChannelModelsOpen, setIsFetchChannelModelsOpen] = useState(false);
+  // Only drivers that reach an upstream through env vars or CLI overrides can be pointed at a channel.
+  const supportsChannels = driverKind !== null && driverSupportsChannel(driverKind);
   const updateDisplayName = (value: string) => {
     const trimmed = value.trim();
     const { displayName: _omit, ...rest } = instance;
@@ -1480,24 +1501,143 @@ export function ProviderInstanceCard({
                 across connected devices.
               </T>
             </p>
-            <ProviderModelsSection
-              canManageCustomModels={!readOnly}
-              canWritePreferences={canWriteSettings}
-              instanceId={instanceId}
-              driverKind={driverKind}
-              models={modelsForDisplay}
-              customModels={customModels}
-              hiddenModels={hiddenModels}
-              favoriteModels={favoriteModels}
-              modelOrder={modelOrder}
-              onChange={updateCustomModels}
-              onHiddenModelsChange={onHiddenModelsChange}
-              onFavoriteModelsChange={onFavoriteModelsChange}
-              onToggleFavorite={onToggleFavorite}
-              onModelOrderChange={onModelOrderChange}
-            />
+            {supportsChannels ? (
+              <div className="max-h-96 overflow-y-auto lg:max-h-none">
+                <div className="grid gap-5">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 px-2">
+                      <h4 className="text-xs font-medium text-foreground">
+                        <T>Channel models</T>
+                      </h4>
+                      <Badge variant="outline" size="sm">
+                        <T context="badge: where a model comes from">channel</T>
+                      </Badge>
+                      <span className="flex-1" />
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost-muted"
+                        disabled={readOnly || !canWriteSettings}
+                        onClick={() => setIsFetchChannelModelsOpen(true)}
+                      >
+                        <PlusIcon className="size-3" />
+                        <T>Fetch models from a channel</T>
+                      </Button>
+                    </div>
+                    <p className="mt-1 px-2 text-2xs leading-normal text-muted-foreground">
+                      <T>
+                        Each row is bound to one channel, so the same model id from two channels is
+                        two rows. Selecting one injects that channel into the session's process and
+                        never writes the agent's own config.
+                      </T>
+                    </p>
+                    <div className="mt-1 -mx-2">
+                      {channelModels.length === 0 ? (
+                        <p className="px-2 py-2 text-xs text-muted-foreground">
+                          <T>
+                            No channel models yet. Fetch a channel's list and pick the ones to add.
+                          </T>
+                        </p>
+                      ) : (
+                        channelModels.map((entry) => (
+                          <ChannelModelRow
+                            key={entry.slug}
+                            entry={entry}
+                            channel={channels[entry.channelId]}
+                            hidden={hiddenModels.includes(entry.slug)}
+                            canWrite={!readOnly && canWriteSettings}
+                            onChange={(next) =>
+                              onChannelModelsChange?.(
+                                channelModels.map((candidate) =>
+                                  candidate.slug === entry.slug ? next : candidate,
+                                ),
+                              )
+                            }
+                            onHiddenChange={(hidden) =>
+                              onHiddenModelsChange(
+                                hidden
+                                  ? [...hiddenModels, entry.slug]
+                                  : hiddenModels.filter((model) => model !== entry.slug),
+                                [entry.slug],
+                              )
+                            }
+                            onRemove={() =>
+                              onChannelModelsChange?.(
+                                channelModels.filter((candidate) => candidate.slug !== entry.slug),
+                              )
+                            }
+                          />
+                        ))
+                      )}
+                    </div>
+                  </div>
+                  <div className="border-t border-border/50 pt-4">
+                    <div className="flex flex-wrap items-center gap-2 px-2">
+                      <h4 className="text-xs font-medium text-foreground">
+                        <T>Agent models</T>
+                      </h4>
+                      <Badge variant="outline" size="sm">
+                        <T context="badge: where a model comes from">agent</T>
+                      </Badge>
+                    </div>
+                    <p className="mt-1 mb-1 px-2 text-2xs leading-normal text-muted-foreground">
+                      <T>
+                        Reported by the agent itself and served through the endpoint it is already
+                        configured with. T3 injects nothing for these.
+                      </T>
+                    </p>
+                    <ProviderModelsSection
+                      canManageCustomModels={!readOnly}
+                      canWritePreferences={canWriteSettings}
+                      scrollable={false}
+                      instanceId={instanceId}
+                      driverKind={driverKind}
+                      models={modelsForDisplay}
+                      customModels={customModels}
+                      hiddenModels={hiddenModels}
+                      favoriteModels={favoriteModels}
+                      modelOrder={modelOrder}
+                      onChange={updateCustomModels}
+                      onHiddenModelsChange={onHiddenModelsChange}
+                      onFavoriteModelsChange={onFavoriteModelsChange}
+                      onToggleFavorite={onToggleFavorite}
+                      onModelOrderChange={onModelOrderChange}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <ProviderModelsSection
+                canManageCustomModels={!readOnly}
+                canWritePreferences={canWriteSettings}
+                instanceId={instanceId}
+                driverKind={driverKind}
+                models={modelsForDisplay}
+                customModels={customModels}
+                hiddenModels={hiddenModels}
+                favoriteModels={favoriteModels}
+                modelOrder={modelOrder}
+                onChange={updateCustomModels}
+                onHiddenModelsChange={onHiddenModelsChange}
+                onFavoriteModelsChange={onFavoriteModelsChange}
+                onToggleFavorite={onToggleFavorite}
+                onModelOrderChange={onModelOrderChange}
+              />
+            )}
           </div>
         </SettingsSection>
+      ) : null}
+
+      {isFetchChannelModelsOpen && environmentId !== undefined ? (
+        <FetchChannelModelsDialog
+          open
+          onOpenChange={setIsFetchChannelModelsOpen}
+          environmentId={environmentId}
+          instanceId={instanceId}
+          instanceLabel={displayName}
+          channels={channels}
+          channelModels={channelModels}
+        />
       ) : null}
     </>
   );

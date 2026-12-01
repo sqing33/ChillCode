@@ -206,9 +206,17 @@ export function providerModelsFromSettings(
   builtInModels: ReadonlyArray<ServerProviderModel>,
   customModels: ReadonlyArray<CustomModelSetting>,
   customModelCapabilities: ModelCapabilities | null,
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): ReadonlyArray<ServerProviderModel> {
   const entries = readCustomModelEntries(customModels);
-  if (entries.length === 0) return builtInModels;
+  const channelRows: ServerProviderModel[] = channelModels.map((entry) => ({
+    slug: entry.slug,
+    name: entry.name ?? entry.modelId,
+    channelId: entry.channelId,
+    isCustom: true,
+    capabilities: channelModelCapabilities(entry, customModelCapabilities),
+  }));
+  if (entries.length === 0) return [...builtInModels, ...channelRows];
 
   const nameOverrides = new Map(
     entries.filter((entry) => entry.name !== entry.slug).map((entry) => [entry.slug, entry.name]),
@@ -219,7 +227,10 @@ export function providerModelsFromSettings(
     const { shortName: _shortName, ...rest } = model;
     return { ...rest, name };
   });
-  const seen = new Set(resolvedBuiltInModels.map((model) => model.slug));
+  const seen = new Set([
+    ...resolvedBuiltInModels.map((model) => model.slug),
+    ...channelRows.map((model) => model.slug),
+  ]);
   const customEntries: ServerProviderModel[] = [];
 
   for (const entry of entries) {
@@ -235,7 +246,40 @@ export function providerModelsFromSettings(
     });
   }
 
-  return [...resolvedBuiltInModels, ...customEntries];
+  return [...resolvedBuiltInModels, ...customEntries, ...channelRows];
+}
+
+/**
+ * A channel row's capabilities: the driver's own descriptors, narrowed to the reasoning levels the
+ * row allows when the user picked any.
+ */
+function channelModelCapabilities(
+  entry: ChannelModelEntry,
+  fallback: ModelCapabilities | null,
+): ModelCapabilities | null {
+  const levels = entry.thinkingLevels;
+  const base = fallback;
+  if (levels === undefined || levels.length === 0) return base;
+  const allowed = new Set<string>(levels);
+  const descriptors = (base?.optionDescriptors ?? []).map((descriptor) =>
+    descriptor.type === "select" && descriptor.role === "reasoning"
+      ? {
+          ...descriptor,
+          options: descriptor.options.filter((option) =>
+            allowed.has(effortLevelId(descriptor.id, option.id)),
+          ),
+        }
+      : descriptor,
+  );
+  return { optionDescriptors: descriptors };
+}
+
+/** Channel rows offer the presets `none/low/medium/high/max`; agents name their own levels. */
+function effortLevelId(descriptorId: string, optionId: string): string {
+  if (optionId === "off" || optionId === "default") return "none";
+  if (optionId === "minimal") return "low";
+  if (optionId === "xhigh") return "max";
+  return optionId;
 }
 
 export function buildSelectOptionDescriptor(input: {

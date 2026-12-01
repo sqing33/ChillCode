@@ -2071,6 +2071,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:list-text-generator-models",
       tag: WS_METHODS.serverListTextGeneratorModels,
     }),
+    listChannelModels: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:list-channel-models",
+      tag: WS_METHODS.serverListChannelModels,
+    }),
     translateReasoning: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:translate-reasoning",
       tag: WS_METHODS.serverTranslateReasoning,

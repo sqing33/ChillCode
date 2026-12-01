@@ -28,6 +28,10 @@ export const ChannelProtocol = Schema.Literals([
 ]);
 export type ChannelProtocol = typeof ChannelProtocol.Type;
 
+/** The reasoning levels a channel model offers. Presets only; agents name their own levels. */
+export const ChannelThinkingLevel = Schema.Literals(["none", "low", "medium", "high", "max"]);
+export type ChannelThinkingLevel = typeof ChannelThinkingLevel.Type;
+
 const ChannelBaseUrl = TrimmedNonEmptyString.check(
   Schema.isMaxLength(BASE_URL_MAX_CHARS),
   Schema.makeFilter((value) => {
@@ -87,6 +91,18 @@ export const ChannelModelListing = Schema.Struct({
   fetchedAt: IsoDateTime,
 });
 export type ChannelModelListing = typeof ChannelModelListing.Type;
+
+export const ListChannelModelsInput = Schema.Struct({ channelId: ChannelId });
+export type ListChannelModelsInput = typeof ListChannelModelsInput.Type;
+
+export class ChannelModelListError extends Schema.TaggedError<ChannelModelListError>()(
+  "ChannelModelListError",
+  { detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
 
 /** Read by the server only; a client never sends a resolved key back. */
 export const ResolvedChannel = Schema.Struct({

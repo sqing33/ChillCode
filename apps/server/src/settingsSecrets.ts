@@ -100,11 +100,12 @@ export function mapSettingsSecrets(
     return next;
   };
 
-  return mapSecretFieldGroups(settings, mapFields, (instanceId, environment) =>
-    environment.map((variable) => {
-      const { valueRedacted: _omit, ...rest } = variable;
-      // A secret reference is not itself secret; storage sees the value cleared.
-      const reference = typeof variable.value === "string" ? undefined : variable.value;
+  return mapSecretFieldGroups(
+    settings,
+    mapFields,
+    (channelId, apiKey) => {
+      // A secret reference is not itself secret; storage and clients see it as written.
+      if (isSecretReference(apiKey)) return apiKey;
       const result = map({
         secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
         kind: "environment",
@@ -114,13 +115,29 @@ export function mapSettingsSecrets(
         providerInstanceId: instanceId,
         environmentVariable: variable.name,
       });
-      if (reference !== undefined) return { ...rest, value: reference };
-      return {
-        ...rest,
-        value: result.value,
-        ...(result.redacted ? { valueRedacted: true } : {}),
-      };
-    }),
+      return result.redacted ? SECRET_REDACTED : result.value;
+    },
+    (instanceId, environment) =>
+      environment.map((variable) => {
+        const { valueRedacted: _omit, ...rest } = variable;
+        // A secret reference is not itself secret; storage sees the value cleared.
+        const reference = typeof variable.value === "string" ? undefined : variable.value;
+        const result = map({
+          secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
+          kind: "environment",
+          value: typeof variable.value === "string" ? variable.value : "",
+          redacted: reference === undefined && variable.valueRedacted === true,
+          sensitive: variable.sensitive,
+          providerInstanceId: instanceId,
+          environmentVariable: variable.name,
+        });
+        if (reference !== undefined) return { ...rest, value: reference };
+        return {
+          ...rest,
+          value: result.value,
+          ...(result.redacted ? { valueRedacted: true } : {}),
+        };
+      }),
   );
 }
 
@@ -134,31 +151,37 @@ export function mapSettingsSecretValues(
 ): ServerSettings {
   const mapValue = (value: unknown, secretName: string) =>
     typeof value === "string" || isSecretReference(value) ? map(value, secretName) : value;
-  return mapSecretFieldGroups(settings, (fields, secretFields, name) => {
-    const next = { ...fields };
-    for (const field of secretFields) {
-      if (!(field in next)) continue;
-      const value = next[field];
-      next[field] =
-        value !== null &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        !isSecretReference(value)
-          ? Object.fromEntries(
-              Object.entries(value).map(([serverHost, entry]) => [
-                serverHost,
-                mapValue(entry, name(field, serverHost.trim().toLowerCase())),
-              ]),
-            )
-          : mapValue(value, name(field, null));
-    }
-    return next;
-  });
+  const mapped = mapSecretFieldGroups(
+    settings,
+    (fields, secretFields, name) => {
+      const next = { ...fields };
+      for (const field of secretFields) {
+        if (!(field in next)) continue;
+        const value = next[field];
+        next[field] =
+          value !== null &&
+          typeof value === "object" &&
+          !Array.isArray(value) &&
+          !isSecretReference(value)
+            ? Object.fromEntries(
+                Object.entries(value).map(([serverHost, entry]) => [
+                  serverHost,
+                  mapValue(entry, name(field, serverHost.trim().toLowerCase())),
+                ]),
+              )
+            : mapValue(value, name(field, null));
+      }
+      return next;
+    },
+    (channelId, apiKey) => mapValue(apiKey, `channel-${encode(channelId)}-apiKey`) as string,
+  );
+  return mapped;
 }
 
 function mapSecretFieldGroups(
   settings: ServerSettings,
   mapFields: SecretFieldsMapper,
+  mapChannelApiKey: (channelId: string, apiKey: SettingsSecretValue) => SettingsSecretValue,
   mapEnvironment: (instanceId: string, environment: ProviderEnvironment) => ProviderEnvironment = (
     _instanceId,
     environment,
@@ -214,6 +237,13 @@ function mapSecretFieldGroups(
     ]),
   ) as ServerSettings["usageLimitSources"];
 
+  const channels = Object.fromEntries(
+    Object.entries(settings.channels).map(([channelId, channel]) => [
+      channelId,
+      { ...channel, apiKey: mapChannelApiKey(channelId, channel.apiKey) },
+    ]),
+  ) as ServerSettings["channels"];
+
   const textGenerators = Object.fromEntries(
     Object.entries(settings.textGenerators).map(([id, generator]) => [
       id,
@@ -260,6 +290,7 @@ function mapSecretFieldGroups(
     providerInstances,
     sourceControlHosts,
     usageLimitSources,
+    channels,
     textGenerators,
     easDeviceHosts,
     simlockDeviceHosts,
