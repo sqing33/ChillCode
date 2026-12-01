@@ -13,6 +13,12 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+/**
+ * `session/setModel` requires both `providerId` and `modelId`. This is the
+ * provider ZCode's own `defaultModelSelection` uses out of the box.
+ */
+export const ZCODE_DEFAULT_PROVIDER_ID = "new-provider";
+
 export const ZCodeSettings = makeProviderSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
@@ -36,13 +42,22 @@ export const ZCodeSettings = makeProviderSettingsSchema(
         providerSettingsForm: { placeholder: "~/.zcode", clearWhenEmpty: "omit" },
       }),
     ),
+    providerId: TrimmedString.pipe(
+      Schema.withDecodingDefault(Effect.succeed(ZCODE_DEFAULT_PROVIDER_ID)),
+      Schema.annotateKey({
+        title: "Provider ID",
+        description:
+          "The ZCode provider that serves the selected models. ZCode's own config calls it `providerId` in defaultModelSelection.",
+        providerSettingsForm: { placeholder: ZCODE_DEFAULT_PROVIDER_ID, clearWhenEmpty: "omit" },
+      }),
+    ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
   {
-    order: ["binaryPath", "homePath"],
+    order: ["binaryPath", "homePath", "providerId"],
   },
 );
 export type ZCodeSettings = typeof ZCodeSettings.Type;

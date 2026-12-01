@@ -44,7 +44,7 @@ import {
   settleStreamingTurnItemNode,
 } from "@t3tools/provider-core/server/streamingTurnItems";
 
-import { ZCodeSettings } from "../settings.ts";
+import { ZCodeSettings, ZCODE_DEFAULT_PROVIDER_ID } from "../settings.ts";
 import {
   makeZCodeConnection,
   type ZCodeClientResponder,
@@ -961,6 +961,24 @@ export const makeZCodeAdapterV2 = Effect.fn("makeZCodeAdapterV2")(function* (
           providerTurnId: providerTurn.id,
           pending: true,
         });
+        // ZCode's `session/create` schema is strict and takes no model, so the
+        // selection has to be applied per session. Without this the app-server
+        // rejects the first prompt with "Select a model before continuing".
+        if (args.modelSelection.model.length > 0) {
+          const providerId =
+            options.settings.providerId.length > 0
+              ? options.settings.providerId
+              : ZCODE_DEFAULT_PROVIDER_ID;
+          yield* connection
+            .request("session/setModel", {
+              sessionId: nativeSessionId,
+              // The schema takes a `model` object with both fields required.
+              model: { providerId, modelId: args.modelSelection.model },
+            })
+            .pipe(
+              Effect.mapError((cause) => protocolError("ZCode rejected the model", cause)),
+            );
+        }
         // The prompt goes after the turn is registered, so its events cannot precede it.
         yield* connection
           .request("session/send", {
