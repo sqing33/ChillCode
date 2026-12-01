@@ -59,6 +59,7 @@ import {
   decodeMiniMaxPermissionRequests,
   type MiniMaxEvent,
 } from "./protocol.ts";
+import { parseMiniMaxModelSlug } from "./status.ts";
 
 /**
  * MiniMax's desktop service exposes permissions, queueing, goals and background
@@ -777,7 +778,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                 content: text,
                 ...(args.modelSelection.model.length === 0
                   ? {}
-                  : { model: { model_id: args.modelSelection.model } }),
+                  : { model: parseMiniMaxModelSlug(args.modelSelection.model) }),
                 ...(args.message.attachments.length === 0
                   ? {}
                   : {

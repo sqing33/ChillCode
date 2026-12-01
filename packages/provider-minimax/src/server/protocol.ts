@@ -82,6 +82,12 @@ export const MiniMaxModel = Schema.Struct({
   context_limit: Schema.optional(Schema.Int),
   max_output_tokens: Schema.optional(Schema.Int),
   selected: Schema.optional(Schema.Boolean),
+  // The channel that serves this row. Different channels expose the same
+  // `model_id`, so `model_id` alone cannot identify a row: the app-server
+  // prepends its default channel when `provider_id` is missing, which routes
+  // the turn to a channel that may not serve the model at all.
+  provider_name: Schema.optional(Schema.String),
+  model_config_id: Schema.optional(Schema.String),
 });
 export type MiniMaxModel = typeof MiniMaxModel.Type;
 

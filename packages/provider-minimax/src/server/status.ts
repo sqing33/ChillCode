@@ -41,7 +41,56 @@ const MINIMAX_PRESENTATION = {
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({ optionDescriptors: [] });
 
-/** MiniMax reports one row per model variant; the variant becomes the slug suffix. */
+/**
+ * The app-server lists one row per (channel, model, variant). `model_id` is
+ * not unique — several channels serve the same model — so the channel becomes
+ * part of the slug and the display name. Without it the rows collapse onto one
+ * slug: hiding a model hides every channel's copy, and a turn silently routes
+ * to whichever channel the app-server defaults to.
+ */
+export const minimaxModelSlug = (model: MiniMaxModel): string => {
+  const variant = model.variant;
+  const base = variant === undefined || variant.length === 0 ? model.model_id : `${model.model_id}:${variant}`;
+  return model.provider_id === undefined || model.provider_id.length === 0
+    ? base
+    : `${base}@${model.provider_id}`;
+};
+
+const minimaxModelName = (model: MiniMaxModel): string => {
+  const variant = model.variant;
+  const displayName = model.display_name ?? model.model_id;
+  const withVariant =
+    variant === undefined || variant.length === 0 ? displayName : `${displayName} (${variant})`;
+  return model.provider_name === undefined || model.provider_name.length === 0
+    ? withVariant
+    : `${withVariant} · ${model.provider_name}`;
+};
+
+export interface MiniMaxModelRoute {
+  readonly provider_id?: string;
+  readonly model_id: string;
+  readonly variant?: string;
+}
+
+/**
+ * Splits a slug back into the fields the app-server expects. Sending the slug
+ * as `model_id` makes the app-server prepend its default channel, which routes
+ * the turn to a channel that may not serve the model at all.
+ */
+export const parseMiniMaxModelSlug = (slug: string): MiniMaxModelRoute => {
+  const channelAt = slug.lastIndexOf("@");
+  const providerId = channelAt < 0 ? undefined : slug.slice(channelAt + 1);
+  const rest = channelAt < 0 ? slug : slug.slice(0, channelAt);
+  const variantAt = rest.indexOf(":");
+  const modelId = variantAt < 0 ? rest : rest.slice(0, variantAt);
+  const variant = variantAt < 0 ? undefined : rest.slice(variantAt + 1);
+  return {
+    ...(providerId === undefined || providerId.length === 0 ? {} : { provider_id: providerId }),
+    model_id: modelId,
+    ...(variant === undefined || variant.length === 0 ? {} : { variant }),
+  };
+};
+
 export const minimaxModels = (
   settings: MiniMaxSettings,
   listed: ReadonlyArray<MiniMaxModel> = [],
@@ -55,23 +104,13 @@ export const minimaxModels = (
         isDefault: true,
         capabilities: EMPTY_CAPABILITIES,
       },
-      ...listed.map((model) => {
-        const variant = model.variant;
-        const slug =
-          variant === undefined || variant.length === 0
-            ? model.model_id
-            : `${model.model_id}:${variant}`;
-        return {
-          slug,
-          name:
-            variant === undefined || variant.length === 0
-              ? (model.display_name ?? model.model_id)
-              : `${model.display_name ?? model.model_id} (${variant})`,
-          isCustom: false,
-          capabilities: EMPTY_CAPABILITIES,
-          ...(model.context_limit === undefined ? {} : { contextWindow: model.context_limit }),
-        };
-      }),
+      ...listed.map((model) => ({
+        slug: minimaxModelSlug(model),
+        name: minimaxModelName(model),
+        isCustom: false,
+        capabilities: EMPTY_CAPABILITIES,
+        ...(model.context_limit === undefined ? {} : { contextWindow: model.context_limit }),
+      })),
     ],
     settings.customModels,
     EMPTY_CAPABILITIES,
