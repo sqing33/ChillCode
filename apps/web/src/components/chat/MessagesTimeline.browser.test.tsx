@@ -495,7 +495,15 @@ describe("MessagesTimeline work rows", () => {
         detail: "TOOL_OUTPUT_MARKER",
       }),
     ]);
-    const toggle = screen.button(/npm test/);
+    // A lone call now sits behind its group header; open the group, then the row.
+    await click(screen.container.querySelector('[data-timeline-row-kind="work-toggle"] button')!);
+    const toggle = await vi.waitFor(() => {
+      const line = screen.container.querySelector<HTMLElement>(
+        '[data-work-entry-id="tool-command"] [role="button"]',
+      );
+      if (!line) throw new Error(screen.text());
+      return line;
+    });
     await click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     const output = [...document.querySelectorAll("pre")].find((pre) =>
@@ -525,7 +533,16 @@ describe("MessagesTimeline work rows", () => {
         }),
       }),
     ]);
-    await click(screen.button("Web search"));
+    await click(screen.container.querySelector('[data-timeline-row-kind="work-toggle"] button')!);
+    await click(
+      await vi.waitFor(() => {
+        const row = screen.container.querySelector<HTMLElement>(
+          '[data-work-entry-id="web-search"]',
+        );
+        if (!row) throw new Error(screen.text());
+        return row;
+      }),
+    );
     const link = [...screen.container.querySelectorAll("a")].find(
       (anchor) => anchor.textContent === "Example Domain",
     );
@@ -1182,9 +1199,9 @@ describe("MessagesTimeline messages", () => {
     expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
   });
 
-  const revealModes = ["inline", "at-end", "delayed", "grouped-delayed", "grouped-end"];
+  const revealModes = ["grouped-inline", "grouped-at-end", "grouped-delayed", "grouped-end"];
   it.each(revealModes)("reveals %s output", async (mode) => {
-    const inline = mode === "inline" || mode === "at-end";
+    const inline = mode === "grouped-inline" || mode === "grouped-at-end";
     setup();
     environmentQuery.data =
       mode === "grouped-end"
@@ -1268,7 +1285,7 @@ describe("MessagesTimeline messages", () => {
             : []),
           ...(mode === "grouped-end"
             ? [message("Completed.", { role: "assistant" }, "final-message")]
-            : mode === "at-end"
+            : mode === "grouped-at-end"
               ? [message("Done.", { role: "assistant" }, "final-message")]
               : tallEntries.slice(6)),
           ...(outerGrowth
@@ -1321,25 +1338,21 @@ describe("MessagesTimeline messages", () => {
       }
     }
     const header = () => {
-      if (mode === "grouped-end")
-        return screen.container.querySelector<HTMLElement>(
-          '[data-work-entry-id="tool-near-composer"]',
-        )!;
       if (mode === "grouped-delayed")
         return screen.container.querySelector<HTMLElement>(
           '[data-timeline-row-kind="work-toggle"] button',
         )!;
-      const rows = screen.container.querySelectorAll<HTMLElement>(
-        '[data-timeline-row-kind="work"] [role="button"]',
+      const row = screen.container.querySelector<HTMLElement>(
+        '[data-work-entry-id="tool-near-composer"]',
       );
-      if (!rows[0]) throw new Error(screen.text());
-      return rows[0];
+      if (!row) throw new Error(screen.text());
+      return row;
     };
     const visibleBottom = () => viewport.getBoundingClientRect().bottom - composerOverlayHeight;
     await act(() => {
       void props.listRef.current!.scrollToIndex({ index: 6, animated: false });
     });
-    if (mode === "at-end") {
+    if (mode === "grouped-at-end") {
       await act(() => {
         void props.listRef.current!.scrollToEnd({ animated: false });
       });
@@ -1382,12 +1395,15 @@ describe("MessagesTimeline messages", () => {
       };
       await screen.rerender(timeline());
     }
-    const inputEnd = () =>
+    // The output reveals inside the group's clamped scroll box, so the box is what must clear
+    // the composer; its content stays reachable by scrolling within it.
+    const revealed = () =>
+      screen.container.querySelector<HTMLElement>("[data-tool-group-scroll]") ??
       Array.from(screen.container.querySelectorAll<HTMLElement>("*")).findLast((element) =>
         element.textContent?.includes("TOOL_INPUT_END"),
       )!;
     await vi.waitFor(() =>
-      expect(inputEnd().getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom() + 1),
+      expect(revealed().getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom() + 1),
     );
     await vi.waitFor(() =>
       expect(header().getBoundingClientRect().top).toBeGreaterThanOrEqual(

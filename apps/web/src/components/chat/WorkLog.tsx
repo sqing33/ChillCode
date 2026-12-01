@@ -149,6 +149,8 @@ export function WorkLogRow({
 
 const LIVE_EDGE_PX = 4;
 
+const WORK_LOG_DETAIL_RAIL_CLASS_NAME = "ml-2 border-l border-border/70 pl-3.25";
+
 export function WorkLogDetails({
   children,
   kind = "text",
@@ -177,8 +179,9 @@ export function WorkLogDetails({
       }}
       className={cn(
         "cursor-auto",
+        WORK_LOG_DETAIL_RAIL_CLASS_NAME,
         kind === "text"
-          ? "ms-7 flex max-h-96 flex-col gap-3 overflow-auto px-0.5 py-1 select-text"
+          ? "flex max-h-96 flex-col gap-3 overflow-auto py-1 select-text"
           : kind === "panel"
             ? "mt-0.5 mb-1.5 pb-2"
             : "mt-1",

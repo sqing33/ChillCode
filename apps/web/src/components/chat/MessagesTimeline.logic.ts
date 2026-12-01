@@ -536,7 +536,6 @@ type MessagesTimelineRowContent =
       createdAt: string;
       groupedEntries: WorkLogEntry[];
       isExpandedToolGroup: boolean;
-      displayLabel?: string;
     }
   | {
       kind: "work-live";
@@ -2129,20 +2128,16 @@ export function deriveMessagesTimelineRows(
             );
           }
         } else if (
+          // A lone thought keeps its own row: its text is the summary, and it has no steps to fold.
           visibleGroupedEntries.length === 1 &&
-          workLogEntryIsToolLike(visibleGroupedEntries[0]!)
+          visibleGroupedEntries[0]!.itemType === "reasoning"
         ) {
-          const singleEntry = visibleGroupedEntries[0]!;
           nextRows.push({
             kind: "work",
             id: timelineEntry.id,
             createdAt: timelineEntry.createdAt,
             groupedEntries: visibleGroupedEntries,
             isExpandedToolGroup: false,
-            displayLabel:
-              toolGroupAction(singleEntry) === "edit"
-                ? summarizeToolGroup(visibleGroupedEntries, resolve).summary
-                : singleToolCallLabel(singleEntry, resolve),
           });
         } else {
           const groupId = workGroupId(timelineEntry.id);
@@ -2167,6 +2162,8 @@ export function deriveMessagesTimelineRows(
           const latestToolEntry = visibleGroupedEntries.findLast(workLogEntryIsToolLike);
           const singleEntry =
             visibleGroupedEntries.length === 1 ? (visibleGroupedEntries[0] ?? null) : null;
+          const singleSummary =
+            singleEntry === null ? null : singleToolCallLabel(singleEntry, resolve);
           nextRows.push({
             kind: "work-toggle",
             id: `work-toggle:${timelineEntry.id}`,
@@ -2176,9 +2173,13 @@ export function deriveMessagesTimelineRows(
             hiddenCount: visibleGroupedEntries.length,
             expanded,
             summary:
-              singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
-                ? singleEntry.label
-                : summarizeToolGroup(visibleGroupedEntries, resolve).summary,
+              singleEntry === null
+                ? summarizeToolGroup(visibleGroupedEntries, resolve).summary
+                : !workLogEntryIsToolLike(singleEntry)
+                  ? singleEntry.label
+                  : toolGroupAction(singleEntry) === "edit"
+                    ? summarizeToolGroup(visibleGroupedEntries, resolve).summary
+                    : (singleSummary ?? ""),
             summaryKind,
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
@@ -2869,7 +2870,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       const bw = b as typeof a;
       return (
         a.isExpandedToolGroup === bw.isExpandedToolGroup &&
-        a.displayLabel === bw.displayLabel &&
         Equal.equals(a.groupedEntries, bw.groupedEntries)
       );
     }

@@ -277,6 +277,7 @@ describe("deriveMessagesTimelineRows", () => {
     const afterSteer = rows([first, steer]);
     expect(afterSteer.some((row) => row.kind === "work-live")).toBe(false);
     expect(afterSteer.at(-1)?.kind).toBe("thinking");
+    // A lone thought keeps its own row rather than folding behind a group header.
     expect(afterSteer.find((row) => row.kind === "work")).toMatchObject({
       groupedEntries: [{ id: "first-thought", toolLifecycleStatus: "completed" }],
     });
@@ -1248,7 +1249,7 @@ describe("deriveMessagesTimelineRows", () => {
       "user-entry",
       "turn-fold:turn-1",
       "assistant-first-entry",
-      "work-entry-1",
+      "work-toggle:work-entry-1",
       "assistant-final-entry",
     ]);
     expect(
@@ -1337,7 +1338,14 @@ describe("deriveMessagesTimelineRows", () => {
         : entry,
     );
     const failedRows = deriveMessagesTimelineRows({ ...input, timelineEntries: failedEntries });
-    expect(failedRows.some((row) => row.id === "work-entry-after-text-0")).toBe(true);
+    expect(
+      failedRows.some(
+        (row) =>
+          row.kind === "work-toggle" &&
+          row.id === "work-toggle:work-entry-after-text-0" &&
+          row.hasFailure,
+      ),
+    ).toBe(true);
 
     const pendingEntries = timelineEntries.map((entry) =>
       entry.kind === "work" && entry.id === "work-entry-after-text-0"
@@ -1569,7 +1577,7 @@ describe("deriveMessagesTimelineRows", () => {
           expect(rows[1]?.createdAt).toBe(time(0));
           if (!isWorking) expect(rows[1]).toMatchObject({ label: "Worked for 20s", expanded });
           expect(rows.some((row) => row.id === "final")).toBe(true);
-          expect(rows.some((row) => row.id === "work")).toBe(isWorking || expanded);
+          expect(rows.some((row) => row.id === "work-toggle:work")).toBe(isWorking || expanded);
         }
       }
     },
@@ -1650,7 +1658,7 @@ describe("deriveMessagesTimelineRows", () => {
       `turn-fold:${runId}`,
       "steer",
       `turn-fold:${segmentKey}`,
-      "work-after-steer",
+      "work-toggle:work-after-steer",
       "final",
       "late-subagent",
     ]);
@@ -1944,7 +1952,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(rows.some((row) => row.kind === "turn-fold")).toBe(false);
     expect(rows.filter((row) => row.id === "working-indicator-row")).toHaveLength(1);
     expect(rows.findIndex((row) => row.id === "working-indicator-row")).toBeLessThan(
-      rows.findIndex((row) => row.id === "old-work-entry"),
+      rows.findIndex((row) => row.id === "work-toggle:old-work-entry"),
     );
     expect(rows.find((row) => row.id === "working-indicator-row")).toMatchObject({
       createdAt: "2026-01-01T00:01:00Z",
@@ -2238,7 +2246,7 @@ describe("deriveMessagesTimelineRows", () => {
       "fold:Worked for 8s",
       "assistant:launch-answer",
       "user:resume",
-      "work",
+      "work-toggle",
       "work",
       "assistant:resume-answer",
     ]);
@@ -2347,15 +2355,15 @@ describe("deriveMessagesTimelineRows", () => {
     expect(shape(rows(true, new Set([runId])))).toEqual([
       "user:prompt",
       "fold",
-      "work:before",
+      "work-toggle",
       "work:question",
-      "work:after",
+      "work-toggle",
       "assistant:answer",
     ]);
     expect(shape(rows(false))).toEqual([
       "user:prompt",
       "working",
-      "work:before",
+      "work-toggle",
       "work:question",
       "work-live:after + running",
     ]);
@@ -3159,7 +3167,7 @@ describe("v2 run and attempt history", () => {
       "user",
       "turn-fold:turn-1",
       "step",
-      "failed",
+      "work-toggle:failed",
       "final",
     ]);
     expect(rows([user, failed, final], "hideAll")).toEqual(["user", "final"]);
@@ -3375,7 +3383,7 @@ describe("v2 run and attempt history", () => {
       "initial-user-entry",
       `attempt-fold:${supersededAttemptId}`,
       "superseded-assistant-entry",
-      "superseded-work-entry",
+      "work-toggle:superseded-work-entry",
       "superseded-thread-created-entry",
       "steer-user-entry",
       "active-assistant-entry",
@@ -3634,7 +3642,7 @@ describe("v2 run and attempt history", () => {
       supportsConversationRollback: false,
     });
 
-    expect(rows.map((row) => row.id)).toEqual(["work-entry", "interrupt-result"]);
+    expect(rows.map((row) => row.id)).toEqual(["work-toggle:work-entry", "interrupt-result"]);
     expect(rows.some((row) => row.kind === "turn-fold")).toBe(false);
 
     const stoppedRows = deriveMessagesTimelineRows({
@@ -3671,10 +3679,13 @@ describe("v2 run and attempt history", () => {
       turnDiffSummaries: [],
       supportsConversationRollback: false,
     });
-    expect(stoppedRows.map((row) => row.id)).toEqual(["stopped-command-entry", "interrupt-result"]);
+    expect(stoppedRows.map((row) => row.id)).toEqual([
+      "work-toggle:stopped-command-entry",
+      "interrupt-result",
+    ]);
     expect(stoppedRows[0]).toMatchObject({
-      kind: "work",
-      displayLabel: "sleep 90 && echo slept",
+      kind: "work-toggle",
+      summary: "sleep 90 && echo slept",
     });
   });
 });
@@ -4310,22 +4321,26 @@ describe("linked timeline resources", () => {
           } as OrchestrationV2ProjectedTurnItem,
         },
       });
-      const rows = deriveMessagesTimelineRows({
-        ...common,
-        isWorking: status === "running",
-        runningRunId: status === "running" ? runId : null,
-        timelineEntries: [
-          child("a"),
-          delegation("delegate-a", "a"),
-          ...(status === "completed" ? [child("b")] : []),
-          delegation("delegate-b", "b"),
-          delegation("unmatched", "other-child"),
-          child("c"),
-          delegation("failed", "c", true),
-          child("d"),
-        ],
-        expandedRunIds: new Set([runId]),
-      });
+      const timelineEntries = [
+        child("a"),
+        delegation("delegate-a", "a"),
+        ...(status === "completed" ? [child("b")] : []),
+        delegation("delegate-b", "b"),
+        delegation("unmatched", "other-child"),
+        child("c"),
+        delegation("failed", "c", true),
+        child("d"),
+      ];
+      const derive = (expandedWorkGroupIds?: ReadonlySet<string>) =>
+        deriveMessagesTimelineRows({
+          ...common,
+          isWorking: status === "running",
+          runningRunId: status === "running" ? runId : null,
+          timelineEntries,
+          expandedRunIds: new Set([runId]),
+          ...(expandedWorkGroupIds === undefined ? {} : { expandedWorkGroupIds }),
+        });
+      const rows = derive();
       if (status === "completed") {
         expect(rows.find((row) => row.id === "a")).toMatchObject({
           subagents: [{ item: { id: "a" } }, { item: { id: "b" } }],
@@ -4337,7 +4352,11 @@ describe("linked timeline resources", () => {
       }
       expect(rows.find((row) => row.id === "c")).toBeDefined();
       expect(rows.find((row) => row.id === "d")).toBeDefined();
-      const visibleTools = rows.flatMap((row) =>
+      // Tool calls sit behind their group header, so read them from the opened groups.
+      const openedRows = derive(
+        new Set(rows.flatMap((row) => (row.kind === "work-toggle" ? [row.groupId] : []))),
+      );
+      const visibleTools = openedRows.flatMap((row) =>
         row.kind === "work" || row.kind === "work-live"
           ? row.groupedEntries.map((entry) => entry.id)
           : [],
@@ -4777,11 +4796,15 @@ describe("failed turn transcript", () => {
         false,
       );
       const work = rows.flatMap((row) => (row.kind === "work" ? row.groupedEntries : []));
-      expect(rows.find((row) => row.kind === "work-toggle")).toEqual(
-        isLatest ? expect.objectContaining({ hiddenCount: 3, expanded: false }) : undefined,
+      // A provider_error run itemizes its work; a usage_limit pause keeps its groups.
+      const itemized = failureClass === "provider_error";
+      expect(rows.filter((row) => row.kind === "work-toggle")).toEqual(
+        itemized
+          ? []
+          : [expect.objectContaining({ hiddenCount: isLatest ? 3 : 1, expanded: false })],
       );
       expect(work.map((entry) => entry.id)).toEqual(
-        isLatest ? ["failure"] : ["command", "failure"],
+        itemized ? ["command", "failure"] : ["failure"],
       );
       expect(work.at(-1)?.detail).toBe("The provider stopped this turn.\nRetry later.");
       expect(work.at(-1)?.createdAt).toBe("2026-09-20T12:00:00.000Z");
