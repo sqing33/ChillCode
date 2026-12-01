@@ -471,6 +471,10 @@
       "types": "./src/state/threadSubagents.ts",
       "default": "./src/state/threadSubagents.ts"
     },
+    "./state/thread-usage-totals": {
+      "types": "./src/state/threadUsageTotals.ts",
+      "default": "./src/state/threadUsageTotals.ts"
+    },
     "./state/thread-undo": {
       "types": "./src/state/threadUndo.ts",
       "default": "./src/state/threadUndo.ts"

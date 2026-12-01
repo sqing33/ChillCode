@@ -129,6 +129,10 @@ export interface ClaudeTurnObservations {
   readonly rootModels?: ReadonlySet<string>;
   // Ledger growth across every result this turn consumed, including steered segments.
   readonly ledger?: ClaudeLedgerUsage | undefined;
+  // Elapsed milliseconds from the request start to the first streamed model output.
+  readonly firstTokenMs?: number | undefined;
+  // Elapsed milliseconds from the first streamed model output to the turn settling.
+  readonly generationMs?: number | undefined;
 }
 
 export function normalizeClaudeTurnTokenUsage(
@@ -151,6 +155,18 @@ export function normalizeClaudeTurnTokenUsage(
     ...(typeof result?.local_command === "string" && result.local_command.length > 0
       ? { localCommand: true }
       : {}),
+    ...(observed.firstTokenMs === undefined && observed.generationMs === undefined
+      ? {}
+      : {
+          timing: {
+            ...(observed.firstTokenMs === undefined
+              ? {}
+              : { firstTokenMs: Math.max(0, Math.round(observed.firstTokenMs)) }),
+            ...(observed.generationMs === undefined
+              ? {}
+              : { generationMs: Math.max(0, Math.round(observed.generationMs)) }),
+          },
+        }),
   };
   const finalUsage = result?.usage as Record<string, unknown> | undefined;
   const usage = withEarlierSegmentUsage(finalUsage ?? {}, earlierSegmentUsage);

@@ -53,6 +53,17 @@ export const ThreadTokenUsageSnapshot = Schema.Struct({
 });
 export type ThreadTokenUsageSnapshot = typeof ThreadTokenUsageSnapshot.Type;
 
+/**
+ * Model generation timing for one provider turn. `firstTokenMs` is request start to the
+ * first streamed model output; `generationMs` is first token to the turn settling.
+ * Both are optional because a provider can end a turn without ever streaming output.
+ */
+export const TurnGenerationTiming = Schema.Struct({
+  firstTokenMs: Schema.optional(NonNegativeInt),
+  generationMs: Schema.optional(NonNegativeInt),
+});
+export type TurnGenerationTiming = typeof TurnGenerationTiming.Type;
+
 // Input includes cache reads/writes; output includes the optional reasoningTokens subset.
 const TurnTokenUsageCommonFields = {
   usageScope: Schema.Literal("main_agent"),
@@ -60,6 +71,7 @@ const TurnTokenUsageCommonFields = {
   cacheCreationTokens: Schema.optional(NonNegativeInt),
   reasoningTokens: Schema.optional(NonNegativeInt),
   hasSubagents: Schema.Boolean,
+  timing: Schema.optional(TurnGenerationTiming),
   // Native model ids the provider reported for the main agent's work. Absent means unknown.
   models: Schema.optional(Schema.Array(TrimmedNonEmptyStringSchema)),
   // The provider ran a local command; its counters describe that result, not model work.
