@@ -273,6 +273,7 @@ export function formatDayAwareTimestamp(
   nowMs: number = Date.now(),
   timeZone?: string,
   resolve: MessageResolver = m,
+  options?: { readonly includeToday?: boolean },
 ): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
@@ -282,7 +283,10 @@ export function formatDayAwareTimestamp(
   const messageDay = calendarDay(date, timeZone);
   const dayDiff = today.index - messageDay.index;
 
-  if (dayDiff <= 0) return time;
+  if (dayDiff <= 0) {
+    // A bare clock time is unreadable on its own once it sits beside a label.
+    return options?.includeToday ? resolve(msg("today at {time}", { time })) : time;
+  }
   if (dayDiff === 1) return resolve(msg("yesterday at {time}", { time }));
   return `${formatNumericDate(date, messageDay.year === today.year, timeZone)} ${time}`;
 }

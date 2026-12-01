@@ -1525,6 +1525,7 @@
   "ed50d75cb04dfb8c": "메시지를 동기화하는 중...",
   "c1968621dc365115": "메시지를 동기화할 수 없습니다",
   "de032945adf75356": "{date} {time}",
+  "b3820d0e16fbea69": "오늘 {time}",
   "fe01feb02ef95d6c": "어제 {time}",
   "d54b94665b443500": "내일 {time}",
   "99b21e0f15a7583a": "{count}초",
@@ -3293,7 +3294,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(이 페이지를 연 컴퓨터)"]
+      "c": [
+        " ",
+        "(이 페이지를 연 컴퓨터)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3305,7 +3309,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
+      "c": [
+        " ",
+        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -3577,9 +3584,9 @@
   "061c0c9f27104d23": "스킬을 찾을 수 없습니다. 제공자 명령을 둘러보려면 /를 입력하세요.",
   "0a6fbecab03f7ef3": "일치하는 파일이나 폴더가 없습니다.",
   "0e7b21ab11721ca7": "일치하는 명령이 없습니다.",
-  "5cc15a2b9046f8a9": "T3 prompts on",
-  "b0ee23d5c870f424": "T3 prompts off",
-  "5df90000f38330ec": "T3 prompts",
+  "ebca37cac05516b4": "Chill Code tool injection on",
+  "b3ab28b64e7d5194": "Chill Code tool injection off",
+  "77998911dbbda6b3": "Chill Code tool injection",
   "2029db2cc30beb6d": "제공자 설정 열기",
   "517cfb8f24123f5b": "사용 가능한 제공자 없음",
   "7ff1a0ef1490668d": "Codex 피드백 스레드 ID를 복사하는 중 클립보드 API를 사용할 수 없습니다.",
@@ -4349,6 +4356,32 @@
   "7c1d4c58aeb9e1b3": "컨텍스트: {used}% 사용됨",
   "4214d97447ddd9e9": "컨텍스트: 토큰 {usedTokens}개 사용됨",
   "66be4fb43249bbd2": "토큰 {max}개 중 {used}개",
+  "e3425a2d5ab5cae0": "Turns",
+  "8978290585891b2a": "{turns} turns {steps} steps",
+  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
+  "11c9be79c3b14be0": "Rolled back turns are not counted",
+  "f76b0644b4c42613": "Input",
+  "2cfcd91945030cf8": "Input {tokens}",
+  "c2fc109be64d2912": "Billed input tokens the provider reported",
+  "cc65d13f6d37e833": "Includes cache reads and cache writes",
+  "757b2c33ddf69854": "Cache",
+  "da849a554b9f4e58": "Cache {tokens}",
+  "9d0afcee3f0289e1": "Cache reads, part of billed input",
+  "7988656e2820374b": "{percent} of billed input",
+  "13be70ebc7e99f07": "Output",
+  "142db92337419d55": "Reasoning {tokens}",
+  "2131406fe1f505fb": "Output {tokens}",
+  "b798043b4f765d09": "Includes reasoning tokens",
+  "1982e46d1f44da5d": "Speed",
+  "0569f07b016b309d": "First token {duration}",
+  "5755c03c64f9f184": "{rate} tok/s",
+  "f73276d6ba4e41c5": "Speed unavailable",
+  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
+  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
+  "7afdecea818cdd81": "Tool calls",
+  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
+  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
+  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own",
   "ee3ae58c8b38a425": "{left}% 남음",
   "ebb26f93fb83a71b": "{label}: {left}% 남음",
   "1b16346722b65812": "기간 {timeLeft}% 남음",
@@ -12201,6 +12234,8 @@
   "8d1204c3a9198a06": "Delegated from {title}",
   "e36e449e37afeff9": "Forked from another thread",
   "c596781788814cce": "Created from the link “{label}”",
+  "fbcd3ef924b4c7a9": "마지막 활동",
+  "c55dcb8c0cd7cb3e": "생성일",
   "ade06f6723949b39": "오류가 발생했습니다",
   "021fe65858278fe9": "스레드 다시 알림",
   "e7c18f33bc1326f7": "설정 중",
@@ -12223,24 +12258,6 @@
   "e9ced65134f2f36c": "지금 스레드 깨우기",
   "a8f30f631e2b010e": "환경과의 동기화를 기다리는 중",
   "374dac09151d4578": "대기 중",
-  "8b46392f4839235d": [
-    "Last activity",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "b1bc83754c0c1f5c": [
-    "Created",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "aca5896600bf173e": "현재 다른 브랜치를 체크아웃한 상태입니다.",
   "f665b5be60d8c144": [
     {
@@ -13041,31 +13058,5 @@
   "27d76249d09eb69f": "검토 가이드 준비됨",
   "faa3bb26abb39c93": "검토 가이드 실패",
   "b7df38b7d8792d78": "가이드 열기",
-  "9e91e9a77b664e4e": "검토 가이드를 시작할 수 없습니다",
-  "e3425a2d5ab5cae0": "Turns",
-  "8978290585891b2a": "{turns} turns {steps} steps",
-  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
-  "11c9be79c3b14be0": "Rolled back turns are not counted",
-  "f76b0644b4c42613": "Input",
-  "2cfcd91945030cf8": "Input {tokens}",
-  "c2fc109be64d2912": "Billed input tokens the provider reported",
-  "cc65d13f6d37e833": "Includes cache reads and cache writes",
-  "757b2c33ddf69854": "Cache",
-  "da849a554b9f4e58": "Cache {tokens}",
-  "9d0afcee3f0289e1": "Cache reads, part of billed input",
-  "7988656e2820374b": "{percent} of billed input",
-  "13be70ebc7e99f07": "Output",
-  "142db92337419d55": "Reasoning {tokens}",
-  "2131406fe1f505fb": "Output {tokens}",
-  "b798043b4f765d09": "Includes reasoning tokens",
-  "1982e46d1f44da5d": "Speed",
-  "0569f07b016b309d": "First token {duration}",
-  "5755c03c64f9f184": "{rate} tok/s",
-  "f73276d6ba4e41c5": "Speed unavailable",
-  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
-  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
-  "7afdecea818cdd81": "Tool calls",
-  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
-  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
-  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own"
+  "9e91e9a77b664e4e": "검토 가이드를 시작할 수 없습니다"
 }

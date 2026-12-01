@@ -332,13 +332,16 @@ function SidebarThreadTooltip({
   const lastActivityLabel =
     lastActivityAt === null
       ? null
-      : formatDayAwareTimestamp(lastActivityAt, timestampFormat, undefined, undefined, m);
+      : formatDayAwareTimestamp(lastActivityAt, timestampFormat, undefined, undefined, m, {
+          includeToday: true,
+        });
   const createdLabel = formatDayAwareTimestamp(
     thread.createdAt,
     timestampFormat,
     undefined,
     undefined,
     m,
+    { includeToday: true },
   );
   // Full access is the default, so only the narrower modes are worth a line.
   const runtimeModeOption =
@@ -400,12 +403,8 @@ function SidebarThreadTooltip({
           <div className="flex min-w-0 items-center gap-2">
             <ClockIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
             <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-foreground/75">
-              <T>
-                Last activity{" "}
-                <Var>
-                  <span className="shrink-0 whitespace-nowrap">{lastActivityLabel}</span>
-                </Var>
-              </T>
+              <span className="min-w-0 truncate">{gt("Last activity")}</span>
+              <span className="shrink-0 whitespace-nowrap tabular-nums">{lastActivityLabel}</span>
             </div>
           </div>
         ) : null}
@@ -413,12 +412,8 @@ function SidebarThreadTooltip({
           <div className="flex min-w-0 items-center gap-2">
             <CalendarIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
             <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-foreground/75">
-              <T>
-                Created{" "}
-                <Var>
-                  <span className="shrink-0 whitespace-nowrap">{createdLabel}</span>
-                </Var>
-              </T>
+              <span className="min-w-0 truncate">{gt("Created")}</span>
+              <span className="shrink-0 whitespace-nowrap tabular-nums">{createdLabel}</span>
             </div>
           </div>
         ) : null}

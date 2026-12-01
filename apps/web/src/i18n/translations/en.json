@@ -1525,6 +1525,7 @@
   "ed50d75cb04dfb8c": "Syncing messages...",
   "c1968621dc365115": "Could not sync messages",
   "de032945adf75356": "{time}, {date}",
+  "b3820d0e16fbea69": "today at {time}",
   "fe01feb02ef95d6c": "yesterday at {time}",
   "d54b94665b443500": "tomorrow at {time}",
   "99b21e0f15a7583a": "{count}s",
@@ -3294,7 +3295,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3306,7 +3310,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -3581,9 +3588,9 @@
   "061c0c9f27104d23": "No skills found. Try / to browse provider commands.",
   "0a6fbecab03f7ef3": "No matching files or folders.",
   "0e7b21ab11721ca7": "No matching command.",
-  "5cc15a2b9046f8a9": "T3 prompts on",
-  "b0ee23d5c870f424": "T3 prompts off",
-  "5df90000f38330ec": "T3 prompts",
+  "ebca37cac05516b4": "Chill Code tool injection on",
+  "b3ab28b64e7d5194": "Chill Code tool injection off",
+  "77998911dbbda6b3": "Chill Code tool injection",
   "2029db2cc30beb6d": "Open provider settings",
   "517cfb8f24123f5b": "No provider available",
   "7ff1a0ef1490668d": "Clipboard API is unavailable while copying Codex feedback thread ID.",
@@ -4364,6 +4371,32 @@
   "7c1d4c58aeb9e1b3": "Context: {used}% used",
   "4214d97447ddd9e9": "Context: {usedTokens} tokens used",
   "66be4fb43249bbd2": "{used} of {max} tokens",
+  "e3425a2d5ab5cae0": "Turns",
+  "8978290585891b2a": "{turns} turns {steps} steps",
+  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
+  "11c9be79c3b14be0": "Rolled back turns are not counted",
+  "f76b0644b4c42613": "Input",
+  "2cfcd91945030cf8": "Input {tokens}",
+  "c2fc109be64d2912": "Billed input tokens the provider reported",
+  "cc65d13f6d37e833": "Includes cache reads and cache writes",
+  "757b2c33ddf69854": "Cache",
+  "da849a554b9f4e58": "Cache {tokens}",
+  "9d0afcee3f0289e1": "Cache reads, part of billed input",
+  "7988656e2820374b": "{percent} of billed input",
+  "13be70ebc7e99f07": "Output",
+  "142db92337419d55": "Reasoning {tokens}",
+  "2131406fe1f505fb": "Output {tokens}",
+  "b798043b4f765d09": "Includes reasoning tokens",
+  "1982e46d1f44da5d": "Speed",
+  "0569f07b016b309d": "First token {duration}",
+  "5755c03c64f9f184": "{rate} tok/s",
+  "f73276d6ba4e41c5": "Speed unavailable",
+  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
+  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
+  "7afdecea818cdd81": "Tool calls",
+  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
+  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
+  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own",
   "ee3ae58c8b38a425": "{left}% left",
   "ebb26f93fb83a71b": "{label}: {left}% left",
   "1b16346722b65812": "{timeLeft}% of the window left",
@@ -12265,6 +12298,8 @@
   "8d1204c3a9198a06": "Delegated from {title}",
   "e36e449e37afeff9": "Forked from another thread",
   "c596781788814cce": "Created from the link “{label}”",
+  "fbcd3ef924b4c7a9": "Last activity",
+  "c55dcb8c0cd7cb3e": "Created",
   "ade06f6723949b39": "Error occurred",
   "021fe65858278fe9": "Snooze thread",
   "e7c18f33bc1326f7": "Setting up",
@@ -12287,24 +12322,6 @@
   "e9ced65134f2f36c": "Wake thread now",
   "a8f30f631e2b010e": "Waiting to sync with its environment",
   "374dac09151d4578": "Pending",
-  "8b46392f4839235d": [
-    "Last activity",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "b1bc83754c0c1f5c": [
-    "Created",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "aca5896600bf173e": "You're currently checked out on another branch.",
   "f665b5be60d8c144": [
     "Handed off from ",
@@ -13117,31 +13134,5 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide",
-  "e3425a2d5ab5cae0": "Turns",
-  "8978290585891b2a": "{turns} turns {steps} steps",
-  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
-  "11c9be79c3b14be0": "Rolled back turns are not counted",
-  "f76b0644b4c42613": "Input",
-  "2cfcd91945030cf8": "Input {tokens}",
-  "c2fc109be64d2912": "Billed input tokens the provider reported",
-  "cc65d13f6d37e833": "Includes cache reads and cache writes",
-  "757b2c33ddf69854": "Cache",
-  "da849a554b9f4e58": "Cache {tokens}",
-  "9d0afcee3f0289e1": "Cache reads, part of billed input",
-  "7988656e2820374b": "{percent} of billed input",
-  "13be70ebc7e99f07": "Output",
-  "142db92337419d55": "Reasoning {tokens}",
-  "2131406fe1f505fb": "Output {tokens}",
-  "b798043b4f765d09": "Includes reasoning tokens",
-  "1982e46d1f44da5d": "Speed",
-  "0569f07b016b309d": "First token {duration}",
-  "5755c03c64f9f184": "{rate} tok/s",
-  "f73276d6ba4e41c5": "Speed unavailable",
-  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
-  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
-  "7afdecea818cdd81": "Tool calls",
-  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
-  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
-  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own"
+  "9e91e9a77b664e4e": "Could not start a review guide"
 }

@@ -1525,6 +1525,7 @@
   "ed50d75cb04dfb8c": "Синхронизация сообщений...",
   "c1968621dc365115": "Не удалось синхронизировать сообщения",
   "de032945adf75356": "{time}, {date}",
+  "b3820d0e16fbea69": "сегодня в {time}",
   "fe01feb02ef95d6c": "вчера в {time}",
   "d54b94665b443500": "завтра в {time}",
   "99b21e0f15a7583a": "{count} с",
@@ -3293,7 +3294,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "на компьютере, который открыл эту страницу"]
+      "c": [
+        " ",
+        "на компьютере, который открыл эту страницу"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3305,7 +3309,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· этот доступ получит любой, кто это запустит"]
+      "c": [
+        " ",
+        "· этот доступ получит любой, кто это запустит"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
@@ -3580,9 +3587,9 @@
   "061c0c9f27104d23": "Навыки не найдены. Введите /, чтобы просмотреть команды провайдера.",
   "0a6fbecab03f7ef3": "Нет подходящих файлов или папок.",
   "0e7b21ab11721ca7": "Нет подходящей команды.",
-  "5cc15a2b9046f8a9": "T3 prompts on",
-  "b0ee23d5c870f424": "T3 prompts off",
-  "5df90000f38330ec": "T3 prompts",
+  "ebca37cac05516b4": "Chill Code tool injection on",
+  "b3ab28b64e7d5194": "Chill Code tool injection off",
+  "77998911dbbda6b3": "Chill Code tool injection",
   "2029db2cc30beb6d": "Открыть настройки провайдера",
   "517cfb8f24123f5b": "Нет доступного провайдера",
   "7ff1a0ef1490668d": "API буфера обмена недоступен при копировании ID треда отзыва Codex.",
@@ -4361,6 +4368,32 @@
   "7c1d4c58aeb9e1b3": "Контекст: использовано {used}%",
   "4214d97447ddd9e9": "Контекст: использовано токенов: {usedTokens}",
   "66be4fb43249bbd2": "{used} из {max} токенов",
+  "e3425a2d5ab5cae0": "Turns",
+  "8978290585891b2a": "{turns} turns {steps} steps",
+  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
+  "11c9be79c3b14be0": "Rolled back turns are not counted",
+  "f76b0644b4c42613": "Input",
+  "2cfcd91945030cf8": "Input {tokens}",
+  "c2fc109be64d2912": "Billed input tokens the provider reported",
+  "cc65d13f6d37e833": "Includes cache reads and cache writes",
+  "757b2c33ddf69854": "Cache",
+  "da849a554b9f4e58": "Cache {tokens}",
+  "9d0afcee3f0289e1": "Cache reads, part of billed input",
+  "7988656e2820374b": "{percent} of billed input",
+  "13be70ebc7e99f07": "Output",
+  "142db92337419d55": "Reasoning {tokens}",
+  "2131406fe1f505fb": "Output {tokens}",
+  "b798043b4f765d09": "Includes reasoning tokens",
+  "1982e46d1f44da5d": "Speed",
+  "0569f07b016b309d": "First token {duration}",
+  "5755c03c64f9f184": "{rate} tok/s",
+  "f73276d6ba4e41c5": "Speed unavailable",
+  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
+  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
+  "7afdecea818cdd81": "Tool calls",
+  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
+  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
+  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own",
   "ee3ae58c8b38a425": "Осталось {left}%",
   "ebb26f93fb83a71b": "{label}: осталось {left}%",
   "1b16346722b65812": "От окна осталось {timeLeft}%",
@@ -12255,6 +12288,8 @@
   "8d1204c3a9198a06": "Delegated from {title}",
   "e36e449e37afeff9": "Forked from another thread",
   "c596781788814cce": "Created from the link “{label}”",
+  "fbcd3ef924b4c7a9": "Последняя активность",
+  "c55dcb8c0cd7cb3e": "Создано",
   "ade06f6723949b39": "Произошла ошибка",
   "021fe65858278fe9": "Отложить тред",
   "e7c18f33bc1326f7": "Настройка",
@@ -12277,24 +12312,6 @@
   "e9ced65134f2f36c": "Разбудить тред сейчас",
   "a8f30f631e2b010e": "Ожидает синхронизации со своей средой",
   "374dac09151d4578": "Ожидает",
-  "8b46392f4839235d": [
-    "Last activity",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "b1bc83754c0c1f5c": [
-    "Created",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "aca5896600bf173e": "Сейчас у вас выбрана другая ветка.",
   "f665b5be60d8c144": [
     "Передано из ",
@@ -13107,31 +13124,5 @@
   "27d76249d09eb69f": "Гид по ревью готов",
   "faa3bb26abb39c93": "Не удалось создать гид по ревью",
   "b7df38b7d8792d78": "Открыть гид",
-  "9e91e9a77b664e4e": "Не удалось запустить гид по ревью",
-  "e3425a2d5ab5cae0": "Turns",
-  "8978290585891b2a": "{turns} turns {steps} steps",
-  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
-  "11c9be79c3b14be0": "Rolled back turns are not counted",
-  "f76b0644b4c42613": "Input",
-  "2cfcd91945030cf8": "Input {tokens}",
-  "c2fc109be64d2912": "Billed input tokens the provider reported",
-  "cc65d13f6d37e833": "Includes cache reads and cache writes",
-  "757b2c33ddf69854": "Cache",
-  "da849a554b9f4e58": "Cache {tokens}",
-  "9d0afcee3f0289e1": "Cache reads, part of billed input",
-  "7988656e2820374b": "{percent} of billed input",
-  "13be70ebc7e99f07": "Output",
-  "142db92337419d55": "Reasoning {tokens}",
-  "2131406fe1f505fb": "Output {tokens}",
-  "b798043b4f765d09": "Includes reasoning tokens",
-  "1982e46d1f44da5d": "Speed",
-  "0569f07b016b309d": "First token {duration}",
-  "5755c03c64f9f184": "{rate} tok/s",
-  "f73276d6ba4e41c5": "Speed unavailable",
-  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
-  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
-  "7afdecea818cdd81": "Tool calls",
-  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
-  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
-  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own"
+  "9e91e9a77b664e4e": "Не удалось запустить гид по ревью"
 }

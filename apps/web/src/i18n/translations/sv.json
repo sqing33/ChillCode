@@ -1525,6 +1525,7 @@
   "ed50d75cb04dfb8c": "Synkar meddelanden...",
   "c1968621dc365115": "Det gick inte att synkronisera meddelanden",
   "de032945adf75356": "{time}, {date}",
+  "b3820d0e16fbea69": "i dag kl. {time}",
   "fe01feb02ef95d6c": "i går kl. {time}",
   "d54b94665b443500": "i morgon kl. {time}",
   "99b21e0f15a7583a": "{count} s",
@@ -3294,7 +3295,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "på datorn som öppnade den här sidan"]
+      "c": [
+        " ",
+        "på datorn som öppnade den här sidan"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3306,7 +3310,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· den som kör den får den här åtkomsten"]
+      "c": [
+        " ",
+        "· den som kör den får den här åtkomsten"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -3581,9 +3588,9 @@
   "061c0c9f27104d23": "Inga färdigheter hittades. Prova / för att bläddra bland leverantörens kommandon.",
   "0a6fbecab03f7ef3": "Inga matchande filer eller mappar.",
   "0e7b21ab11721ca7": "Inget matchande kommando.",
-  "5cc15a2b9046f8a9": "T3 prompts on",
-  "b0ee23d5c870f424": "T3 prompts off",
-  "5df90000f38330ec": "T3 prompts",
+  "ebca37cac05516b4": "Chill Code tool injection on",
+  "b3ab28b64e7d5194": "Chill Code tool injection off",
+  "77998911dbbda6b3": "Chill Code tool injection",
   "2029db2cc30beb6d": "Öppna leverantörsinställningar",
   "517cfb8f24123f5b": "Ingen leverantör tillgänglig",
   "7ff1a0ef1490668d": "Urklipps-API:t är inte tillgängligt vid kopiering av tråd-ID:t för Codex-feedback.",
@@ -4363,6 +4370,32 @@
   "7c1d4c58aeb9e1b3": "Kontext: {used} % använt",
   "4214d97447ddd9e9": "Kontext: {usedTokens} token använda",
   "66be4fb43249bbd2": "{used} av {max} token",
+  "e3425a2d5ab5cae0": "Turns",
+  "8978290585891b2a": "{turns} turns {steps} steps",
+  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
+  "11c9be79c3b14be0": "Rolled back turns are not counted",
+  "f76b0644b4c42613": "Input",
+  "2cfcd91945030cf8": "Input {tokens}",
+  "c2fc109be64d2912": "Billed input tokens the provider reported",
+  "cc65d13f6d37e833": "Includes cache reads and cache writes",
+  "757b2c33ddf69854": "Cache",
+  "da849a554b9f4e58": "Cache {tokens}",
+  "9d0afcee3f0289e1": "Cache reads, part of billed input",
+  "7988656e2820374b": "{percent} of billed input",
+  "13be70ebc7e99f07": "Output",
+  "142db92337419d55": "Reasoning {tokens}",
+  "2131406fe1f505fb": "Output {tokens}",
+  "b798043b4f765d09": "Includes reasoning tokens",
+  "1982e46d1f44da5d": "Speed",
+  "0569f07b016b309d": "First token {duration}",
+  "5755c03c64f9f184": "{rate} tok/s",
+  "f73276d6ba4e41c5": "Speed unavailable",
+  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
+  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
+  "7afdecea818cdd81": "Tool calls",
+  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
+  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
+  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own",
   "ee3ae58c8b38a425": "{left} % kvar",
   "ebb26f93fb83a71b": "{label}: {left} % kvar",
   "1b16346722b65812": "{timeLeft} % av fönstret kvar",
@@ -12263,6 +12296,8 @@
   "8d1204c3a9198a06": "Delegated from {title}",
   "e36e449e37afeff9": "Forked from another thread",
   "c596781788814cce": "Created from the link “{label}”",
+  "fbcd3ef924b4c7a9": "Senaste aktivitet",
+  "c55dcb8c0cd7cb3e": "Skapad",
   "ade06f6723949b39": "Ett fel uppstod",
   "021fe65858278fe9": "Snooza tråd",
   "e7c18f33bc1326f7": "Konfigurerar",
@@ -12285,24 +12320,6 @@
   "e9ced65134f2f36c": "Väck tråden nu",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
   "374dac09151d4578": "Väntar",
-  "8b46392f4839235d": [
-    "Last activity",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "b1bc83754c0c1f5c": [
-    "Created",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "aca5896600bf173e": "Du har en annan gren utcheckad just nu.",
   "f665b5be60d8c144": [
     "Överlämnad från ",
@@ -13115,31 +13132,5 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
-  "e3425a2d5ab5cae0": "Turns",
-  "8978290585891b2a": "{turns} turns {steps} steps",
-  "9ac32c578b6b9e33": "One turn per message you sent, one step per model request",
-  "11c9be79c3b14be0": "Rolled back turns are not counted",
-  "f76b0644b4c42613": "Input",
-  "2cfcd91945030cf8": "Input {tokens}",
-  "c2fc109be64d2912": "Billed input tokens the provider reported",
-  "cc65d13f6d37e833": "Includes cache reads and cache writes",
-  "757b2c33ddf69854": "Cache",
-  "da849a554b9f4e58": "Cache {tokens}",
-  "9d0afcee3f0289e1": "Cache reads, part of billed input",
-  "7988656e2820374b": "{percent} of billed input",
-  "13be70ebc7e99f07": "Output",
-  "142db92337419d55": "Reasoning {tokens}",
-  "2131406fe1f505fb": "Output {tokens}",
-  "b798043b4f765d09": "Includes reasoning tokens",
-  "1982e46d1f44da5d": "Speed",
-  "0569f07b016b309d": "First token {duration}",
-  "5755c03c64f9f184": "{rate} tok/s",
-  "f73276d6ba4e41c5": "Speed unavailable",
-  "5f8144a35315970b": "Output tokens divided by generation time, first token to settle",
-  "a54f6b523c7e8b42": "Excludes waiting, tool runs, and queueing",
-  "7afdecea818cdd81": "Tool calls",
-  "5319f8270ccf2224": "{count, plural, one {{count} call} other {{count} calls}}",
-  "79899db2fdbc8bfa": "{count, plural, one {{count} tool call} other {{count} tool calls}}",
-  "2211d2e7b08cd743": "Every tool this thread ran, including subagents' own"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
 }
