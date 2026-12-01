@@ -121,29 +121,32 @@ export function FetchChannelModelsDialog({
         <DialogPanel>
           <div className="grid gap-3">
             <div className="flex flex-wrap gap-1.5">
-              {channelEntries.map(([id, channel]) => (
-                <Button
-                  key={id}
-                  type="button"
-                  size="xs"
-                  variant={id === selectedChannelId ? "secondary" : "outline"}
-                  disabled={!channel.enabled || loading}
-                  aria-pressed={id === selectedChannelId}
-                  onClick={() => {
-                    setSelectedChannelId(id);
-                    setListing(null);
-                    setPicked(new Set());
-                    setError(null);
-                  }}
-                >
-                  <span
-                    aria-hidden
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: channel.accentColor ?? "var(--input)" }}
-                  />
-                  {channel.displayName}
-                </Button>
-              ))}
+              {channelEntries.map(([id, channel]) => {
+                const selected = id === selectedChannelId;
+                return (
+                  <Button
+                    key={id}
+                    type="button"
+                    size="xs"
+                    variant={selected ? "default" : "outline"}
+                    disabled={!channel.enabled || loading}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setSelectedChannelId(id);
+                      setListing(null);
+                      setPicked(new Set());
+                      setError(null);
+                    }}
+                  >
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: channel.accentColor ?? "var(--input)" }}
+                    />
+                    {channel.displayName}
+                  </Button>
+                );
+              })}
             </div>
             {selectedChannelId === null ? (
               <p className="text-xs text-muted-foreground">

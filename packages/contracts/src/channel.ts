@@ -29,7 +29,14 @@ export const ChannelProtocol = Schema.Literals([
 export type ChannelProtocol = typeof ChannelProtocol.Type;
 
 /** The reasoning levels a channel model offers. Presets only; agents name their own levels. */
-export const ChannelThinkingLevel = Schema.Literals(["none", "low", "medium", "high", "max"]);
+export const ChannelThinkingLevel = Schema.Literals([
+  "none",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
 export type ChannelThinkingLevel = typeof ChannelThinkingLevel.Type;
 
 const ChannelBaseUrl = TrimmedNonEmptyString.check(

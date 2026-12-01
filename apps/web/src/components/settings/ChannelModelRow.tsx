@@ -20,8 +20,13 @@ const THINKING_LEVELS: ReadonlyArray<ChannelThinkingLevel> = [
   "low",
   "medium",
   "high",
+  "xhigh",
   "max",
 ];
+
+/** A row the upstream reported no limits for still needs a context and output budget to run under. */
+const CHANNEL_MODEL_DEFAULT_CONTEXT_WINDOW = 512_000;
+const CHANNEL_MODEL_DEFAULT_MAX_OUTPUT_TOKENS = 128_000;
 
 const parseLimit = (value: string): number | undefined => {
   const trimmed = value.trim();
@@ -60,7 +65,10 @@ export function ChannelModelRow({
   return (
     <div
       data-channel-model-slug={entry.slug}
-      className={cn("rounded-md px-2 py-2 transition-colors hover:bg-muted/30", hidden && "opacity-50")}
+      className={cn(
+        "rounded-md px-2 py-2 transition-colors hover:bg-muted/30",
+        hidden && "opacity-50",
+      )}
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="truncate text-xs text-foreground/90">{entry.modelId}</span>
@@ -144,7 +152,7 @@ export function ChannelModelRow({
               <Toggle
                 key={level}
                 size="xs"
-                variant="outline"
+                variant="outline-selected"
                 pressed={levels.includes(level)}
                 disabled={!canWrite}
                 onPressedChange={() => toggleLevel(level)}
@@ -163,7 +171,10 @@ export function ChannelModelRow({
   );
 }
 
-/** A fetched model turned into this instance's row. Identity is the slug, never the model id. */
+/**
+ * A fetched model turned into this instance's row. Identity is the slug, never the model id. A row
+ * starts with every thinking level and with the limits an upstream that reports none still needs.
+ */
 export function channelModelEntryFromListing(
   channelId: ChannelId,
   model: {
@@ -178,7 +189,8 @@ export function channelModelEntryFromListing(
     modelId: model.id,
     slug: channelModelSlug(model.id, channelId),
     ...(model.name === undefined ? {} : { name: model.name }),
-    ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
-    ...(model.maxOutputTokens === undefined ? {} : { maxOutputTokens: model.maxOutputTokens }),
+    contextWindow: model.contextWindow ?? CHANNEL_MODEL_DEFAULT_CONTEXT_WINDOW,
+    maxOutputTokens: model.maxOutputTokens ?? CHANNEL_MODEL_DEFAULT_MAX_OUTPUT_TOKENS,
+    thinkingLevels: [...THINKING_LEVELS],
   };
 }

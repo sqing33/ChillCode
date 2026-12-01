@@ -1,15 +1,17 @@
-import type {
-  ChannelModelEntry,
-  CustomModelSetting,
+import {
+  type ChannelModelEntry,
+  type CustomModelSetting,
   ProviderDriverKind,
-  ModelCapabilities,
-  RuntimeMode,
-  ServerProvider,
-  ServerProviderAuth,
-  ServerProviderSkill,
-  ServerProviderSlashCommand,
-  ServerProviderModel,
-  ServerProviderUpdateRequiredModel,
+  type ModelCapabilities,
+  type ProviderOptionDescriptor,
+  type RuntimeMode,
+  type SelectProviderOptionDescriptor,
+  type ServerProvider,
+  type ServerProviderAuth,
+  type ServerProviderSkill,
+  type ServerProviderSlashCommand,
+  type ServerProviderModel,
+  type ServerProviderUpdateRequiredModel,
   ServerProviderState,
   ServerProviderUsageLimits,
 } from "@t3tools/contracts";
@@ -208,6 +210,7 @@ export function providerModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting>,
   customModelCapabilities: ModelCapabilities | null,
   channelModels: ReadonlyArray<ChannelModelEntry> = [],
+  channelDriver?: ProviderDriverKind,
 ): ReadonlyArray<ServerProviderModel> {
   const entries = readCustomModelEntries(customModels);
   const channelRows: ServerProviderModel[] = channelModels.map((entry) => ({
@@ -215,7 +218,11 @@ export function providerModelsFromSettings(
     name: entry.name ?? entry.modelId,
     channelId: entry.channelId,
     isCustom: true,
-    capabilities: channelModelCapabilities(entry, customModelCapabilities),
+    capabilities: channelModelCapabilities(
+      entry,
+      customModelCapabilities,
+      channelReasoningControl(channelDriver ?? CODEX_DRIVER_KIND),
+    ),
   }));
   if (entries.length === 0) return [...builtInModels, ...channelRows];
 
@@ -251,35 +258,93 @@ export function providerModelsFromSettings(
 }
 
 /**
- * A channel row's capabilities: the driver's own descriptors, narrowed to the reasoning levels the
- * row allows when the user picked any.
+ * A channel row's capabilities. The agent's own reasoning control is narrowed to the levels the row
+ * allows; a row whose agent offers none keeps its levels as a control of its own, in that agent's
+ * wording, so the picker can still offer what the user chose.
  */
 function channelModelCapabilities(
   entry: ChannelModelEntry,
   fallback: ModelCapabilities | null,
+  reasoning: { readonly id: string; readonly label: string },
 ): ModelCapabilities | null {
   const levels = entry.thinkingLevels;
-  const base = fallback;
-  if (levels === undefined || levels.length === 0) return base;
+  if (levels === undefined || levels.length === 0) return fallback;
   const allowed = new Set<string>(levels);
-  const descriptors = (base?.optionDescriptors ?? []).map((descriptor) =>
-    descriptor.type === "select" && descriptor.role === "reasoning"
-      ? {
-          ...descriptor,
-          options: descriptor.options.filter((option) =>
-            allowed.has(effortLevelId(descriptor.id, option.id)),
-          ),
-        }
-      : descriptor,
-  );
-  return { optionDescriptors: descriptors };
+  const descriptors: ReadonlyArray<ProviderOptionDescriptor> = fallback?.optionDescriptors ?? [];
+  const kept: ProviderOptionDescriptor[] = [];
+  let keepsReasoning = false;
+  for (const descriptor of descriptors) {
+    if (!isReasoningSelect(descriptor)) {
+      kept.push(descriptor);
+      continue;
+    }
+    const options = descriptor.options.filter((option) => allowed.has(effortLevelId(option.id)));
+    // A control left with nothing to choose would show as an empty picker; the row's own replaces it.
+    if (options.length === 0) continue;
+    kept.push({ ...descriptor, options });
+    keepsReasoning = true;
+  }
+  if (keepsReasoning) return { optionDescriptors: kept };
+  return {
+    optionDescriptors: [
+      ...kept,
+      {
+        id: reasoning.id,
+        label: reasoning.label,
+        type: "select",
+        role: "reasoning",
+        options: CHANNEL_THINKING_LEVELS.filter((level) => allowed.has(level)).map((level) => ({
+          id: level as string,
+          label: CHANNEL_THINKING_LEVEL_LABELS[level] ?? level,
+        })),
+      },
+    ],
+  };
 }
 
-/** Channel rows offer the presets `none/low/medium/high/max`; agents name their own levels. */
-function effortLevelId(descriptorId: string, optionId: string): string {
+/** Channel rows offer the presets `none/low/medium/high/xhigh/max`; agents name their own levels. */
+const CHANNEL_THINKING_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
+const CHANNEL_THINKING_LEVEL_LABELS: Readonly<Record<string, string>> = {
+  none: "None",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+};
+const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
+
+/** Reasoning control ids agents use, for the ones that do not mark themselves with `role`. */
+const REASONING_OPTION_IDS: ReadonlySet<string> = new Set([
+  "effort",
+  "reasoningEffort",
+  "reasoning",
+  "reasoning_effort",
+  "thinking",
+  "thinking_level",
+  "thought_level",
+  "variant",
+]);
+
+const isReasoningSelect = (
+  descriptor: ProviderOptionDescriptor,
+): descriptor is SelectProviderOptionDescriptor =>
+  descriptor.type === "select" &&
+  (descriptor.role === "reasoning" || REASONING_OPTION_IDS.has(descriptor.id));
+
+/** The reasoning control an agent names, so a channel row's levels reach that agent's own option. */
+function channelReasoningControl(driver: ProviderDriverKind): {
+  readonly id: string;
+  readonly label: string;
+} {
+  return driver === "codex"
+    ? { id: "reasoningEffort", label: "Reasoning" }
+    : { id: "effort", label: "Reasoning" };
+}
+
+function effortLevelId(optionId: string): string {
   if (optionId === "off" || optionId === "default") return "none";
   if (optionId === "minimal") return "low";
-  if (optionId === "xhigh") return "max";
   return optionId;
 }
 

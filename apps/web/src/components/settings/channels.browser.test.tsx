@@ -15,7 +15,9 @@ vi.mock(import("../../hooks/useSettings"), async (original) => ({
 vi.mock(import("../../state/use-atom-command"), async (original) => {
   // A vi.mock factory cannot close over top-level imports, so the atom is read here.
   const { serverEnvironment } = await import("../../state/server");
-  const byAtom = new Map<unknown, unknown>([[serverEnvironment.listChannelModels, listChannelModels]]);
+  const byAtom = new Map<unknown, unknown>([
+    [serverEnvironment.listChannelModels, listChannelModels],
+  ]);
   return {
     ...(await original()),
     useAtomCommand: ((atom: unknown) => byAtom.get(atom)) as never,
@@ -61,7 +63,10 @@ describe("channels", () => {
     await using screen = await render(
       <ChannelsSettingsSection
         environmentId={environmentId}
-        channels={{ [channelId]: channel, [ChannelId.make("nas-2")]: { ...channel, id: ChannelId.make("nas-2") } }}
+        channels={{
+          [channelId]: channel,
+          [ChannelId.make("nas-2")]: { ...channel, id: ChannelId.make("nas-2") },
+        }}
         channelModels={{}}
         readOnly={false}
       />,
@@ -151,7 +156,14 @@ describe("channels", () => {
       channelModels: {
         [instanceId]: [
           { channelId, modelId: "already-there", slug: "already-there@nas" },
-          { channelId, modelId: "glm-5.3", slug: "glm-5.3@nas", contextWindow: 200000 },
+          {
+            channelId,
+            modelId: "glm-5.3",
+            slug: "glm-5.3@nas",
+            contextWindow: 200000,
+            maxOutputTokens: 128000,
+            thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+          },
         ],
       },
     });
@@ -190,6 +202,11 @@ describe("channels", () => {
     await userEvent.click(screen.getByRole("button", { name: "high thinking for glm-5.3" }));
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ thinkingLevels: ["medium", "high"] }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "xhigh thinking for glm-5.3" }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ thinkingLevels: ["medium", "xhigh"] }),
     );
 
     await userEvent.click(screen.getByRole("switch", { name: "Show glm-5.3 in the model picker" }));

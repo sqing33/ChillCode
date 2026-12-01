@@ -6,6 +6,7 @@ import {
   type ChannelModelEntry,
   type ClaudeSettings,
   type ModelCapabilities,
+  ProviderDriverKind,
   type ServerProvider,
   type ServerProviderModel,
   type ServerProviderSlashCommand,
@@ -83,6 +84,7 @@ import {
 const DEFAULT_CLAUDE_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
+const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 
 function claudeProviderModels(
   builtInModels: ReadonlyArray<ServerProviderModel>,
@@ -94,6 +96,7 @@ function claudeProviderModels(
     customModels,
     DEFAULT_CLAUDE_MODEL_CAPABILITIES,
     channelModels,
+    CLAUDE_DRIVER,
   ).map((model) =>
     model.isCustom ? { ...model, capabilities: withUltracodeToggle(model.capabilities) } : model,
   );

@@ -217,4 +217,43 @@ describe("ChannelBindings.forSelection", () => {
       ),
     ),
   );
+
+  it.effect("binds a default instance that settings never stored", () =>
+    Effect.gen(function* () {
+      const bindings = yield* ChannelBindings.ChannelBindings;
+      const binding = yield* bindings.forSelection({
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: channelModelSlug("glm-5.3", "nas"),
+      });
+      assert.equal(binding?.agentModelId, "glm-5.3");
+      assert.equal(binding?.apiKey, "sk-nas");
+    }).pipe(
+      Effect.provide(
+        Layer.effect(ChannelBindings.ChannelBindings, ChannelBindings.make).pipe(
+          Layer.provide(
+            Layer.succeed(
+              SecretResolver.SecretResolver,
+              SecretResolver.SecretResolver.of({
+                read: () => Effect.succeed([]),
+                label: () => Effect.succeed("fake"),
+                invalidate: () => Effect.void,
+              } as never),
+            ),
+          ),
+          Layer.provide(
+            Layer.succeed(
+              ServerSettings.ServerSettingsService,
+              ServerSettings.ServerSettingsService.of({
+                getSettings: Effect.succeed({
+                  providerInstances: {},
+                  channels: { nas: channel() },
+                  channelModels: { [ProviderInstanceId.make("claudeAgent")]: [model] },
+                } as never),
+              } as never),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 });

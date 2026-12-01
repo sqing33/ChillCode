@@ -1,7 +1,8 @@
 import {
   type Channel,
   type ChannelModelEntry,
-  type ProviderInstanceId,
+  type ProviderDriverKind,
+  ProviderInstanceId,
   parseChannelModelSlug,
   isChannelSecretReference,
 } from "@t3tools/contracts";
@@ -19,6 +20,10 @@ import * as Option from "effect/Option";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
+
+// A driver's default instance is named after the driver, so its id says which driver it is.
+const CLAUDE_AGENT_INSTANCE_ID = ProviderInstanceId.make("claudeAgent");
+const CODEX_INSTANCE_ID = ProviderInstanceId.make("codex");
 
 /** What a selected model needs from its channel, resolved at turn time from live settings. */
 export interface ChannelTurnBinding {
@@ -60,8 +65,15 @@ export const make = Effect.gen(function* () {
     if (parsed === undefined) return undefined;
     const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => undefined));
     if (settings === undefined) return undefined;
-    const instance = settings.providerInstances[input.instanceId];
-    if (instance === undefined || !driverSupportsChannel(instance.driver)) return undefined;
+    // A default instance is absent from `providerInstances` until the user edits it, so an absent
+    // one takes its driver from its id, which is the driver's own kind.
+    const stored = settings.providerInstances[input.instanceId];
+    const driver =
+      stored?.driver ??
+      (input.instanceId === CLAUDE_AGENT_INSTANCE_ID || input.instanceId === CODEX_INSTANCE_ID
+        ? (input.instanceId as unknown as ProviderDriverKind)
+        : undefined);
+    if (driver === undefined || !driverSupportsChannel(driver)) return undefined;
     const model = (settings.channelModels[input.instanceId] ?? []).find(
       (entry) => entry.channelId === parsed.channelId && entry.modelId === parsed.modelId,
     );

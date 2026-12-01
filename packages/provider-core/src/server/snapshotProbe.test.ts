@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import type { ModelCapabilities } from "@t3tools/contracts";
+import { ChannelId, ProviderDriverKind, type ModelCapabilities } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
@@ -96,6 +96,74 @@ describe("providerModelsFromSettings", () => {
 
     expect(models.map((model) => model.slug)).toEqual(["claude-opus-4-8", "opus"]);
     expect(models[1]?.isCustom).toBe(true);
+  });
+
+  it("gives a channel row a reasoning control from the levels it allows", () => {
+    const models = providerModelsFromSettings(
+      [],
+      [],
+      createModelCapabilities({ optionDescriptors: [] }),
+      [
+        {
+          channelId: ChannelId.make("nas"),
+          modelId: "glm-5.3",
+          slug: "glm-5.3@nas",
+          thinkingLevels: ["high", "xhigh"],
+        },
+      ],
+      ProviderDriverKind.make("claudeAgent"),
+    );
+
+    expect(models[0]?.capabilities?.optionDescriptors).toEqual([
+      {
+        id: "effort",
+        label: "Reasoning",
+        type: "select",
+        role: "reasoning",
+        options: [
+          { id: "high", label: "High" },
+          { id: "xhigh", label: "Extra High" },
+        ],
+      },
+    ]);
+  });
+
+  it("narrows the agent's own reasoning control to the levels a channel row allows", () => {
+    const models = providerModelsFromSettings(
+      [],
+      [],
+      createModelCapabilities({
+        optionDescriptors: [
+          {
+            id: "reasoningEffort",
+            label: "Reasoning",
+            type: "select",
+            options: [
+              { id: "medium", label: "Medium" },
+              { id: "high", label: "High" },
+            ],
+          },
+        ],
+      }),
+      [
+        {
+          channelId: ChannelId.make("nas"),
+          modelId: "glm-5.3",
+          slug: "glm-5.3@nas",
+          thinkingLevels: ["medium"],
+        },
+      ],
+      ProviderDriverKind.make("codex"),
+    );
+
+    expect(models[0]?.capabilities?.optionDescriptors).toEqual([
+      {
+        id: "reasoningEffort",
+        label: "Reasoning",
+        type: "select",
+        options: [{ id: "medium", label: "Medium" }],
+      },
+    ]);
   });
 });
 

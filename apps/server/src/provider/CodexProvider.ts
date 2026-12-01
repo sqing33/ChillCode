@@ -32,7 +32,13 @@ import type {
   ServerProviderSkill,
 } from "@t3tools/contracts";
 import {
-  type ChannelModelEntry, PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
+  type ChannelModelEntry,
+  PREFERRED_DEFAULT_CODEX_MODELS,
+  ProviderDriverKind,
+  ServerSettingsError,
+} from "@t3tools/contracts";
+
+const CODEX_DRIVER = ProviderDriverKind.make("codex");
 
 import {
   codexModelFamily,
@@ -478,7 +484,13 @@ function appendCustomCodexModels(
   channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): ReadonlyArray<ServerProviderModel> {
   const fallbackCapabilities = models.find((model) => model.capabilities)?.capabilities ?? null;
-  return providerModelsFromSettings(models, customModels, fallbackCapabilities, channelModels);
+  return providerModelsFromSettings(
+    models,
+    customModels,
+    fallbackCapabilities,
+    channelModels,
+    CODEX_DRIVER,
+  );
 }
 
 function parseCodexSkillsListResponse(
@@ -1160,11 +1172,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     enabled: codexSettings.enabled,
     checkedAt,
     models: pipe(
-      appendCustomCodexModels(
-        snapshot.models ?? [],
-        codexSettings.customModels,
-        channelModels,
-      ),
+      appendCustomCodexModels(snapshot.models ?? [], codexSettings.customModels, channelModels),
       applyPreferredCodexDefaultModel,
       (models) => applyConfiguredCodexServiceTier(models, snapshot.serviceTier),
       (models) => applyConfiguredCodexCyberAccess(models, snapshot),
