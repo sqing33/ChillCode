@@ -2162,6 +2162,7 @@ export function deriveMessagesTimelineRows(
           const latestToolEntry = visibleGroupedEntries.findLast(workLogEntryIsToolLike);
           const singleEntry =
             visibleGroupedEntries.length === 1 ? (visibleGroupedEntries[0] ?? null) : null;
+          // A live call keeps its present-tense label on the header, like the row it replaces.
           const singleSummary =
             singleEntry === null ? null : singleToolCallLabel(singleEntry, resolve);
           nextRows.push({
