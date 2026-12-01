@@ -109,6 +109,8 @@ interface ProviderModelsSectionProps {
   readonly customModels: ReadonlyArray<CustomModelDefinition>;
   readonly canManageCustomModels: boolean;
   readonly canWritePreferences?: boolean;
+  /** False when an ancestor already owns the scroll container, so both model groups share one. */
+  readonly scrollable?: boolean;
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
   readonly modelOrder: ReadonlyArray<string>;
@@ -130,6 +132,7 @@ export function ProviderModelsSection({
   customModels,
   canManageCustomModels,
   canWritePreferences = true,
+  scrollable = true,
   hiddenModels,
   favoriteModels,
   modelOrder,
@@ -349,7 +352,7 @@ export function ProviderModelsSection({
   );
 
   return (
-    <div className="lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+    <div className={cn(scrollable && "lg:flex lg:h-full lg:min-h-0 lg:flex-col")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {showFilter ? (
           <Input
@@ -416,7 +419,10 @@ export function ProviderModelsSection({
       </div>
       <div
         ref={listRef}
-        className="mt-2 -mx-2 max-h-64 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1"
+        className={cn(
+          "mt-2 -mx-2",
+          scrollable && "max-h-64 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1",
+        )}
       >
         {visibleModels.length === 0 ? (
           <p className="px-2 py-2 text-xs text-muted-foreground">

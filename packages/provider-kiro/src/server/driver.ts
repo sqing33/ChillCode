@@ -102,7 +102,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
       enabled,
       binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
     } satisfies KiroSettings;
-    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
+    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<KiroSettings>>({
       resolveMaintenance: () => Effect.succeed(MAINTENANCE),
       getSettings: snapshotSettings.getSettings,

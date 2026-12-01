@@ -112,7 +112,7 @@ export const DshDriver: ProviderDriver<DshSettings, DshDriverEnv> = {
         ? processEnv
         : { ...processEnv, DSH_HOME: effectiveConfig.homePath };
 
-    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
+    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<DshSettings>>({
       resolveMaintenance: () => Effect.succeed(MAINTENANCE),
       getSettings: snapshotSettings.getSettings,

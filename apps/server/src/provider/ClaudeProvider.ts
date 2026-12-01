@@ -3,6 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import {
+  type ChannelModelEntry,
   type ClaudeSettings,
   type ModelCapabilities,
   type ServerProvider,
@@ -86,11 +87,13 @@ const DEFAULT_CLAUDE_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabili
 function claudeProviderModels(
   builtInModels: ReadonlyArray<ServerProviderModel>,
   customModels: ClaudeSettings["customModels"],
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): ReadonlyArray<ServerProviderModel> {
   return providerModelsFromSettings(
     builtInModels,
     customModels,
     DEFAULT_CLAUDE_MODEL_CAPABILITIES,
+    channelModels,
   ).map((model) =>
     model.isCustom ? { ...model, capabilities: withUltracodeToggle(model.capabilities) } : model,
   );
@@ -675,6 +678,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   /** Shared with the adapter so turn events reuse the scoped-bucket names this probe saw. */
   scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>,
   resolveResetCredits?: (version: string) => Effect.Effect<ServerProviderResetCredits | undefined>,
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): Effect.fn.Return<
   ServerProviderDraft,
   never,
@@ -685,6 +689,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const allModels = claudeProviderModels(
     modelCatalog.models.map((entry) => entry.model),
     claudeSettings.customModels,
+    channelModels,
   );
 
   if (!claudeSettings.enabled) {
@@ -795,6 +800,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
         ...claudeReportedModels(modelCatalog, claudeSettings.customModels, capabilities?.models),
       ],
       claudeSettings.customModels,
+      channelModels,
     ),
     capabilities?.effortCapSources ?? [],
   );
@@ -916,11 +922,13 @@ export const makePendingClaudeProvider = Effect.fn("ClaudeProvider.makePendingCl
   function* (
     claudeSettings: ClaudeSettings,
     modelCatalog: ClaudeModelCatalog = BUNDLED_CLAUDE_MODEL_CATALOG,
+    channelModels: ReadonlyArray<ChannelModelEntry> = [],
   ): Effect.fn.Return<ServerProviderDraft> {
     const checkedAt = yield* nowIso;
     const models = claudeProviderModels(
       modelCatalog.models.map((entry) => entry.model),
       claudeSettings.customModels,
+      channelModels,
     );
 
     if (!claudeSettings.enabled) {

@@ -2254,14 +2254,6 @@
   "0bafdf01b3799538": "コミット",
   "2d786f6466f42ba1": "中止",
   "809d74fd98dd8b0f": "機能ブランチをチェックアウトして続行",
-  "88b4d905ceab8dd2": "スターを付けています…",
-  "a3b65ac8567c151f": "スターをありがとうございます!",
-  "eaaab38a83bf32cf": "T3 Code の成長の大きな助けになります。",
-  "627b9319f42ac2d5": "GitHub を開く",
-  "a76da92cec318964": "T3 Code を気に入っていただけましたか？",
-  "7ffe3705e7b0ed0b": "GitHub でスターを付けてお知らせください!",
-  "4c58cf06d9a4496c": "GitHub でスターを付ける",
-  "5bbf199afe39d5e1": "閉じる",
   "6df5a5badc04a75a": "このコンピューターは電源がオフです",
   "ae659281075cedc6": "コンピューターが接続されていません",
   "3ad17519c118edf8": "電源を入れ直すか、別のコンピューターを接続してください。",
@@ -2327,6 +2319,7 @@
   "d95275127354650e": "{label} の権限が変更されました",
   "c87e4484112112e3": "この接続は以前の権限を使用しているため、一部の操作が利用できなくなっている可能性があります。必要な権限を持つ新しいリンクで、もう一度ペアリングしてください。",
   "41ef5fd3a5051f37": "共有とアクセスを開く",
+  "5bbf199afe39d5e1": "閉じる",
   "5f1f54e42cd5b57a": "前のワークツリー",
   "b11375ba00e506b5": "{name} をクローンしています",
   "00ad8aeed0a6c461": "キャンセル",
@@ -8006,6 +7999,78 @@
     "からショートカットを削除してください。"
   ],
   "4bf700ad94c0c486": "ショートカットを追加しました",
+  "3244473b68afb752": "NAS · MiniMax",
+  "8a27ad822c26ccf7": "Stored key, enter a new value to replace",
+  "86c0a967441db3be": "Use accent color {color}",
+  "a973feb98f1e3428": "Enable channel",
+  "51a554c7b218b79f": "Edit channel",
+  "2e6c75d9a13ca039": "New channel",
+  "e3d63aeebbde6dfd": "A channel stores an endpoint and a credential. Models are picked separately and bound to the channel.",
+  "ee21fef822c4f18b": "表示名",
+  "82fe9bab67114f9d": "Decides the model-list endpoint and the injected variables.",
+  "6a02be240757bb65": "Key field",
+  "be7228e656f3163b": "Which environment variable carries the key.",
+  "c732b08a5fa8c3d7": "ベース URL",
+  "5325c26cf217667c": "API Key",
+  "09455633d6d8eb3a": "アクセントカラー",
+  "a64cd4ce499fb678": "有効",
+  "91157a082e2087ad": "Create channel",
+  "3a7529fa3d46d68d": "Show {model} in the model picker",
+  "651cb409bda342a8": "Remove {model}",
+  "e2bb27f565850657": "Max input tokens for {model}",
+  "fbce7c42e7e8e1cf": "Max output tokens for {model}",
+  "9f45b330f6e0a2c3": "{level} thinking for {model}",
+  "46f8dfd04a4515ed": "Max input",
+  "87dbbb5fafb1cf11": "Max output",
+  "87f3ee97f5d740f9": "Thinking levels",
+  "bb3e32ee13288db5": "never fetched",
+  "2dc900266c9c6924": "fetched {time}",
+  "5e5edba5f90057ef": "No channels configured.",
+  "7e9a78dac8a723af": "Enable {channel}",
+  "e721abdf963be57c": "Edit {channel}",
+  "df4424a20bc05c6b": "Remove {channel}",
+  "0373810ac12fed74": [
+    "fetched",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "ago"
+  ],
+  "bdcba3cccdb642ae": [
+    "A channel defines an endpoint and a credential; models are fetched from a channel and bound to it. It is injected only into processes T3 launches, and never writes",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "~/.claude"
+    },
+    " or",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "~/.codex"
+    },
+    "."
+  ],
+  "a3538ba5ca802bd7": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " を削除しますか？"
+  ],
+  "4a898179a037f117": "The saved endpoint and its credential are removed from this environment. Models bound to it stay listed but stop reaching the upstream.",
+  "111a44209dc6e701": "削除",
   "bcdea6ebe1a65e63": "接続する ChatGPT アカウント",
   "b0f535667fb1e651": "ChatGPT に再接続",
   "0060cf3253f851c6": "OpenAI では、ここで選択したアカウントでサインインしてください。",
@@ -8390,7 +8455,6 @@
   "d4703b165d6e7c97": "カスタム…",
   "a3ff891f04a7a07f": "選択肢",
   "0eef76cf8ecee457": "選択肢を追加",
-  "ee21fef822c4f18b": "表示名",
   "7ea2b2ddea55aa92": "入力欄に表示するオプション",
   "b1137657751dd7f0": "コピー元…",
   "5bcce79726ce6ad8": "カスタムオプションはありません。入力欄はプロバイダーのデフォルトオプションを使用します。",
@@ -8752,6 +8816,26 @@
   "7ee376c7db73ab57": "リンク日時",
   "e9f7a62ecd609a46": "最終到達",
   "70bae47e93a2f207": "エラー全体を表示",
+  "d72d695ec7cabd2a": "Could not fetch models from this channel.",
+  "fe0f3212ce82fdc4": "{tokens}k context",
+  "1860d10048845142": "Select models to add",
+  "ef7c6e0230ef62f4": "Add {count, plural, one {{count} model} other {{count} models}}",
+  "4349dc4c504bcf49": "Add models",
+  "e80959b75a710cf6": "Fetch models from a channel",
+  "03b69d0cfcc7b302": [
+    "Pick a channel, fetch its model list, then choose which models to add to",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Each added model remembers the channel it came from."
+  ],
+  "3dc33abe3a41ce9a": "Enable a channel first, then fetch its models.",
+  "d55f486ad8964dac": "Fetch models",
+  "e6e56c5b3c45513d": "This channel returned no models.",
+  "53fd6f1a8ec47a28": "Already added",
   "e4099af6d85770ff": "「{font}」は等幅フォントではありません",
   "a8448493d83279e2": "コードとターミナルには固定幅フォントが必要なため、現在のフォントを維持しました。",
   "e8622c39abe68f9d": "デフォルト",
@@ -9329,7 +9413,6 @@
   "e749b8ba2ff18f8f": "{name} をプロジェクトに追加",
   "6d08f0285e2bbf34": "フォルダーを追加",
   "b7820a37d8ff1918": "このフォルダー内のリポジトリは、そこに置かれた時点でプロジェクトの一部になります。別の場所にあるリポジトリを取り込むには、フォルダーを追加してください。",
-  "111a44209dc6e701": "削除",
   "daafb41c2b3c066f": "ワークスペースファイルに記載",
   "2c5c798252f91fdc": "追加",
   "7e4d1ce9725c2327": "このプロジェクトのマシン上の任意の場所にあるリポジトリまたはフォルダーを追跡します。",
@@ -9415,7 +9498,6 @@
   "6dfc513ab89edf28": "色を追加",
   "b6475c221b0fa725": "アクセントカラーを変更",
   "68f5659ea150ca22": "色をクリア",
-  "09455633d6d8eb3a": "アクセントカラー",
   "10b231df80936899": "プロバイダーのリンクを開けませんでした。",
   "e1fc1080e7443320": "サインイン用のターミナルを読み込めませんでした。キャンセルしてサインインをやり直してください。",
   "a67036b21929fcd5": "プロバイダーのサインイン用ターミナル",
@@ -9545,6 +9627,13 @@
     " を使用していますが、このビルドでは利用できません。設定は保持されます。"
   ],
   "b534d4cd528ede39": "モデルの設定とカスタムモデルは選択した環境に保存され、接続されているデバイス間で共有されます。",
+  "5f7c103460f1f65f": "Channel models",
+  "74759b199de4fd09": "channel",
+  "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
+  "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
+  "a8d3094e7789aadd": "Agent models",
+  "1edc27d83d60b904": "agent",
+  "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
   "caaef21e8722857d": "高速モード",
   "a860db2b1bb3aa31": "推論なし",
   "3b67fce5df949e14": "モデルのスラッグを入力してください。",
@@ -9613,6 +9702,9 @@
   "b7e33c69bf8a50d0": "空欄にすると、必要に応じて T3 Code がサーバーを起動します。",
   "ed42d531a626ffe4": "ホストに別途保存されます。",
   "41bf44b0cfbc4394": "Pi コーディングエージェントのバイナリのパスです。",
+  "508ea94a0b7fdd3b": "Runtime",
+  "804e917e0c56d53f": "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+  "b76eb1b824a2d155": "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
   "af059d908bee1496": "セッション開始時に pi --mode rpc に渡す追加の CLI 引数です。",
   "3770de9ed9b3c704": "1 つのリポジトリ、プロジェクト、またはワークスペースに限定されます。その項目の Bitbucket 設定で作成してください。",
   "70752f3aba4894ff": "アクセストークンの代わりに API トークンを使用します。",
@@ -10088,7 +10180,6 @@
   "aceef99b454c3fd2": "実行時刻",
   "06c1387ed52a09c7": "毎週",
   "c252355a8f2e8f2d": "実行間隔",
-  "a64cd4ce499fb678": "有効",
   "a8fad08ceff4e04f": "無効にしたタスクは保存されたままですが、実行されません。",
   "af3bf76ebab013ff": "保存済みのシークレットです。置き換えるには新しい値を入力してください",
   "6d5cbb6a55929e77": "未設定",
@@ -10137,14 +10228,6 @@
   ],
   "13d4f258e93f1dc1": "プロバイダー変数の読み取り元となるシークレットプロバイダーを管理するには、環境に接続してください。",
   "88466f5a03be2419": "環境全体の設定です。変更するには環境を選択してください。",
-  "a3538ba5ca802bd7": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " を削除しますか？"
-  ],
   "0d5b3b39f92c04e4": "プロバイダーを削除",
   "c52bdbe39649742c": [
     {
@@ -11409,7 +11492,6 @@
     " に保存されている API キーを削除します。このテキスト生成を使うよう設定されているものは、テキスト生成モデルにフォールバックします。"
   ],
   "2e487089c231536b": "サービス",
-  "c732b08a5fa8c3d7": "ベース URL",
   "3953d1cccd71ab7e": "名前 (省略可能)",
   "304d6712ac5d3a89": [
     {
@@ -12114,6 +12196,8 @@
   "dd95128501e22145": "キャプチャの点滅",
   "9f5280c955132ee1": "キャプチャのアニメーション",
   "f8d32e19131fd5b3": "エージェント CLI Codex Claude Cursor Grok fx Kiro OpenCode Antigravity Google サインイン サインアウト インストール サブスクリプション インスタンス 認証 API キー モデル 構成 バイナリ パス 構成ディレクトリ CODEX_HOME シャドウホーム エンドポイント 引数 環境変数 表示名 アクセントカラー カスタム お気に入り 非表示 自動圧縮 ネイティブセッション インポート 再開 agents",
+  "7deb4c3af0b03198": "Channels",
+  "846f796c7d211eca": "channel endpoint base url protocol api key anthropic openai gemini upstream proxy models fetch token auth",
   "ad371af21e5b4b01": "使用量のプロバイダー",
   "9d9d31a4f3d5ff69": "使用量 ソース CLIProxyAPI CLI プロキシ ハブ クォータ サブスクリプション 上限 管理キー 追加 削除 usage sources",
   "d65fa0946585b245": "テキスト生成",

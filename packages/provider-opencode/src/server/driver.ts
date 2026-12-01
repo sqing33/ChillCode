@@ -738,7 +738,7 @@ export const OpenCodeDriver: ProviderDriver<
           )
         : Effect.void;
 
-    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
+    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<OpenCodeSettings>>({
       resolveMaintenance,
       getSettings: snapshotSettings.getSettings,

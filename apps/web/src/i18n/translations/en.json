@@ -2256,14 +2256,6 @@
   "0bafdf01b3799538": "Commit",
   "2d786f6466f42ba1": "Abort",
   "809d74fd98dd8b0f": "Check out feature branch & continue",
-  "88b4d905ceab8dd2": "Starring…",
-  "a3b65ac8567c151f": "Thanks for the star!",
-  "eaaab38a83bf32cf": "It really helps T3 Code grow.",
-  "627b9319f42ac2d5": "Open GitHub",
-  "a76da92cec318964": "Enjoying T3 Code?",
-  "7ffe3705e7b0ed0b": "Give us a star on GitHub to let us know!",
-  "4c58cf06d9a4496c": "Star on GitHub",
-  "5bbf199afe39d5e1": "Dismiss",
   "6df5a5badc04a75a": "This computer is off",
   "ae659281075cedc6": "No computer connected",
   "3ad17519c118edf8": "Turn it back on, or connect a different computer.",
@@ -2329,6 +2321,7 @@
   "d95275127354650e": "Permissions have changed for {label}",
   "c87e4484112112e3": "This connection still uses the old permissions, so some actions may no longer be available. Pair again using a new link with the permissions you need.",
   "41ef5fd3a5051f37": "Open Sharing & access",
+  "5bbf199afe39d5e1": "Dismiss",
   "5f1f54e42cd5b57a": "Previous worktree",
   "b11375ba00e506b5": "Cloning {name}",
   "00ad8aeed0a6c461": "Cancel",
@@ -8051,6 +8044,79 @@
     "to free up the keys."
   ],
   "4bf700ad94c0c486": "I've added the shortcut",
+  "3244473b68afb752": "NAS · MiniMax",
+  "8a27ad822c26ccf7": "Stored key, enter a new value to replace",
+  "86c0a967441db3be": "Use accent color {color}",
+  "a973feb98f1e3428": "Enable channel",
+  "51a554c7b218b79f": "Edit channel",
+  "2e6c75d9a13ca039": "New channel",
+  "e3d63aeebbde6dfd": "A channel stores an endpoint and a credential. Models are picked separately and bound to the channel.",
+  "ee21fef822c4f18b": "Display name",
+  "82fe9bab67114f9d": "Decides the model-list endpoint and the injected variables.",
+  "6a02be240757bb65": "Key field",
+  "be7228e656f3163b": "Which environment variable carries the key.",
+  "c732b08a5fa8c3d7": "Base URL",
+  "5325c26cf217667c": "API Key",
+  "09455633d6d8eb3a": "Accent color",
+  "a64cd4ce499fb678": "Enabled",
+  "91157a082e2087ad": "Create channel",
+  "3a7529fa3d46d68d": "Show {model} in the model picker",
+  "651cb409bda342a8": "Remove {model}",
+  "e2bb27f565850657": "Max input tokens for {model}",
+  "fbce7c42e7e8e1cf": "Max output tokens for {model}",
+  "9f45b330f6e0a2c3": "{level} thinking for {model}",
+  "46f8dfd04a4515ed": "Max input",
+  "87dbbb5fafb1cf11": "Max output",
+  "87f3ee97f5d740f9": "Thinking levels",
+  "bb3e32ee13288db5": "never fetched",
+  "2dc900266c9c6924": "fetched {time}",
+  "5e5edba5f90057ef": "No channels configured.",
+  "7e9a78dac8a723af": "Enable {channel}",
+  "e721abdf963be57c": "Edit {channel}",
+  "df4424a20bc05c6b": "Remove {channel}",
+  "0373810ac12fed74": [
+    "fetched",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "ago"
+  ],
+  "bdcba3cccdb642ae": [
+    "A channel defines an endpoint and a credential; models are fetched from a channel and bound to it. It is injected only into processes T3 launches, and never writes",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "~/.claude"
+    },
+    " or",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "~/.codex"
+    },
+    "."
+  ],
+  "a3538ba5ca802bd7": [
+    "Remove ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "?"
+  ],
+  "4a898179a037f117": "The saved endpoint and its credential are removed from this environment. Models bound to it stay listed but stop reaching the upstream.",
+  "111a44209dc6e701": "Remove",
   "bcdea6ebe1a65e63": "ChatGPT account to connect",
   "b0f535667fb1e651": "Reconnect ChatGPT",
   "0060cf3253f851c6": "On OpenAI, sign in with the account you choose here.",
@@ -8438,7 +8504,6 @@
   "d4703b165d6e7c97": "Custom…",
   "a3ff891f04a7a07f": "Choices",
   "0eef76cf8ecee457": "Add choice",
-  "ee21fef822c4f18b": "Display name",
   "7ea2b2ddea55aa92": "Options shown in the composer",
   "b1137657751dd7f0": "Copy from…",
   "5bcce79726ce6ad8": "No custom options. The composer uses the provider's default options.",
@@ -8805,6 +8870,26 @@
   "7ee376c7db73ab57": "Linked",
   "e9f7a62ecd609a46": "Last reached",
   "70bae47e93a2f207": "Show full error",
+  "d72d695ec7cabd2a": "Could not fetch models from this channel.",
+  "fe0f3212ce82fdc4": "{tokens}k context",
+  "1860d10048845142": "Select models to add",
+  "ef7c6e0230ef62f4": "Add {count, plural, one {{count} model} other {{count} models}}",
+  "4349dc4c504bcf49": "Add models",
+  "e80959b75a710cf6": "Fetch models from a channel",
+  "03b69d0cfcc7b302": [
+    "Pick a channel, fetch its model list, then choose which models to add to",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Each added model remembers the channel it came from."
+  ],
+  "3dc33abe3a41ce9a": "Enable a channel first, then fetch its models.",
+  "d55f486ad8964dac": "Fetch models",
+  "e6e56c5b3c45513d": "This channel returned no models.",
+  "53fd6f1a8ec47a28": "Already added",
   "e4099af6d85770ff": "\"{font}\" isn't monospace",
   "a8448493d83279e2": "Code and terminal need a fixed-width font, so the current font was kept.",
   "e8622c39abe68f9d": "default",
@@ -9382,7 +9467,6 @@
   "e749b8ba2ff18f8f": "Add {name} to the project",
   "6d08f0285e2bbf34": "Add folder",
   "b7820a37d8ff1918": "Repositories inside this folder are part of the project as soon as they are there. Add a folder to bring in one from somewhere else.",
-  "111a44209dc6e701": "Remove",
   "daafb41c2b3c066f": "In workspace file",
   "2c5c798252f91fdc": "Add",
   "7e4d1ce9725c2327": "Track a repository or folder anywhere on this project's machine.",
@@ -9467,7 +9551,6 @@
   "6dfc513ab89edf28": "Add color",
   "b6475c221b0fa725": "Change accent color",
   "68f5659ea150ca22": "Clear color",
-  "09455633d6d8eb3a": "Accent color",
   "10b231df80936899": "Could not open the provider link.",
   "e1fc1080e7443320": "Could not load the sign-in terminal. Cancel and retry sign-in.",
   "a67036b21929fcd5": "Provider sign-in terminal",
@@ -9597,6 +9680,13 @@
     ", which is not available in this build. Its configuration is preserved."
   ],
   "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
+  "5f7c103460f1f65f": "Channel models",
+  "74759b199de4fd09": "channel",
+  "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
+  "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
+  "a8d3094e7789aadd": "Agent models",
+  "1edc27d83d60b904": "agent",
+  "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
   "caaef21e8722857d": "Fast mode",
   "a860db2b1bb3aa31": "No reasoning",
   "3b67fce5df949e14": "Enter a model slug.",
@@ -9665,6 +9755,9 @@
   "b7e33c69bf8a50d0": "Leave blank to let T3 Code spawn the server when needed.",
   "ed42d531a626ffe4": "Stored separately on the host.",
   "41bf44b0cfbc4394": "Path to the Pi coding agent binary.",
+  "508ea94a0b7fdd3b": "Runtime",
+  "804e917e0c56d53f": "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+  "b76eb1b824a2d155": "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
   "af059d908bee1496": "Additional CLI arguments passed to pi --mode rpc on session start.",
   "3770de9ed9b3c704": "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.",
   "70752f3aba4894ff": "With an API token instead of an access token.",
@@ -10143,7 +10236,6 @@
   "aceef99b454c3fd2": "Run at",
   "06c1387ed52a09c7": "on",
   "c252355a8f2e8f2d": "Run every",
-  "a64cd4ce499fb678": "Enabled",
   "a8fad08ceff4e04f": "Disabled tasks stay saved but do not run.",
   "af3bf76ebab013ff": "Stored secret, enter a new value to replace",
   "6d5cbb6a55929e77": "Not set",
@@ -10193,15 +10285,6 @@
   ],
   "13d4f258e93f1dc1": "Connect an environment to manage the secret providers its provider variables read from.",
   "88466f5a03be2419": "Environment-wide setting. Select an environment to change it.",
-  "a3538ba5ca802bd7": [
-    "Remove ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "?"
-  ],
   "0d5b3b39f92c04e4": "Remove provider",
   "c52bdbe39649742c": [
     "Nothing reads from ",
@@ -11469,7 +11552,6 @@
     ". Anything set to use this generator falls back to the text generation model."
   ],
   "2e487089c231536b": "Service",
-  "c732b08a5fa8c3d7": "Base URL",
   "3953d1cccd71ab7e": "Name (optional)",
   "304d6712ac5d3a89": [
     {
@@ -12174,6 +12256,8 @@
   "dd95128501e22145": "Capture flash",
   "9f5280c955132ee1": "Capture animations",
   "f8d32e19131fd5b3": "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+  "7deb4c3af0b03198": "Channels",
+  "846f796c7d211eca": "channel endpoint base url protocol api key anthropic openai gemini upstream proxy models fetch token auth",
   "ad371af21e5b4b01": "Usage providers",
   "9d9d31a4f3d5ff69": "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
   "d65fa0946585b245": "Text generators",

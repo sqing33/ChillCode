@@ -1136,6 +1136,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "channels",
+    title: msg("Channels"),
+    to: "/settings/providers",
+    searchTerms: [
+      msg(
+        "channel endpoint base url protocol api key anthropic openai gemini upstream proxy models fetch token auth",
+      ),
+    ],
+    providerSettingsOnly: true,
+  },
+  {
     id: "usage-providers",
     title: msg("Usage providers"),
     to: "/settings/providers",

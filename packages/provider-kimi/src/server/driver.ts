@@ -113,7 +113,7 @@ export const KimiDriver: ProviderDriver<KimiSettings, KimiDriverEnv> = {
       homePath: expandHomePath(config.homePath, homeDirectory),
     } satisfies KimiSettings;
 
-    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
+    const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<KimiSettings>>({
       resolveMaintenance: () => Effect.succeed(MAINTENANCE),
       getSettings: snapshotSettings.getSettings,

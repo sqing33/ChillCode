@@ -419,6 +419,7 @@ import {
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import { ChannelModelListError, ChannelModelListing, ListChannelModelsInput } from "./channel.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -643,6 +644,7 @@ export const WS_METHODS = {
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
+  serverListChannelModels: "server.listChannelModels",
   serverTranslateReasoning: "server.translateReasoning",
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
@@ -1192,6 +1194,12 @@ const WsServerListTextGeneratorModelsRpc = Rpc.make(WS_METHODS.serverListTextGen
   payload: ListTextGeneratorModelsInput,
   success: ListTextGeneratorModelsResult,
   error: Schema.Union([TextGeneratorError, EnvironmentAuthorizationError]),
+});
+
+const WsServerListChannelModelsRpc = Rpc.make(WS_METHODS.serverListChannelModels, {
+  payload: ListChannelModelsInput,
+  success: ChannelModelListing,
+  error: Schema.Union([ChannelModelListError, EnvironmentAuthorizationError]),
 });
 
 /** One prose batch from a reasoning block. Code, paths and commands are never sent; see the service. */
@@ -2618,6 +2626,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRetryResourceTelemetryRpc,
   WsServerCheckOtlpEndpointRpc,
   WsServerListTextGeneratorModelsRpc,
+  WsServerListChannelModelsRpc,
   WsServerTranslateReasoningRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
