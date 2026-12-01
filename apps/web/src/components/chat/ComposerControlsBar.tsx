@@ -263,11 +263,11 @@ export function ComposerControlsBar(props: {
       ? draftT3InstructionsEnabled
       : activeThread?.t3InstructionsEnabled !== false;
   const t3PromptsStateLabel = t3InstructionsEnabled
-    ? gt("Chill Code 工具注入 on", {
+    ? gt("Chill Code tool injection on", {
         $context:
           "Composer chip tooltip and accessible label while Chill Code's injected prompts and tools are on",
       })
-    : gt("Chill Code 工具注入 off", {
+    : gt("Chill Code tool injection off", {
         $context:
           "Composer chip tooltip and accessible label while Chill Code's injected prompts and tools are off",
       });
@@ -297,7 +297,7 @@ export function ComposerControlsBar(props: {
         >
           <ComposerControlIcon icon={FileTextIcon} size={controlSize} />
           <span data-composer-control-label>
-            {gt("Chill Code 工具注入", {
+            {gt("Chill Code tool injection", {
               $context:
                 "Composer chip that toggles Chill Code's injected prompts and tools for this thread",
             })}

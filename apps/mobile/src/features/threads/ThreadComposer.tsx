@@ -735,7 +735,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     <ComposerInlineControl
       size={usesLargeControls ? "large" : "regular"}
       icon="text.bubble"
-      label={gt("Chill Code 工具注入", {
+      label={gt("Chill Code tool injection", {
         $context: "Composer toggle that turns off Chill Code prompt and tool injection",
       })}
       selected={t3InstructionsEnabled}
