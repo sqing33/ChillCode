@@ -64,6 +64,7 @@ import {
   accumulateMiniMaxUsage,
   emptyMiniMaxUsageAccumulator,
   toMiniMaxTurnTokenUsage,
+  toMiniMaxTurnTokenUsageTotals,
   type MiniMaxUsageAccumulator,
 } from "./usage.ts";
 
@@ -369,6 +370,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: settled });
         }
         const tokenUsage = toMiniMaxTurnTokenUsage(turn.usage);
+        const turnTokenUsage = toMiniMaxTurnTokenUsageTotals(turn.usage);
         yield* emit({
           type: "provider_turn.updated",
           driver: MINIMAX_PROVIDER,
@@ -377,9 +379,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             ...turn.providerTurn,
             status: failure === null ? status : "failed",
             completedAt: at,
-            // Without this the thread details panel has no context window and no
-            // token totals: both are derived from the turn's token usage.
+            // Without these the thread details panel has no context window and no
+            // token totals: the context row reads `tokenUsage`, the input / cache /
+            // output / speed rows read `turnTokenUsage`.
             ...(tokenUsage === null ? {} : { tokenUsage }),
+            ...(turnTokenUsage === null ? {} : { turnTokenUsage }),
           },
         });
         for (const [requestId, entry] of pending) {

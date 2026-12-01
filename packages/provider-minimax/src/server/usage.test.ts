@@ -4,6 +4,7 @@ import {
   accumulateMiniMaxUsage,
   emptyMiniMaxUsageAccumulator,
   toMiniMaxTurnTokenUsage,
+  toMiniMaxTurnTokenUsageTotals,
 } from "./usage.ts";
 
 const AT = "2026-12-01T03:00:00.000Z";
@@ -28,6 +29,41 @@ const TELEMETRY = {
   providerTokens: 44607,
 };
 
+/** A real `agent_message` frame, with usage nested one level down. */
+const AGENT_MESSAGE = {
+  msg_id: "79226ab9-05d5-45c5-83f7-9a936c088c5a",
+  turn_id: "turn-1",
+  role: "assistant",
+  msg_type: 1,
+  msg_content: "Hi!",
+  finish_reason: "stop",
+  usage: {
+    total_tokens: 44360,
+    context_window: 512000,
+    input_tokens: 44154,
+    output_tokens: 19,
+    cache_read: 187,
+    decode_duration_ms: 462,
+    request_duration_ms: 2345,
+  },
+  context_usage: {
+    contextWindowTokens: 512000,
+    usedTokens: 44362,
+    totalCountSource: "PROVIDER_USAGE_ANCHORED",
+    components: [
+      { kind: "SYSTEM_PROMPT", tokens: 2084 },
+      { kind: "MESSAGES", tokens: 935 },
+    ],
+  },
+  context_usage_telemetry: {
+    trigger: "terminal",
+    turnId: "turn-1",
+    model: "MiniMax-M3.1-Flash",
+    localTokens: 43550,
+    providerTokens: 44360,
+  },
+};
+
 describe("accumulateMiniMaxUsage", () => {
   it("reads the completion chunk's usage", () => {
     const usage = accumulateMiniMaxUsage(
@@ -42,8 +78,25 @@ describe("accumulateMiniMaxUsage", () => {
       inputTokens: 44351,
       outputTokens: 12,
       cachedInputTokens: 256,
+      decodeDurationMs: 217,
+      requestDurationMs: 2569,
       updatedAt: AT,
     });
+  });
+
+  it("reads usage nested under agent_message, the shape the prompt stream uses", () => {
+    const usage = accumulateMiniMaxUsage(
+      emptyMiniMaxUsageAccumulator(),
+      { type: 2, agent_message: AGENT_MESSAGE },
+      AT,
+    );
+    expect(usage.inputTokens).toBe(44154);
+    expect(usage.outputTokens).toBe(19);
+    expect(usage.cachedInputTokens).toBe(187);
+    expect(usage.contextWindow).toBe(512000);
+    // context_usage.usedTokens is the anchored figure and wins over total_tokens.
+    expect(usage.providerTokens).toBe(44362);
+    expect(usage.localTokens).toBe(43550);
   });
 
   it("reads context_usage_telemetry", () => {
@@ -130,5 +183,50 @@ describe("toMiniMaxTurnTokenUsage", () => {
 
   it("reports nothing for a turn that never reported usage", () => {
     expect(toMiniMaxTurnTokenUsage(emptyMiniMaxUsageAccumulator())).toBeNull();
+  });
+});
+
+describe("toMiniMaxTurnTokenUsageTotals", () => {
+  it("fills the rows the details panel sums", () => {
+    const totals = toMiniMaxTurnTokenUsageTotals(
+      accumulateMiniMaxUsage(emptyMiniMaxUsageAccumulator(), { type: 2, agent_message: AGENT_MESSAGE }, AT),
+    );
+    expect(totals).toEqual({
+      usageScope: "main_agent",
+      hasSubagents: false,
+      cachedInputTokens: 187,
+      timing: { generationMs: 462, firstTokenMs: 1883 },
+      usageStatus: "complete",
+      inputTokens: 44154,
+      outputTokens: 19,
+    });
+  });
+
+  it("stays partial when a token count is missing", () => {
+    const totals = toMiniMaxTurnTokenUsageTotals(
+      accumulateMiniMaxUsage(
+        emptyMiniMaxUsageAccumulator(),
+        { usage: { total_tokens: 100, input_tokens: 90 } },
+        AT,
+      ),
+    );
+    expect(totals?.usageStatus).toBe("partial");
+    expect(totals?.inputTokens).toBe(90);
+    expect(totals?.outputTokens).toBeUndefined();
+  });
+
+  it("omits timing when no duration was reported", () => {
+    const totals = toMiniMaxTurnTokenUsageTotals(
+      accumulateMiniMaxUsage(
+        emptyMiniMaxUsageAccumulator(),
+        { usage: { total_tokens: 100, input_tokens: 90, output_tokens: 10 } },
+        AT,
+      ),
+    );
+    expect(totals).not.toHaveProperty("timing");
+  });
+
+  it("reports nothing for a turn that never reported usage", () => {
+    expect(toMiniMaxTurnTokenUsageTotals(emptyMiniMaxUsageAccumulator())).toBeNull();
   });
 });
