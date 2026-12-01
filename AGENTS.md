@@ -64,8 +64,18 @@ The most common defect in this repo is a change that works on the path you teste
 - **Contracts.** Wire changes go in `packages/contracts` so server, web, mobile, and desktop follow.
 - **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel; multi-device and multi-environment.
-- **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`). See [14_i18n.md](docs/internals/14_i18n.md).
+- **Languages.** Every user-facing string is wrapped and translated, not merely extracted. See [Languages and translations](#languages-and-translations).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
+
+## Languages and translations
+
+Every user-facing string is wrapped with `gt-react` (`<T>`, `gt()` or `msg()`) as [14_i18n.md](docs/internals/14_i18n.md) describes, and the strings on a shipped screen are translated. English placeholders showing up in a translated locale are an i18n bug, not a follow-up.
+
+- `vp run i18n:generate` only writes missing keys into each catalog with the English text as the value. That is extraction, not translation, and `vp run i18n:check` proves key sync, never that a value was written.
+- After generating, hand-translate every key you added or changed in `apps/web/src/i18n/translations/zh.json` (and the `apps/desktop` catalog when the copy lives in its main process). Never edit `en.json` by hand. Leave `apps/mobile` catalogs alone — mobile is read-only here.
+- Translate whole sentences, keep `{variables}` and plural branches intact, and keep product names, model ids, commands, paths, URLs, and identifiers such as `token`, `CPU`, `PID` in English inside the Chinese sentence.
+- Search terms (`searchTerms`) are copy too: add the Chinese words a user would type next to the identifiers.
+- New settings sections are the usual offender — fully wrapped, still English because nobody replaced the generated placeholders. Before handing back, `git diff` the catalog and confirm values changed, not just that keys were added.
 
 ## Dev servers and test data
 
