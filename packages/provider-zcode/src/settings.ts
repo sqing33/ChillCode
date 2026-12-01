@@ -19,6 +19,12 @@ import * as Schema from "effect/Schema";
  */
 export const ZCODE_DEFAULT_PROVIDER_ID = "new-provider";
 
+/**
+ * ZCode rejects a model selection whose registry entry declares reasoning
+ * levels unless one is named. `max` is what its own config uses.
+ */
+export const ZCODE_DEFAULT_REASONING_LEVEL = "max";
+
 export const ZCodeSettings = makeProviderSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(

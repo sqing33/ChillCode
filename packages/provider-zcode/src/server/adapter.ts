@@ -44,7 +44,11 @@ import {
   settleStreamingTurnItemNode,
 } from "@t3tools/provider-core/server/streamingTurnItems";
 
-import { ZCodeSettings, ZCODE_DEFAULT_PROVIDER_ID } from "../settings.ts";
+import {
+  ZCodeSettings,
+  ZCODE_DEFAULT_PROVIDER_ID,
+  ZCODE_DEFAULT_REASONING_LEVEL,
+} from "../settings.ts";
 import {
   makeZCodeConnection,
   type ZCodeClientResponder,
@@ -973,7 +977,13 @@ export const makeZCodeAdapterV2 = Effect.fn("makeZCodeAdapterV2")(function* (
             .request("session/setModel", {
               sessionId: nativeSessionId,
               // The schema takes a `model` object with both fields required.
-              model: { providerId, modelId: args.modelSelection.model },
+              model: {
+                providerId,
+                modelId: args.modelSelection.model,
+                // ZCode rejects a selection whose model declares reasoning
+                // levels without naming one; it has no default to fall back to.
+                options: { reasoningLevel: ZCODE_DEFAULT_REASONING_LEVEL },
+              },
             })
             .pipe(
               Effect.mapError((cause) => protocolError("ZCode rejected the model", cause)),
