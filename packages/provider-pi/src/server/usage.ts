@@ -13,8 +13,9 @@ import {
   type UsageRecord,
 } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import type { PiSettings } from "../settings.ts";
+import type { PiRuntime, PiSettings } from "../settings.ts";
 import { PI_ARGUMENTS_WITH_VALUES, resolvePiLaunchArgs } from "./mcpInjection.ts";
+import { PI_RUNTIME_PROFILES } from "./runtimes.ts";
 
 const PiScanState = Schema.Struct({ sessionId: Schema.mutableKey(Schema.String) });
 const Usage = Schema.Struct({
@@ -144,7 +145,7 @@ export const piUsageReader: ProviderUsageReader<PiSettings, Path.Path> = {
       ...(launchDir !== undefined && path.isAbsolute(launchDir)
         ? [{ dir: path.resolve(launchDir) }]
         : []),
-      { dir: resolvePiSessionsDir(environment, launchHome, path) },
+      { dir: resolvePiSessionsDir(environment, launchHome, path, config?.runtime ?? "pi") },
     ];
   }),
 };
@@ -171,17 +172,20 @@ export function piHome(
   return (platform === "win32" ? environment.USERPROFILE : environment.HOME) || hostHome;
 }
 
-/** Where Pi stores session JSONL files for a provider environment, matching Pi's own lookup. */
+/** Where a Pi-protocol runtime stores session JSONL files, matching its own lookup. */
 export function resolvePiSessionsDir(
   environment: NodeJS.ProcessEnv,
   home: string,
   path: Path.Path,
+  runtime: PiRuntime = "pi",
 ): string {
   const sessionDir = environment.PI_CODING_AGENT_SESSION_DIR?.trim();
   if (sessionDir) return path.resolve(expandHomePath(sessionDir, home));
   const agentDir = environment.PI_CODING_AGENT_DIR?.trim();
   return path.resolve(
-    agentDir ? expandHomePath(agentDir, home) : path.join(home, ".pi", "agent"),
+    agentDir
+      ? expandHomePath(agentDir, home)
+      : path.join(home, PI_RUNTIME_PROFILES[runtime].homeDirectoryName, "agent"),
     "sessions",
   );
 }

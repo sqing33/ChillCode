@@ -6,6 +6,7 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import type { PiSettings } from "../settings.ts";
+import { resolvePiCommand } from "../settings.ts";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
@@ -20,6 +21,7 @@ import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -27,12 +29,14 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
+import { PI_RUNTIME_PROFILES } from "./runtimes.ts";
 import {
   makePiRpcConnection,
   PiRpcError,
   PiRpcTimeoutError,
   piRecordField as recordField,
   piRecordString as recordString,
+  type PiRpcConnection,
 } from "./rpc.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import {
@@ -158,16 +162,19 @@ const makePiDiscoveryConnection = Effect.fnUntraced(function* (
     shortLived: true,
   });
   const connection = yield* makePiRpcConnection({
-    command: piSettings.binaryPath || "pi",
+    command: resolvePiCommand(piSettings),
     args: launch.args,
     cwd,
     env: launch.env,
   });
-  yield* Stream.fromQueue(connection.events).pipe(
-    Stream.runDrain,
-    Effect.ignore,
-    Effect.forkScoped,
-  );
+  // A runtime that pushes its catalog needs those frames buffered for the reader, not drained.
+  if (!PI_RUNTIME_PROFILES[piSettings.runtime].commandsFromPushedFrame) {
+    yield* Stream.fromQueue(connection.events).pipe(
+      Stream.runDrain,
+      Effect.ignore,
+      Effect.forkScoped,
+    );
+  }
   return connection;
 });
 
@@ -195,11 +202,30 @@ const readPiInventory = Effect.fn("PiProviderStatus.readPiInventory")(function* 
   const connection = yield* makePiDiscoveryConnection(piSettings, environment, launchArgs, cwd);
   const stateData = yield* connection.request({ type: "get_state" }, timeoutMs);
   const modelsData = yield* connection.request({ type: "get_available_models" }, timeoutMs);
-  const commandsData = yield* connection
-    .request({ type: "get_commands" }, timeoutMs)
-    .pipe(Effect.orElseSucceed(() => undefined));
+  const commandsData = yield* readPiCommandCatalog(piSettings, connection, timeoutMs).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
   return { stateData, modelsData, commandsData };
 }, Effect.scoped);
+
+/** A runtime that only pushes its catalog leaves the connection's event queue to carry it. */
+const readPiCommandCatalog = (
+  piSettings: PiSettings,
+  connection: PiRpcConnection,
+  timeoutMs: number,
+): Effect.Effect<unknown, PiRpcError | PiRpcTimeoutError> =>
+  PI_RUNTIME_PROFILES[piSettings.runtime].commandsFromPushedFrame
+    ? Effect.gen(function* () {
+        while (true) {
+          const frame = yield* Queue.take(connection.events).pipe(Effect.timeoutOption(timeoutMs));
+          if (Option.isNone(frame)) return undefined;
+          const commands = recordField(frame.value, "commands");
+          if (frame.value["type"] === "available_commands_update" && Array.isArray(commands)) {
+            return { commands };
+          }
+        }
+      })
+    : connection.request({ type: "get_commands" }, timeoutMs);
 
 // Text generation runs Pi with --no-extensions, so it cannot load models that an
 // extension or package registers. Listing models with that launch tells them apart.
@@ -261,10 +287,12 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
     // Pi's RPC mode reads stdin only after session_start, so a startup dialog (an MCP adapter asking
     // to approve a project server) can never be answered and Pi exits. Retry declining project trust
     // unless the user chose a trust mode, so trusted projects keep their project-local models.
+    // A runtime that rejects the trust flags would only exit again.
     Effect.catchIf(
       (error) =>
         error._tag === "PiRpcError" &&
         (error.operation === "read" || error.operation === "exit") &&
+        PI_RUNTIME_PROFILES[piSettings.runtime].acceptsProjectTrustArguments &&
         !launchArgs.some((arg) => PI_PROJECT_TRUST_ARGUMENTS.has(arg)),
       () =>
         readPiInventory(piSettings, environment, [...launchArgs, "--no-approve"], timeoutMs, cwd),
@@ -313,8 +341,9 @@ export const discoverPiCommandsForCwd = Effect.fn("discoverPiCommandsForCwd")(
       cwd,
     );
     // A failed read must not replace a previously usable workspace catalog with an empty one.
-    const commandsData = yield* connection.request(
-      { type: "get_commands" },
+    const commandsData = yield* readPiCommandCatalog(
+      piSettings,
+      connection,
       resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment),
     );
     const { slashCommands, skills } = parsePiDiscoveredCommands(commandsData);
@@ -337,7 +366,7 @@ export const runPiVersionCommand = Effect.fn("PiProviderStatus.runPiVersionComma
   environment: NodeJS.ProcessEnv,
   cwd?: string,
 ) {
-  const command = piSettings.binaryPath || "pi";
+  const command = resolvePiCommand(piSettings);
   const spawnCommand = yield* resolveSpawnCommand(command, ["--version"], {
     env: environment,
   });
@@ -366,10 +395,13 @@ const describeUnavailablePiModel = Effect.fn("PiProviderStatus.describeUnavailab
   ) {
     const label = `Pi default (${model.provider}/${model.id})`;
     const unavailable = `${label} uses ${model.provider}, which has no available models in Pi. Choose another model, or check that provider's setup and the Pi launch arguments.`;
-    if (launchArgs.includes("--api-key")) {
+    if (
+      launchArgs.includes("--api-key") ||
+      !PI_RUNTIME_PROFILES[piSettings.runtime].supportsAuthCheck
+    ) {
       return unavailable;
     }
-    const command = piSettings.binaryPath || "pi";
+    const command = resolvePiCommand(piSettings);
     const output = yield* resolveSpawnCommand(
       command,
       ["auth", "check", "--provider", model.provider, "--json", "--no-refresh"],

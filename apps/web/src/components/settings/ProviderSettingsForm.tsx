@@ -216,6 +216,17 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ],
   ["Stored separately on the host.", msg("Stored separately on the host.")],
   ["Path to the Pi coding agent binary.", msg("Path to the Pi coding agent binary.")],
+  ["Runtime", msg("Runtime", { $context: "settings field, which CLI runs a provider instance" })],
+  [
+    "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+    msg(
+      "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
+    ),
+  ],
+  [
+    "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
+    msg("Path to the Pi or omp binary. Leave empty to use the selected runtime."),
+  ],
   [
     "Additional CLI arguments passed to pi --mode rpc on session start.",
     msg("Additional CLI arguments passed to pi --mode rpc on session start."),

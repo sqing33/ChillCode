@@ -55,6 +55,7 @@ import {
   PI_PROVIDER,
   type PiAdapterV2Options,
 } from "./adapter.ts";
+import type { PiSettings } from "../settings.ts";
 import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
@@ -557,6 +558,7 @@ const makeAdapter = Effect.fnUntraced(function* (
   launchArgs = "",
   forkFake?: FakePi,
   continuationRequests?: PiAdapterV2Options["continuationRequests"],
+  piRuntime: PiSettings["runtime"] = "pi",
 ) {
   const spawner =
     forkFake === undefined
@@ -572,7 +574,7 @@ const makeAdapter = Effect.fnUntraced(function* (
       displayName: undefined,
       enabled: true,
       environment: [],
-      config: { enabled: true, binaryPath: "pi", launchArgs, customModels: [] },
+      config: { enabled: true, runtime: piRuntime, binaryPath: "", launchArgs, customModels: [] },
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(HostProcess.Environment, {}),
@@ -584,7 +586,7 @@ const makeAdapter = Effect.fnUntraced(function* (
   }
   return yield* makePiAdapterV2({
     instanceId: PI_INSTANCE_ID,
-    settings: { enabled: true, binaryPath: "pi", launchArgs, customModels: [] },
+    settings: { enabled: true, runtime: piRuntime, binaryPath: "", launchArgs, customModels: [] },
     environment: {},
   }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 });
@@ -597,8 +599,9 @@ const openRuntime = Effect.fnUntraced(function* (
   forkFake?: FakePi,
   continuationRequests?: PiAdapterV2Options["continuationRequests"],
   initialNativeThreadId?: string,
+  piRuntime: PiSettings["runtime"] = "pi",
 ) {
-  const adapter = yield* makeAdapter(fake, "", forkFake, continuationRequests);
+  const adapter = yield* makeAdapter(fake, "", forkFake, continuationRequests, piRuntime);
   const runtime = yield* adapter.openSession({
     threadId,
     providerSessionId,
@@ -832,7 +835,16 @@ describe("PiAdapterV2", () => {
   it.effect("settles a turn that ends with agent_end and session_settled", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
-      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const { runtime, takeEvent } = yield* openRuntime(
+        fake,
+        "default",
+        THREAD_ID,
+        SESSION_ID,
+        undefined,
+        undefined,
+        undefined,
+        "omp",
+      );
       const providerThread = yield* runtime.ensureThread({
         threadId: THREAD_ID,
         modelSelection: modelSelection("default"),
@@ -846,6 +858,162 @@ describe("PiAdapterV2", () => {
       const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
       assert.strictEqual(terminal.type, "turn.terminal");
       assert.strictEqual(runtime.providerSession.status, "ready");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps an omp turn open while a background job still runs", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(
+        fake,
+        "default",
+        THREAD_ID,
+        SESSION_ID,
+        undefined,
+        undefined,
+        undefined,
+        "omp",
+      );
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      yield* fake.emit({ type: "agent_start" });
+      yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+      yield* fake.emit({ type: "prompt_result", id: "p1", sessionSettled: false });
+      // The probe answers with pending work; the next agent_start is the background job's wake.
+      fake.queueState({ hasPendingAsyncWork: true });
+      yield* fake.emit({ type: "agent_start" });
+      yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+      const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+      assert.strictEqual(terminal.type, "turn.terminal");
+      assert.strictEqual(runtime.providerSession.status, "ready");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("settles an omp prompt the runtime consumed as a command", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(
+        fake,
+        "default",
+        THREAD_ID,
+        SESSION_ID,
+        undefined,
+        undefined,
+        undefined,
+        "omp",
+      );
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      // omp answers the request with a bare success and reports the outcome only on prompt_result.
+      yield* fake.emit({
+        type: "prompt_result",
+        id: "p1",
+        agentInvoked: false,
+        status: "completed",
+      });
+      const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+      assert.strictEqual(terminal.type, "turn.terminal");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("projects omp task progress as subagents with a friendly tool title", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(
+        fake,
+        "default",
+        THREAD_ID,
+        SESSION_ID,
+        undefined,
+        undefined,
+        undefined,
+        "omp",
+      );
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      yield* fake.emit({ type: "agent_start" });
+      yield* fake.emit({
+        type: "tool_execution_update",
+        toolCallId: "call_task",
+        toolName: "task",
+        args: { tasks: [{ name: "PongReply", agent: "scout", task: "reply pong" }] },
+        partialResult: {
+          content: [{ type: "text", text: "Running agent PongReply..." }],
+          details: {
+            progress: [
+              {
+                index: 0,
+                id: "PongReply",
+                agent: "scout",
+                status: "running",
+                assignment: "reply pong",
+                recentOutput: ["thinking"],
+                resolvedModel: "nas/MiniMax-M3-Pro:medium",
+              },
+            ],
+          },
+        },
+      });
+      const toolItem = yield* takeEvent(
+        (event) => event.type === "turn_item.updated" && event.turnItem.type === "dynamic_tool",
+      );
+      assert.isTrue(
+        toolItem.type === "turn_item.updated" &&
+          toolItem.turnItem.type === "dynamic_tool" &&
+          toolItem.turnItem.title === "Task: PongReply",
+      );
+      const running = yield* takeEvent(
+        (event) => event.type === "subagent.updated" && event.subagent.status === "running",
+      );
+      assert.isTrue(
+        running.type === "subagent.updated" &&
+          running.subagent.title === "scout" &&
+          running.subagent.prompt === "reply pong" &&
+          running.subagent.progress === "thinking" &&
+          running.subagent.model === "nas/MiniMax-M3-Pro:medium",
+      );
+
+      yield* fake.emit({
+        type: "tool_execution_end",
+        toolCallId: "call_task",
+        toolName: "task",
+        isError: false,
+        result: {
+          content: [{ type: "text", text: "Spawned agent `PongReply`." }],
+          details: {
+            progress: [
+              {
+                index: 0,
+                id: "PongReply",
+                agent: "scout",
+                status: "completed",
+                assignment: "reply pong",
+                recentOutput: ["pong"],
+                resolvedModel: "nas/MiniMax-M3-Pro:medium",
+              },
+            ],
+          },
+        },
+      });
+      const done = yield* takeEvent(
+        (event) => event.type === "subagent.updated" && event.subagent.status === "completed",
+      );
+      assert.isTrue(done.type === "subagent.updated" && done.subagent.result === "pong");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

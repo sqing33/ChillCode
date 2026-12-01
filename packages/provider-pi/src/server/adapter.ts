@@ -26,7 +26,7 @@ import {
   type MessageId,
   type OrchestrationV2ProviderTurnTokenUsage,
 } from "@t3tools/contracts";
-import { PiSettings } from "../settings.ts";
+import { PiSettings, resolvePiCommand } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -65,7 +65,6 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
-  isPiAgentSettledFrame,
   makePiRpcConnection,
   resolvePiModelSlug,
   piRecordField as recordField,
@@ -75,6 +74,7 @@ import {
   type PiRpcError,
   type PiRpcRecord,
 } from "./rpc.ts";
+import { PI_RUNTIME_PROFILES } from "./runtimes.ts";
 import {
   buildPiRpcLaunch,
   materializePiT3McpExtension,
@@ -476,6 +476,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const { continuationRequests } = options;
+  const profile = PI_RUNTIME_PROFILES[options.settings.runtime];
+  const piCommand = resolvePiCommand(options.settings);
 
   const protocolError = (detail: string, payload?: unknown) =>
     new ProviderAdapter.ProviderAdapterProtocolError({
@@ -553,7 +555,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             runtimeMode: input.runtimePolicy.runtimeMode,
           });
           const scopedLaunch = yield* agentScope.wrap({
-            command: options.settings.binaryPath || "pi",
+            command: piCommand,
             args: launch.args,
             name: "pi",
             threadId: input.threadId,
@@ -1513,7 +1515,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           driver: PI_PROVIDER,
           turnItem: {
             ...shared,
-            title: toolName,
+            title: profile.toolTitle(toolName, args) ?? toolName,
             type: "dynamic_tool",
             ...mcpToolPresentation({ toolName }),
             toolName,
@@ -1522,7 +1524,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             ...(viewedImagePath === undefined ? {} : { viewedImagePath }),
           },
         });
-        if (toolName === "subagent") {
+        if (toolName === profile.subagent.toolName) {
           yield* emitSubagentTasks(turn, toolCallId, resultRecord, completed);
         }
       });
@@ -1534,40 +1536,13 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         completed: boolean,
       ) {
         const details = recordField(resultRecord, "details");
-        const results = recordField(details, "results");
-        if (!Array.isArray(results)) return;
-        let emitted = false;
-        for (const [index, result] of results.entries()) {
-          const agent = recordString(result, "agent");
-          const task = recordString(result, "task");
-          if (agent === undefined || task === undefined) continue;
-          emitted = true;
-          const finished = completed || recordField(result, "finished") === true;
-          const stopReason = recordString(result, "stopReason");
-          const interrupted = finished && stopReason === "aborted";
-          const failed =
-            finished &&
-            !interrupted &&
-            ((recordNumber(result, "exitCode") ?? 0) !== 0 || stopReason === "error");
-          const outputText = piSubagentOutput(result);
-          yield* emitSubagent(turn, toolCallId, `${recordNumber(result, "step") ?? index}`, {
-            agent,
-            task,
-            model: recordString(result, "model") ?? null,
-            status: interrupted
-              ? "interrupted"
-              : failed
-                ? "failed"
-                : finished
-                  ? "completed"
-                  : "running",
-            progress: !finished && outputText.length > 0 ? outputText.slice(0, 200) : undefined,
-            result: finished && outputText.length > 0 ? outputText.slice(0, 10_000) : null,
-          });
+        const projections = profile.subagent.project(details, completed);
+        for (const projection of projections) {
+          yield* emitSubagent(turn, toolCallId, projection.key, projection);
         }
         // Async launches return no results; their members arrive in the subagent-async widget.
         const asyncId = recordString(details, "asyncId");
-        if (!emitted && asyncId !== undefined && !piAsyncRuns.has(asyncId)) {
+        if (projections.length === 0 && asyncId !== undefined && !piAsyncRuns.has(asyncId)) {
           const tracked = { turn, toolCallId, emitted: new Map<string, string>() };
           piAsyncRuns.set(asyncId, tracked);
           // Keeps the run ingesting after the coordinator's turn ends, until the run settles.
@@ -2303,12 +2278,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         ) {
           pendingWake.events.push(event);
           if (event["type"] === "agent_start") yield* updateProviderSession("running", null);
-          if (isPiAgentSettledFrame(event)) yield* updateProviderSession("ready", null);
+          if (profile.isSettledFrame(event)) yield* updateProviderSession("ready", null);
           return;
         }
         const state = threadState;
         const turn = state?.activeTurn ?? null;
-        const frameType = isPiAgentSettledFrame(event) ? "agent_settled" : event["type"];
+        const frameType = profile.isSettledFrame(event) ? "agent_settled" : event["type"];
         switch (frameType) {
           case "agent_start": {
             if (
@@ -2699,7 +2674,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               event["success"] === true &&
               pendingPrompt?.kind === "turn_start" &&
               responseTurn !== null &&
-              recordString(event["data"], "disposition") === "handled"
+              profile.promptWasCommandOnly(event)
             ) {
               responseTurn.promptMayBeCommandOnly = true;
             }
@@ -2766,6 +2741,27 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             }
             return;
           }
+          // A runtime that reports command-only prompts only on `prompt_result` needs its probe
+          // armed here; the request's own response carries no disposition.
+          case "prompt_result": {
+            if (
+              turn === null ||
+              !profile.promptWasCommandOnly(event) ||
+              turn.sawAgentActivity ||
+              releasedPromptTurnId === turn.providerTurn.id
+            ) {
+              return;
+            }
+            turn.promptMayBeCommandOnly = true;
+            if (
+              !pendingPromptResponses.some(
+                (pending) => pending.providerTurnId === turn.providerTurn.id,
+              )
+            ) {
+              yield* scheduleSettleProbe(turn);
+            }
+            return;
+          }
           case "t3.ui_request_expired": {
             const requestId = recordString(event, "requestId");
             if (requestId === undefined) return;
@@ -2828,11 +2824,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               yield* connection.terminate;
               return;
             }
-            if (
-              recordField(data, "isStreaming") !== true &&
-              recordField(data, "isCompacting") !== true &&
-              (recordNumber(data, "pendingMessageCount") ?? 0) === 0
-            ) {
+            if (!profile.probeBlocksSettle(data)) {
               turn.settleWhenIdle = false;
               if (state === null) return;
               adoptLiveSessionFile(state, data);
@@ -2992,7 +2984,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         return yield* Effect.scoped(
           Effect.gen(function* () {
             const forkConnection = yield* makePiRpcConnection({
-              command: options.settings.binaryPath || "pi",
+              command: piCommand,
               args: [...forkLaunch.args, "--fork", sourceFile],
               cwd,
               env: forkLaunch.env,
@@ -3656,7 +3648,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 yield* updateProviderSession("running", null);
                 if (wake !== null) {
                   for (const event of wake.events) {
-                    if (!continuation && isPiAgentSettledFrame(event)) {
+                    if (!continuation && profile.isSettledFrame(event)) {
                       activeTurn.nativeAborted = event["aborted"] === true;
                       activeTurn.settleWhenIdle = true;
                       continue;
@@ -4750,27 +4742,6 @@ function piAsyncSubagentStatus(
     default:
       return undefined;
   }
-}
-
-function piSubagentOutput(result: unknown): string {
-  const stopReason = recordString(result, "stopReason");
-  const failed =
-    (recordNumber(result, "exitCode") ?? 0) !== 0 ||
-    stopReason === "error" ||
-    stopReason === "aborted";
-  if (failed) {
-    const failure = recordString(result, "errorMessage") || recordString(result, "stderr");
-    if (failure !== undefined && failure.length > 0) return failure;
-  }
-  const messages = recordField(result, "messages");
-  if (!Array.isArray(messages)) return "";
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (recordString(message, "role") !== "assistant") continue;
-    const text = contentText(recordField(message, "content"));
-    if (text.length > 0) return text;
-  }
-  return "";
 }
 
 function piExtensionDisplayName(extensionPath: string | undefined): string {

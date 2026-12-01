@@ -54,24 +54,6 @@ export function piRecordString(input: unknown, key: string): string | undefined 
   return Predicate.isString(value) ? value : undefined;
 }
 
-/**
- * The frame that ends an agent run. Pi sends `agent_settled`; forks that renamed the
- * turn-end frames (oh-my-pi) send `agent_end` then `session_settled` and never `agent_settled`.
- * `agent_end` with `willRetry: true` precedes `auto_retry_*` and a further `agent_end`, so
- * arming settle there would finalize the turn mid-retry.
- */
-export function isPiAgentSettledFrame(record: PiRpcRecord): boolean {
-  switch (record["type"]) {
-    case "agent_settled":
-    case "session_settled":
-      return true;
-    case "agent_end":
-      return record["willRetry"] !== true;
-    default:
-      return false;
-  }
-}
-
 export function piRecordNumber(input: unknown, key: string): number | undefined {
   const value = piRecordField(input, key);
   return Predicate.isNumber(value) && Number.isFinite(value) ? value : undefined;
