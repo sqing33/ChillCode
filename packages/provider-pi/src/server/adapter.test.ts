@@ -828,6 +828,27 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  // oh-my-pi renames the turn-end frames: it sends agent_end and session_settled and never agent_settled.
+  it.effect("settles a turn that ends with agent_end and session_settled", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      yield* fake.emit({ type: "agent_start" });
+      yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+      yield* fake.emit({ type: "prompt_result", id: "p1", status: "completed" });
+      const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+      assert.strictEqual(terminal.type, "turn.terminal");
+      assert.strictEqual(runtime.providerSession.status, "ready");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect(
     "keeps extension status through turn settlement and clears it on native session replacement",
     () =>

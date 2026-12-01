@@ -65,6 +65,7 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
+  isPiAgentSettledFrame,
   makePiRpcConnection,
   resolvePiModelSlug,
   piRecordField as recordField,
@@ -2302,12 +2303,13 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         ) {
           pendingWake.events.push(event);
           if (event["type"] === "agent_start") yield* updateProviderSession("running", null);
-          if (event["type"] === "agent_settled") yield* updateProviderSession("ready", null);
+          if (isPiAgentSettledFrame(event)) yield* updateProviderSession("ready", null);
           return;
         }
         const state = threadState;
         const turn = state?.activeTurn ?? null;
-        switch (event["type"]) {
+        const frameType = isPiAgentSettledFrame(event) ? "agent_settled" : event["type"];
+        switch (frameType) {
           case "agent_start": {
             if (
               turn === null &&
@@ -3654,7 +3656,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 yield* updateProviderSession("running", null);
                 if (wake !== null) {
                   for (const event of wake.events) {
-                    if (!continuation && event["type"] === "agent_settled") {
+                    if (!continuation && isPiAgentSettledFrame(event)) {
                       activeTurn.nativeAborted = event["aborted"] === true;
                       activeTurn.settleWhenIdle = true;
                       continue;

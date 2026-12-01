@@ -14,7 +14,13 @@ import {
 import { parseGenericCliVersion } from "@t3tools/provider-core/server/snapshotProbe";
 import type { PiSettings } from "../settings.ts";
 
-import { makePiRpcConnection, piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
+import {
+  isPiAgentSettledFrame,
+  makePiRpcConnection,
+  piRecordField,
+  piRecordString,
+  resolvePiModelSlug,
+} from "./rpc.ts";
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { isPiThinkingLevel } from "./modelCapabilities.ts";
@@ -138,7 +144,7 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
       yield* Effect.gen(function* () {
         while (true) {
           const event = yield* Queue.take(connection.events);
-          if (event["type"] === "agent_settled") return;
+          if (isPiAgentSettledFrame(event)) return;
           const message = event["message"];
           if (event["type"] === "message_end" && piRecordString(message, "role") === "assistant") {
             turnError =
