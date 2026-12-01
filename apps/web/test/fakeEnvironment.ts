@@ -144,6 +144,27 @@ const serverConfig = (): ServerConfig =>
     ? { ...baseServerConfig, shellThreadFamilies: true }
     : baseServerConfig;
 
+/**
+ * Drops the server config the app cached for this environment.
+ *
+ * The app's atom registry is a module singleton shared by every test in a file, and
+ * `serverEnvironment`'s config projection keeps its stream alive for five idle minutes. A
+ * test that installs its own `keybindings` would otherwise resolve shortcuts against the
+ * previous test's config, which reads as a bare timeout rather than a stale config.
+ *
+ * Imported lazily: this module is mocked into the app's connection layer, so a static
+ * import of `~/state/server` would close the cycle.
+ */
+function invalidateCachedServerConfig(): void {
+  void Promise.all([import("~/state/server"), import("~/rpc/atomRegistry")]).then(
+    ([{ serverEnvironment }, { appAtomRegistry }]) => {
+      appAtomRegistry.refresh(
+        serverEnvironment.configProjection({ environmentId: ENVIRONMENT_ID, input: {} }),
+      );
+    },
+  );
+}
+
 const project: OrchestrationProjectShell = {
   id: PROJECT_ID,
   title: "render",
@@ -635,6 +656,11 @@ export function installFakeEnvironment(
     })),
   ];
   holdCommand = options?.holdCommand ?? (() => false);
+  // The app's atom registry is a module singleton shared by every test in a file, and the
+  // server config projection caches its stream for five idle minutes. Without this the
+  // previous test's config keeps answering, so a test that installs its own keybindings
+  // would resolve shortcuts against the default ones.
+  invalidateCachedServerConfig();
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
     if (url.origin !== window.location.origin) return realFetch(input, init);
