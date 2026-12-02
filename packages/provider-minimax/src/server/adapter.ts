@@ -1120,10 +1120,15 @@ export const makeMiniMaxAdapterV2Driver = (): ProviderAdapterDriver<
     input: ProviderAdapterDriverCreateInput<MiniMaxSettings>,
   ) {
     const processEnv = yield* mergeProviderInstanceEnvironment(input.environment);
+    // The data directory is an environment concern the CLI reads, not a launch arg.
+    const launchEnv =
+      input.config.homePath.length === 0
+        ? processEnv
+        : { ...processEnv, MINIMAX_DATA_DIR: input.config.homePath };
     return yield* makeMiniMaxAdapterV2({
       instanceId: input.instanceId,
       settings: { ...input.config, enabled: input.enabled },
-      environment: processEnv,
+      environment: launchEnv,
     });
   }),
 });

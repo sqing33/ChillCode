@@ -24,7 +24,7 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 
-import { ZCodeSettings } from "../settings.ts";
+import { zcodeDataBaseDir, ZCodeSettings } from "../settings.ts";
 import { makeZCodeAdapterV2Driver, type ZCodeAdapterV2DriverEnv } from "./adapter.ts";
 import {
   buildInitialZCodeProviderSnapshot,
@@ -103,6 +103,10 @@ export const ZCodeDriver: ProviderDriver<ZCodeSettings, ZCodeDriverEnv> = {
       binaryPath: expandHomePath(config.binaryPath, homeDirectory),
       homePath: expandHomePath(config.homePath, homeDirectory),
     } satisfies ZCodeSettings;
+    // The data directory is an environment concern the CLI reads, not a launch arg.
+    const dataBaseDir = zcodeDataBaseDir(effectiveConfig.homePath);
+    const launchEnv =
+      dataBaseDir.length === 0 ? processEnv : { ...processEnv, ZCODE_DATA_BASE_DIR: dataBaseDir };
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<ZCodeSettings>>({
@@ -112,7 +116,7 @@ export const ZCodeDriver: ProviderDriver<ZCodeSettings, ZCodeDriverEnv> = {
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
       initialSnapshot: (settings) =>
         buildInitialZCodeProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
-      checkProvider: checkZCodeProviderStatus(effectiveConfig, processEnv).pipe(
+      checkProvider: checkZCodeProviderStatus(effectiveConfig, launchEnv).pipe(
         Effect.map(stampIdentity),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),

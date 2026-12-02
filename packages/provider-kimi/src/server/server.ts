@@ -202,10 +202,19 @@ export const makeKimiServer = Effect.fn("makeKimiServer")(function* (input: Make
   const scope = yield* Scope.make();
   yield* Scope.addFinalizer(parentScope, Scope.close(scope, Exit.void));
 
+  // The CLI reads its home from the environment, so a configured home has to reach the child too.
+  const configuredHome =
+    input.homePath !== undefined && input.homePath.length > 0 ? input.homePath : undefined;
+  const envHome = input.environment["KIMI_CODE_HOME"];
   const home =
-    input.homePath === undefined || input.homePath.length === 0
-      ? path.join(input.environment["HOME"] ?? ".", ".kimi-code")
-      : input.homePath;
+    configuredHome ??
+    (envHome !== undefined && envHome.length > 0
+      ? envHome
+      : path.join(input.environment["HOME"] ?? ".", ".kimi-code"));
+  const childEnv =
+    configuredHome === undefined
+      ? input.environment
+      : { ...input.environment, KIMI_CODE_HOME: configuredHome };
   const tokenPath = path.join(home, "server.token");
   const instancesDir = path.join(home, "server", "instances");
 
@@ -245,7 +254,7 @@ export const makeKimiServer = Effect.fn("makeKimiServer")(function* (input: Make
     .spawn(
       ChildProcess.make(input.binaryPath, args, {
         cwd: input.cwd,
-        env: input.environment,
+        env: childEnv,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",

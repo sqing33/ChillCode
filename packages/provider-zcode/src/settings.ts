@@ -67,3 +67,11 @@ export const ZCodeSettings = makeProviderSettingsSchema(
   },
 );
 export type ZCodeSettings = typeof ZCodeSettings.Type;
+
+/**
+ * What `ZCODE_DATA_BASE_DIR` must hold for a configured home: ZCode keeps its data in `.zcode`
+ * under that base, so a path that already names the directory loses its last segment.
+ */
+export function zcodeDataBaseDir(homePath: string): string {
+  return homePath.replace(/[\\/]\.zcode$/, "");
+}

@@ -45,6 +45,7 @@ import {
 } from "@t3tools/provider-core/server/streamingTurnItems";
 
 import {
+  zcodeDataBaseDir,
   ZCodeSettings,
   ZCODE_DEFAULT_PROVIDER_ID,
   ZCODE_DEFAULT_REASONING_LEVEL,
@@ -985,9 +986,7 @@ export const makeZCodeAdapterV2 = Effect.fn("makeZCodeAdapterV2")(function* (
                 options: { reasoningLevel: ZCODE_DEFAULT_REASONING_LEVEL },
               },
             })
-            .pipe(
-              Effect.mapError((cause) => protocolError("ZCode rejected the model", cause)),
-            );
+            .pipe(Effect.mapError((cause) => protocolError("ZCode rejected the model", cause)));
         }
         // The prompt goes after the turn is registered, so its events cannot precede it.
         yield* connection
@@ -1246,10 +1245,13 @@ export const makeZCodeAdapterV2Driver = (): ProviderAdapterDriver<
     input: ProviderAdapterDriverCreateInput<ZCodeSettings>,
   ) {
     const processEnv = yield* mergeProviderInstanceEnvironment(input.environment);
+    // The data directory is an environment concern the CLI reads, not a launch arg.
+    const dataBaseDir = zcodeDataBaseDir(input.config.homePath);
     return yield* makeZCodeAdapterV2({
       instanceId: input.instanceId,
       settings: { ...input.config, enabled: input.enabled },
-      environment: processEnv,
+      environment:
+        dataBaseDir.length === 0 ? processEnv : { ...processEnv, ZCODE_DATA_BASE_DIR: dataBaseDir },
     });
   }),
 });
