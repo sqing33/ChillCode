@@ -102,9 +102,35 @@ export type ChannelModelListing = typeof ChannelModelListing.Type;
 export const ListChannelModelsInput = Schema.Struct({ channelId: ChannelId });
 export type ListChannelModelsInput = typeof ListChannelModelsInput.Type;
 
+/** Why a channel's model list could not be read, so a client can say it in its own language. */
+export const ChannelModelListErrorCode = Schema.Literals([
+  "missing",
+  "disabled",
+  "no-key",
+  "secret",
+  "settings",
+  "unreachable",
+  "unauthorized",
+  "not-found",
+  "rate-limited",
+  "http-error",
+  "not-json",
+  "unreadable",
+  "timeout",
+]);
+export type ChannelModelListErrorCode = typeof ChannelModelListErrorCode.Type;
+
 export class ChannelModelListError extends Schema.TaggedError<ChannelModelListError>()(
   "ChannelModelListError",
-  { detail: Schema.String },
+  {
+    /** The English text, for logs and clients that cannot render a code. */
+    detail: Schema.String,
+    code: ChannelModelListErrorCode,
+    channelName: Schema.optional(Schema.String),
+    status: Schema.optional(Schema.Number),
+    /** What the upstream itself said, shown beside the translated reason. */
+    upstreamMessage: Schema.optional(Schema.String),
+  },
 ) {
   override get message(): string {
     return this.detail;

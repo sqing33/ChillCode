@@ -3288,10 +3288,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "sur l’ordinateur qui a ouvert cette page"
-      ]
+      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3303,10 +3300,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quiconque l’exécute obtient cet accès"
-      ]
+      "c": [" ", "· quiconque l’exécute obtient cet accès"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -4705,6 +4699,13 @@
   "ff3e8c9011c8bf04": "Effort",
   "7a709deb4103b08b": "Effort de raisonnement",
   "550c120b5e4a1f23": "Raisonnement",
+  "f86d1b3defd75cea": "Aucun",
+  "af3d81238e8baedd": "Faible",
+  "b2ac3183408cf717": "Moyen",
+  "31e4cd294be7530f": "Élevé",
+  "3333673bd86d6732": "Très élevé",
+  "2f39da125f98bb6c": "Max",
+  "393d7bfc71efec5c": "Raisonnement",
   "c11a66f71057f074": "Votre prompt contient « ultrathink ». Retirez-le pour modifier cette option.",
   "866b2e7be2433828": "Par défaut",
   "da531a1ea0b7b967": "Activé",
@@ -5571,7 +5572,6 @@
   "1e3375e17e0b0704": "Requise",
   "a7f7db481296601d": "Installées",
   "010a240f0d18e933": "Les versions n’ont pas été vérifiées.",
-  "f86d1b3defd75cea": "Aucun",
   "a1c433ed68afa03e": "Niveaux de gris",
   "29ae38749c912213": "Rouge / vert (protanopie)",
   "ab6d391ce2ab64c1": "Vert / rouge (deutéranopie)",
@@ -8679,7 +8679,6 @@
   "c2eb09d19c71d9fe": "Aucun avertissement ni erreur trouvé.",
   "39a5928b60d81cca": "Noms de spans les plus fréquents",
   "dc81fa2b1e43b197": "Moyenne",
-  "2f39da125f98bb6c": "Max",
   "1a1d53a00017a889": "Chargement des noms de spans...",
   "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Mémoire",
@@ -8861,6 +8860,19 @@
   "7ee376c7db73ab57": "Associé",
   "e9f7a62ecd609a46": "Dernier contact",
   "70bae47e93a2f207": "Afficher l’erreur complète",
+  "35d6fc7753ba1396": "Ce canal n'existe plus.",
+  "2ab7b2acf62a1492": "{channel} est désactivé. Activez-le pour récupérer ses modèles.",
+  "8a54bb6625e870d5": "Aucune clé API n'est enregistrée pour {channel}, l'amont rejettera donc la requête.",
+  "1fc5fa3ba0dc06f1": "T3 Code n'a pas pu lire le secret référencé par {channel}.",
+  "0d5ae229fc7c679d": "T3 Code n'a pas pu lire les paramètres de cet environnement.",
+  "cf6361317139a68e": "T3 Code n'a pas pu joindre {channel}. Vérifiez l'URL de base et la connexion.",
+  "59dbb85459823818": "{channel} a rejeté la clé API.",
+  "08807db1177d9e7d": "{channel} n'a pas de liste de modèles à ce chemin.",
+  "9875a097463a472b": "{channel} limite les requêtes.",
+  "1dbe004cf7ab0cce": "{channel} a renvoyé HTTP {status}.",
+  "76e402ba3c16fb03": "{channel} n'a pas de liste de modèles à ce chemin : la réponse n'était pas du JSON. Vérifiez l'URL de base.",
+  "a14decb90d5081a7": "{channel} a renvoyé une liste de modèles que T3 Code n'a pas pu lire.",
+  "8e0f4d59eb935266": "{channel} a mis trop de temps à répondre.",
   "d72d695ec7cabd2a": "Could not fetch models from this channel.",
   "fe0f3212ce82fdc4": "{tokens}k context",
   "1860d10048845142": "Select models to add",

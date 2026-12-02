@@ -3288,10 +3288,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3303,10 +3300,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -4706,6 +4700,13 @@
   "ff3e8c9011c8bf04": "Effort",
   "7a709deb4103b08b": "Reasoning effort",
   "550c120b5e4a1f23": "Reasoning",
+  "f86d1b3defd75cea": "None",
+  "af3d81238e8baedd": "Low",
+  "b2ac3183408cf717": "Medium",
+  "31e4cd294be7530f": "High",
+  "3333673bd86d6732": "Extra High",
+  "2f39da125f98bb6c": "Max",
+  "393d7bfc71efec5c": "Reasoning",
   "c11a66f71057f074": "Your prompt contains \"ultrathink\" in the text. Remove it to change this option.",
   "866b2e7be2433828": "Default",
   "da531a1ea0b7b967": "On",
@@ -5572,7 +5573,6 @@
   "1e3375e17e0b0704": "Required",
   "a7f7db481296601d": "Installed",
   "010a240f0d18e933": "Versions have not been checked.",
-  "f86d1b3defd75cea": "None",
   "a1c433ed68afa03e": "Grayscale",
   "29ae38749c912213": "Red / green (protanopia)",
   "ab6d391ce2ab64c1": "Green / red (deuteranopia)",
@@ -8686,7 +8686,6 @@
   "c2eb09d19c71d9fe": "No warnings or errors found.",
   "39a5928b60d81cca": "Top Span Names",
   "dc81fa2b1e43b197": "Average",
-  "2f39da125f98bb6c": "Max",
   "1a1d53a00017a889": "Loading span names...",
   "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Memory",
@@ -8870,6 +8869,19 @@
   "7ee376c7db73ab57": "Linked",
   "e9f7a62ecd609a46": "Last reached",
   "70bae47e93a2f207": "Show full error",
+  "35d6fc7753ba1396": "That channel no longer exists.",
+  "2ab7b2acf62a1492": "{channel} is disabled. Enable it to fetch its models.",
+  "8a54bb6625e870d5": "{channel} has no API key saved, so its upstream would reject the request.",
+  "1fc5fa3ba0dc06f1": "T3 Code could not read the secret {channel} names.",
+  "0d5ae229fc7c679d": "T3 Code could not read this environment's settings.",
+  "cf6361317139a68e": "T3 Code could not reach {channel}. Check the base URL and your connection.",
+  "59dbb85459823818": "{channel} rejected the API key.",
+  "08807db1177d9e7d": "{channel} has no model list at that path.",
+  "9875a097463a472b": "{channel} is rate-limiting requests.",
+  "1dbe004cf7ab0cce": "{channel} returned HTTP {status}.",
+  "76e402ba3c16fb03": "{channel} has no model list at that path: it answered with something other than JSON. Check the base URL.",
+  "a14decb90d5081a7": "{channel} returned a model list T3 Code couldn't read.",
+  "8e0f4d59eb935266": "{channel} took too long to respond.",
   "d72d695ec7cabd2a": "Could not fetch models from this channel.",
   "fe0f3212ce82fdc4": "{tokens}k context",
   "1860d10048845142": "Select models to add",

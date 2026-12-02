@@ -17,6 +17,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   slug: string;
   name: string;
   subProvider?: string | undefined;
+  /** The channel that serves this model, so two rows with one model id stay apart. */
+  channelName?: string | undefined;
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
   providerDisplayName: string;
@@ -85,6 +87,11 @@ export const ModelListRow = memo(function ModelListRow(props: {
         {props.subProvider ? (
           <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
             {props.subProvider}
+          </span>
+        ) : null}
+        {props.channelName ? (
+          <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
+            {props.channelName}
           </span>
         ) : null}
         {props.showNewBadge ? (

@@ -193,6 +193,27 @@ describe("CodexAdapterV2 runtime policy", () => {
       }),
   );
 
+  it.effect("gives a channel model the id its upstream knows, not the selection slug", () =>
+    Effect.gen(function* () {
+      const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+        nativeThreadId: "native-channel-model",
+        codexInput: [{ type: "text", text: "test" }],
+        runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "mock-sonnet@mock-anthropic",
+        },
+        channel: { agentModelId: "mock-sonnet" },
+      });
+
+      assert.equal(params.model, "mock-sonnet");
+      assert.deepEqual(params.collaborationMode, {
+        mode: "default",
+        settings: { model: "mock-sonnet" },
+      });
+    }),
+  );
+
   it.effect("derives concrete Codex turn policies from every T3 runtime mode", () =>
     Effect.gen(function* () {
       const build = (

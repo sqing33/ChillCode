@@ -29,6 +29,79 @@ import {
 import { Spinner } from "../ui/spinner";
 import { channelModelEntryFromListing } from "./ChannelModelRow";
 
+/** A channel's own failure in the active language; null leaves the English detail in place. */
+function channelModelListErrorText(failure: unknown, gt: ReturnType<typeof useGT>): string | null {
+  if (typeof failure !== "object" || failure === null) return null;
+  const error = failure as {
+    readonly _tag?: unknown;
+    readonly code?: unknown;
+    readonly channelName?: unknown;
+    readonly status?: unknown;
+    readonly upstreamMessage?: unknown;
+  };
+  if (error._tag !== "ChannelModelListError" || typeof error.code !== "string") return null;
+  const channel = typeof error.channelName === "string" ? error.channelName : null;
+  const status = typeof error.status === "number" ? error.status : null;
+  const upstream = typeof error.upstreamMessage === "string" ? error.upstreamMessage.trim() : "";
+  const text = (() => {
+    switch (error.code) {
+      case "missing":
+        return gt("That channel no longer exists.");
+      case "disabled":
+        return channel === null
+          ? null
+          : gt("{channel} is disabled. Enable it to fetch its models.", { channel });
+      case "no-key":
+        return channel === null
+          ? null
+          : gt("{channel} has no API key saved, so its upstream would reject the request.", {
+              channel,
+            });
+      case "secret":
+        return channel === null
+          ? null
+          : gt("T3 Code could not read the secret {channel} names.", { channel });
+      case "settings":
+        return gt("T3 Code could not read this environment's settings.");
+      case "unreachable":
+        return channel === null
+          ? null
+          : gt("T3 Code could not reach {channel}. Check the base URL and your connection.", {
+              channel,
+            });
+      case "unauthorized":
+        return channel === null ? null : gt("{channel} rejected the API key.", { channel });
+      case "not-found":
+        return channel === null
+          ? null
+          : gt("{channel} has no model list at that path.", { channel });
+      case "rate-limited":
+        return channel === null ? null : gt("{channel} is rate-limiting requests.", { channel });
+      case "http-error":
+        return channel === null || status === null
+          ? null
+          : gt("{channel} returned HTTP {status}.", { channel, status });
+      case "not-json":
+        return channel === null
+          ? null
+          : gt(
+              "{channel} has no model list at that path: it answered with something other than JSON. Check the base URL.",
+              { channel },
+            );
+      case "unreadable":
+        return channel === null
+          ? null
+          : gt("{channel} returned a model list T3 Code couldn't read.", { channel });
+      case "timeout":
+        return channel === null ? null : gt("{channel} took too long to respond.", { channel });
+      default:
+        return null;
+    }
+  })();
+  if (text === null) return null;
+  return upstream === "" ? text : `${text} ${upstream}`;
+}
+
 export function FetchChannelModelsDialog({
   open,
   onOpenChange,
@@ -77,7 +150,8 @@ export function FetchChannelModelsDialog({
     if (result._tag !== "Success") {
       const failure = squashAtomCommandFailure(result);
       setError(
-        (failure instanceof Error ? errorDisplayMessage(failure, resolveNow) : null) ??
+        channelModelListErrorText(failure, gt) ??
+          (failure instanceof Error ? errorDisplayMessage(failure, resolveNow) : null) ??
           gt("Could not fetch models from this channel."),
       );
       return;

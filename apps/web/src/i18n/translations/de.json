@@ -3289,10 +3289,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3304,10 +3301,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -4707,6 +4701,13 @@
   "ff3e8c9011c8bf04": "Aufwand",
   "7a709deb4103b08b": "Denkaufwand",
   "550c120b5e4a1f23": "Denken",
+  "f86d1b3defd75cea": "Keine",
+  "af3d81238e8baedd": "Niedrig",
+  "b2ac3183408cf717": "Mittel",
+  "31e4cd294be7530f": "Hoch",
+  "3333673bd86d6732": "Sehr hoch",
+  "2f39da125f98bb6c": "Max.",
+  "393d7bfc71efec5c": "Denken",
   "c11a66f71057f074": "Dein Prompt enthält „ultrathink“ im Text. Entferne es, um diese Option zu ändern.",
   "866b2e7be2433828": "Standard",
   "da531a1ea0b7b967": "An",
@@ -5571,7 +5572,6 @@
   "1e3375e17e0b0704": "Erforderlich",
   "a7f7db481296601d": "Installiert",
   "010a240f0d18e933": "Die Versionen wurden nicht geprüft.",
-  "f86d1b3defd75cea": "Keine",
   "a1c433ed68afa03e": "Graustufen",
   "29ae38749c912213": "Rot / Grün (Protanopie)",
   "ab6d391ce2ab64c1": "Grün / Rot (Deuteranopie)",
@@ -8677,7 +8677,6 @@
   "c2eb09d19c71d9fe": "Keine Warnungen oder Fehler gefunden.",
   "39a5928b60d81cca": "Häufigste Span-Namen",
   "dc81fa2b1e43b197": "Durchschnitt",
-  "2f39da125f98bb6c": "Max.",
   "1a1d53a00017a889": "Span-Namen werden geladen...",
   "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Arbeitsspeicher",
@@ -8861,6 +8860,19 @@
   "7ee376c7db73ab57": "Verknüpft",
   "e9f7a62ecd609a46": "Zuletzt erreicht",
   "70bae47e93a2f207": "Vollständigen Fehler anzeigen",
+  "35d6fc7753ba1396": "Dieser Kanal existiert nicht mehr.",
+  "2ab7b2acf62a1492": "{channel} ist deaktiviert. Aktiviere ihn, um seine Modelle abzurufen.",
+  "8a54bb6625e870d5": "Für {channel} ist kein API-Schlüssel gespeichert, daher würde der Upstream die Anfrage ablehnen.",
+  "1fc5fa3ba0dc06f1": "T3 Code konnte das von {channel} referenzierte Secret nicht lesen.",
+  "0d5ae229fc7c679d": "T3 Code konnte die Einstellungen dieser Umgebung nicht lesen.",
+  "cf6361317139a68e": "T3 Code konnte {channel} nicht erreichen. Prüfe die Basis-URL und die Verbindung.",
+  "59dbb85459823818": "{channel} hat den API-Schlüssel abgelehnt.",
+  "08807db1177d9e7d": "{channel} hat unter diesem Pfad keine Modellliste.",
+  "9875a097463a472b": "{channel} drosselt Anfragen.",
+  "1dbe004cf7ab0cce": "{channel} hat HTTP {status} zurückgegeben.",
+  "76e402ba3c16fb03": "{channel} hat unter diesem Pfad keine Modellliste: Die Antwort war kein JSON. Prüfe die Basis-URL.",
+  "a14decb90d5081a7": "{channel} hat eine Modellliste zurückgegeben, die T3 Code nicht lesen konnte.",
+  "8e0f4d59eb935266": "{channel} hat zu lange gebraucht.",
   "d72d695ec7cabd2a": "Could not fetch models from this channel.",
   "fe0f3212ce82fdc4": "{tokens}k context",
   "1860d10048845142": "Select models to add",

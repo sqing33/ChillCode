@@ -74,6 +74,8 @@ export interface AppModelOption {
   isUnavailable?: boolean;
   /** Set when a channel serves this model, so pickers can say which upstream answers it. */
   channelId?: string;
+  /** The channel's display name, or its id when the channel is gone. */
+  channelName?: string;
 }
 
 function appendUnavailableDynamicModelSelection(
@@ -135,6 +137,7 @@ function readInstanceChannelModelOptions(
       name: entry.name ?? entry.modelId,
       isCustom: true,
       channelId: entry.channelId,
+      channelName: settings.channels?.[entry.channelId]?.displayName ?? entry.channelId,
     });
   }
   return options;

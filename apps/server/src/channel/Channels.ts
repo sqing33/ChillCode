@@ -100,6 +100,14 @@ const ApiErrorBody = Schema.Struct({
 });
 const readApiErrorMessage = Schema.decodeUnknownOption(ApiErrorBody);
 
+/** Why a status is not a model list, so a client can say it in its own language. */
+const statusErrorCode = (status: number) => {
+  if (status === 401 || status === 403) return "unauthorized" as const;
+  if (status === 404) return "not-found" as const;
+  if (status === 429) return "rate-limited" as const;
+  return "http-error" as const;
+};
+
 /** Sends the request and decodes a 2xx JSON body; anything else becomes a readable error. */
 const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>(
   label: string,
@@ -115,6 +123,8 @@ const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>
       () =>
         new ChannelModelListError({
           detail: `Couldn't reach ${label}. Check the base URL and your connection.`,
+          code: "unreachable",
+          channelName: label,
         }),
     ),
   );
@@ -134,11 +144,17 @@ const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>
         : undefined;
     return yield* new ChannelModelListError({
       detail: describeStatus(label, response.status, message),
+      code: statusErrorCode(response.status),
+      channelName: label,
+      status: response.status,
+      ...(message === undefined ? {} : { upstreamMessage: message }),
     });
   }
   if (!parsed.read) {
     return yield* new ChannelModelListError({
       detail: `${label} has no model list at that path: it answered with something other than JSON. Check the base URL.`,
+      code: "not-json",
+      channelName: label,
     });
   }
   return yield* Schema.decodeUnknownEffect(schema)(parsed.body).pipe(
@@ -146,6 +162,8 @@ const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>
       () =>
         new ChannelModelListError({
           detail: `${label} returned a model list T3 Code couldn't read.`,
+          code: "unreadable",
+          channelName: label,
         }),
     ),
   );
@@ -269,26 +287,44 @@ export const make = Effect.gen(function* () {
   ) {
     const settings = yield* settingsService.getSettings.pipe(
       Effect.mapError(
-        () => new ChannelModelListError({ detail: "Couldn't read this environment's settings." }),
+        () =>
+          new ChannelModelListError({
+            detail: "Couldn't read this environment's settings.",
+            code: "settings",
+          }),
       ),
     );
     const channel = settings.channels[input.channelId];
     if (channel === undefined) {
-      return yield* new ChannelModelListError({ detail: "That channel no longer exists." });
+      return yield* new ChannelModelListError({
+        detail: "That channel no longer exists.",
+        code: "missing",
+      });
     }
     if (!channel.enabled) {
       return yield* new ChannelModelListError({
         detail: `${channel.displayName} is disabled. Enable it to fetch its models.`,
+        code: "disabled",
+        channelName: channel.displayName,
       });
     }
     const apiKey = isChannelSecretReference(channel.apiKey)
       ? yield* requireSettingsSecret(secrets, channel.apiKey).pipe(
-          Effect.mapError((cause) => new ChannelModelListError({ detail: cause.message })),
+          Effect.mapError(
+            (cause) =>
+              new ChannelModelListError({
+                detail: cause.message,
+                code: "secret",
+                channelName: channel.displayName,
+              }),
+          ),
         )
       : channel.apiKey;
     if (apiKey.trim().length === 0) {
       return yield* new ChannelModelListError({
         detail: `${channel.displayName} has no API key saved, so its upstream would reject the request.`,
+        code: "no-key",
+        channelName: channel.displayName,
       });
     }
     const models = yield* listModels(channel, apiKey).pipe(
@@ -299,6 +335,8 @@ export const make = Effect.gen(function* () {
           Effect.fail(
             new ChannelModelListError({
               detail: `${channel.displayName} took too long to respond.`,
+              code: "timeout",
+              channelName: channel.displayName,
             }),
           ),
       }),

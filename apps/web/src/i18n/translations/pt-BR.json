@@ -3288,10 +3288,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "no computador que abriu esta página"
-      ]
+      "c": [" ", "no computador que abriu esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3303,10 +3300,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quem executar recebe este acesso"
-      ]
+      "c": [" ", "· quem executar recebe este acesso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -4704,6 +4698,13 @@
   "ff3e8c9011c8bf04": "Esforço",
   "7a709deb4103b08b": "Esforço de raciocínio",
   "550c120b5e4a1f23": "Raciocínio",
+  "f86d1b3defd75cea": "Nenhum",
+  "af3d81238e8baedd": "Baixo",
+  "b2ac3183408cf717": "Médio",
+  "31e4cd294be7530f": "Alto",
+  "3333673bd86d6732": "Muito alto",
+  "2f39da125f98bb6c": "Máx.",
+  "393d7bfc71efec5c": "Raciocínio",
   "c11a66f71057f074": "Seu prompt contém \"ultrathink\" no texto. Remova para mudar esta opção.",
   "866b2e7be2433828": "Padrão",
   "da531a1ea0b7b967": "Ativado",
@@ -5570,7 +5571,6 @@
   "1e3375e17e0b0704": "Exigida",
   "a7f7db481296601d": "Instaladas",
   "010a240f0d18e933": "As versões não foram verificadas.",
-  "f86d1b3defd75cea": "Nenhum",
   "a1c433ed68afa03e": "Escala de cinza",
   "29ae38749c912213": "Vermelho / verde (protanopia)",
   "ab6d391ce2ab64c1": "Verde / vermelho (deuteranopia)",
@@ -8678,7 +8678,6 @@
   "c2eb09d19c71d9fe": "Nenhum aviso ou erro encontrado.",
   "39a5928b60d81cca": "Nomes de span mais frequentes",
   "dc81fa2b1e43b197": "Média",
-  "2f39da125f98bb6c": "Máx.",
   "1a1d53a00017a889": "Carregando nomes de span...",
   "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Memória",
@@ -8860,6 +8859,19 @@
   "7ee376c7db73ab57": "Vinculado",
   "e9f7a62ecd609a46": "Último contato",
   "70bae47e93a2f207": "Mostrar erro completo",
+  "35d6fc7753ba1396": "Esse canal não existe mais.",
+  "2ab7b2acf62a1492": "{channel} está desativado. Ative-o para buscar seus modelos.",
+  "8a54bb6625e870d5": "{channel} não tem chave de API salva, então o upstream rejeitaria a solicitação.",
+  "1fc5fa3ba0dc06f1": "O T3 Code não conseguiu ler o segredo que {channel} referencia.",
+  "0d5ae229fc7c679d": "O T3 Code não conseguiu ler as configurações deste ambiente.",
+  "cf6361317139a68e": "O T3 Code não conseguiu acessar {channel}. Verifique a URL base e a conexão.",
+  "59dbb85459823818": "{channel} rejeitou a chave de API.",
+  "08807db1177d9e7d": "{channel} não tem lista de modelos nesse caminho.",
+  "9875a097463a472b": "{channel} está limitando as solicitações.",
+  "1dbe004cf7ab0cce": "{channel} retornou HTTP {status}.",
+  "76e402ba3c16fb03": "{channel} não tem lista de modelos nesse caminho: a resposta não era JSON. Verifique a URL base.",
+  "a14decb90d5081a7": "{channel} retornou uma lista de modelos que o T3 Code não conseguiu ler.",
+  "8e0f4d59eb935266": "{channel} demorou demais para responder.",
   "d72d695ec7cabd2a": "Could not fetch models from this channel.",
   "fe0f3212ce82fdc4": "{tokens}k context",
   "1860d10048845142": "Select models to add",

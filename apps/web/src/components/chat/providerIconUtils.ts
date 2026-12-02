@@ -11,6 +11,9 @@ export type ModelEsque = {
   badge?: "new" | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
+  /** Set when a channel serves this model, so a row can say which upstream answers it. */
+  channelId?: string | undefined;
+  channelName?: string | undefined;
 };
 
 function escapeRegExp(value: string): string {

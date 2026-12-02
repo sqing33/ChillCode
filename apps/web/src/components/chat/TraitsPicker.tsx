@@ -196,6 +196,46 @@ function getSelectedTraits(
   };
 }
 
+/** The reasoning control T3 generates for a channel row, whose labels are T3's own copy. */
+const CHANNEL_REASONING_LABEL = "Reasoning";
+const CHANNEL_LEVEL_LABELS: Readonly<Record<string, string>> = {
+  none: msg("None"),
+  low: msg("Low"),
+  medium: msg("Medium"),
+  high: msg("High"),
+  xhigh: msg("Extra High"),
+  max: msg("Max"),
+};
+
+/** A channel row's generated reasoning control in the active language; other labels stay as sent. */
+function withChannelLabels(
+  model: ServerProviderModel,
+  resolve: MessageResolver,
+): ServerProviderModel {
+  const capabilities = model.capabilities;
+  if (capabilities?.optionDescriptors === undefined) return model;
+  return {
+    ...model,
+    capabilities: {
+      ...capabilities,
+      optionDescriptors: capabilities.optionDescriptors.map((descriptor) =>
+        descriptor.type !== "select" ||
+        !isReasoningSelect(descriptor) ||
+        descriptor.label !== CHANNEL_REASONING_LABEL
+          ? descriptor
+          : {
+              ...descriptor,
+              label: resolve(msg("Reasoning")),
+              options: descriptor.options.map((option) => {
+                const label = CHANNEL_LEVEL_LABELS[option.id];
+                return label === undefined ? option : { ...option, label: resolve(label) };
+              }),
+            },
+      ),
+    },
+  };
+}
+
 export function getTraitsSectionVisibility(input: {
   provider: ProviderDriverKind;
   models: ReadonlyArray<ServerProviderModel>;
@@ -206,9 +246,20 @@ export function getTraitsSectionVisibility(input: {
   includePlanAgent?: boolean | undefined;
   resolve?: MessageResolver;
 }) {
+  // A channel row's reasoning control is T3's own copy, so it is shown in the active language.
+  const resolve = input.resolve;
+  const channelModel = input.models.find(
+    (model) => model.slug === input.model && model.channelId !== undefined,
+  );
+  const models =
+    channelModel === undefined || resolve === undefined
+      ? input.models
+      : input.models.map((model) =>
+          model === channelModel ? withChannelLabels(model, resolve) : model,
+        );
   const selected = getSelectedTraits(
     input.provider,
-    input.models,
+    models,
     input.model,
     input.promptUltrathink ?? "none",
     input.modelOptions,
