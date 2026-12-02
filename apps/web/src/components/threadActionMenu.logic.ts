@@ -6,6 +6,8 @@ import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "open-beside"
+  | "swap-sides"
   | "new-thread-on-branch"
   | "filter-by-project"
   | "turn-into-project"
@@ -100,6 +102,12 @@ export interface ThreadActionMenuState {
   readonly canFind?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
+  /**
+   * Whether the thread is shown in the open thread's right panel. `false` offers the move there;
+   * null or omitted where the thread cannot be shown beside the open one: itself, one of another
+   * environment, or with no thread open.
+   */
+  readonly splitBeside?: boolean | null;
   readonly branch: string | null;
   readonly projectFilter: {
     readonly label: string;
@@ -133,6 +141,8 @@ export interface ThreadActionMenuState {
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
+    "open-beside",
+    "swap-sides",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -163,6 +173,17 @@ export function buildThreadActionMenuItems(
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
+    ...(state.splitBeside === true
+      ? [{ id: "swap-sides" as const, label: resolve(msg("Swap sides")), icon: "columns-2" }]
+      : state.splitBeside === false
+        ? [
+            {
+              id: "open-beside" as const,
+              label: resolve(msg("Open beside the current thread")),
+              icon: "columns-2",
+            },
+          ]
+        : []),
     ...(state.branch
       ? [
           {

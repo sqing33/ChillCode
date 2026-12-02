@@ -33,7 +33,7 @@ import stylesheet from "~/index.css?inline";
 import { environmentContextRecord } from "~/lib/composerContextRecords";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { usePromptStashStore } from "~/promptStashStore";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useRightPanelStore, selectThreadRightPanelState } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
@@ -1011,6 +1011,45 @@ it("a subagent tab shows its read-only bar under no header of its own", async ()
   await expect
     .element(screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true }))
     .toBeVisible();
+});
+
+it("an ordinary thread opened beside the open one names itself and closes from its own header", async () => {
+  const parent = threadWithHistory("split-parent", 1);
+  const beside = threadWithHistory("split-beside", 1);
+  await page.viewport(1400, 900);
+  using _environment = installFakeEnvironment([parent, beside]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+  const besideRef = scopeThreadRef(ENVIRONMENT_ID, beside.id);
+  useRightPanelStore.getState().openThread(parentRef, beside.id);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const pane = screen.getByTestId("side-thread-pane");
+  await expect.element(pane.getByRole("heading", { name: beside.title })).toBeVisible();
+  await expect
+    .element(screen.getByRole("textbox", { name: `Message ${beside.title}`, exact: true }))
+    .toBeVisible();
+  // A thread with actions of its own keeps the side chat's, and stays out of the parent's composer.
+  await expect.element(pane.getByRole("button", { name: "Add to chat" })).not.toBeInTheDocument();
+
+  await userEvent.click(pane.getByRole("button", { name: "Close thread" }));
+  await expect.element(pane).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true }))
+    .toBeVisible();
+  // Closing the tab must not take the thread with it.
+  expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, besideRef)).toEqual(
+    expect.objectContaining({ isOpen: false, surfaces: [] }),
+  );
 });
 
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {

@@ -88,4 +88,34 @@ describe("buildThreadActionMenuItems", () => {
     const items = buildThreadActionMenuItems({ ...baseState, canRename: false });
     expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);
   });
+
+  it("offers to swap the sides while the thread is shown beside the open one", () => {
+    const items = buildThreadActionMenuItems({ ...baseState, splitBeside: true });
+    expect(items.map((item) => item.id)).toContain("swap-sides");
+    expect(items.map((item) => item.id)).not.toContain("open-beside");
+  });
+
+  it("offers to open the thread beside the open one when it is not shown there", () => {
+    const items = buildThreadActionMenuItems({ ...baseState, splitBeside: false });
+    expect(items.map((item) => item.id)).toContain("open-beside");
+    expect(items.map((item) => item.id)).not.toContain("swap-sides");
+  });
+
+  it.each([{}, { splitBeside: null }])(
+    "offers no split where none can be made (%o)",
+    (overrides) => {
+      const items = buildThreadActionMenuItems({ ...baseState, ...overrides });
+      expect(items.map((item) => item.id)).not.toContain("open-beside");
+      expect(items.map((item) => item.id)).not.toContain("swap-sides");
+    },
+  );
+
+  it("keeps the split available to a client that cannot operate threads", () => {
+    const items = buildThreadActionMenuItems({
+      ...baseState,
+      canOperate: false,
+      splitBeside: false,
+    });
+    expect(items.find((item) => item.id === "open-beside")?.disabled).not.toBe(true);
+  });
 });

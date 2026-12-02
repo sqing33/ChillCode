@@ -2870,6 +2870,8 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Discard draft",
   "0d8761c57796fb94": "Find in thread",
+  "8082b4ee647c21d7": "Swap sides",
+  "e002337d170f19b6": "Open beside the current thread",
   "182ddc0acf67e55e": "New thread on {branch}",
   "47d5db2958bd01c9": "Unpin thread",
   "f51626441b9dfc39": "Pin thread",
@@ -3288,10 +3290,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3303,10 +3302,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -4183,6 +4179,7 @@
   "c1844a6d9443df20": "Adds this side chat to the main thread's next message.",
   "e42d6bd2de470521": "Delete side chat",
   "6a116665c8d9ad75": "Close side chat",
+  "c868f340c06cddf0": "Close thread",
   "a5e57fdfde50aade": "Add to chat",
   "492a438bf9dbd45d": "This side chat was deleted.",
   "255a537ab23ddd2d": "This thread is no longer available.",

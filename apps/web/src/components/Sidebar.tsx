@@ -244,6 +244,7 @@ import {
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
+import { canSplitThreadBeside, openThreadBeside, threadSplitSide } from "../lib/threadSplit";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { Button } from "./ui/button";
 import { isProjectPinShortcut, ProjectPinButton } from "./ProjectPinButton";
@@ -2796,6 +2797,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 AuthOrchestrationOperateScope,
               ),
               canTriage: threadTriagePermitted(threadRef.environmentId),
+              splitBeside: canSplitThreadBeside(routeThreadRef, threadRef)
+                ? threadSplitSide(routeThreadRef, threadRef) === "right"
+                : null,
               branch: thread.branch ?? null,
               // An archived project is not a filter choice.
               projectFilter:
@@ -2851,6 +2855,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "open-beside":
+            openThreadBeside({
+              routeRef: routeThreadRef,
+              threadRef,
+              side: "right",
+              navigate: navigateToThread,
+            });
+            return;
+          case "swap-sides":
+            openThreadBeside({
+              routeRef: routeThreadRef,
+              threadRef,
+              side: "left",
+              navigate: navigateToThread,
+            });
+            return;
           case "filter-by-project":
             if (threadProjectGroup) {
               setProjectScopeKeys(

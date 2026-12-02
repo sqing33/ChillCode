@@ -2871,6 +2871,8 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Entwurf verwerfen",
   "0d8761c57796fb94": "Im Thread suchen",
+  "8082b4ee647c21d7": "Swap sides",
+  "e002337d170f19b6": "Open beside the current thread",
   "182ddc0acf67e55e": "Neuer Thread auf {branch}",
   "47d5db2958bd01c9": "Thread loslösen",
   "f51626441b9dfc39": "Thread anheften",
@@ -3289,10 +3291,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3304,10 +3303,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -4185,6 +4181,7 @@
   "c1844a6d9443df20": "Fügt diesen Nebenchat der nächsten Nachricht des Haupt-Threads hinzu.",
   "e42d6bd2de470521": "Nebenchat löschen",
   "6a116665c8d9ad75": "Nebenchat schließen",
+  "c868f340c06cddf0": "Close thread",
   "a5e57fdfde50aade": "Zum Chat hinzufügen",
   "492a438bf9dbd45d": "Dieser Nebenchat wurde gelöscht.",
   "255a537ab23ddd2d": "Dieser Thread ist nicht mehr verfügbar.",

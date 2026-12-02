@@ -42,9 +42,10 @@ import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 /**
- * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
- * composer or the read-only bar, as it does on the main screen. The tab names it and closes it,
- * so only a side chat, which has actions of its own, gets a header.
+ * A thread of the panel's environment as a tab: its own chat, which decides its bottom, the
+ * composer or the read-only bar, as it does on the main screen. A side chat, which has actions
+ * of its own, and an ordinary thread opened beside the panel's own both get a header; a
+ * subagent is named by its tab alone.
  */
 export default function SideThreadPane(props: {
   /** The thread whose panel shows the tab. */
@@ -88,9 +89,10 @@ export default function SideThreadPane(props: {
   });
   const projection = useQuietThreadProjection(threadRef)?.projection;
   const thread = shell ?? projection?.thread ?? null;
-  // A tab opens for side chats and subagents only, so an unloaded one is still one of them.
-  const kind = sideThreadKindOf(thread) ?? "subagent";
-  const isSideChat = kind === "side-chat";
+  // A side chat or a subagent, or an ordinary thread opened beside the panel's own. An unloaded
+  // one is taken for a subagent, which its tab names until it loads.
+  const isPlainThread = thread !== null && sideThreadKindOf(thread) === null;
+  const isSideChat = sideThreadKindOf(thread) === "side-chat";
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const confirmThreadDelete = useClientSettings((settings) => settings.confirmThreadDelete);
@@ -147,7 +149,7 @@ export default function SideThreadPane(props: {
       ? isSideChat
         ? gt("Side chat")
         : gt("Subagent")
-      : isSideChat
+      : isSideChat || isPlainThread
         ? thread.title
         : formatSubagentDisplayTitle(thread.title);
 
@@ -157,40 +159,44 @@ export default function SideThreadPane(props: {
       data-testid="side-thread-pane"
       className="flex h-full min-h-0 flex-col"
     >
-      {isSideChat ? (
+      {isSideChat || isPlainThread ? (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
-          <SharedTooltipTrigger
-            render={
+          {isSideChat ? (
+            <>
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-disabled={!canAddToChat || undefined}
+                    onClick={addToChat}
+                  >
+                    <T>Add to chat</T>
+                  </Button>
+                }
+                label={
+                  canAddToChat
+                    ? gt("Adds this side chat to the main thread's next message.")
+                    : gt("Available after the first message.")
+                }
+                side="bottom"
+              />
               <Button
                 variant="ghost"
-                size="xs"
-                aria-disabled={!canAddToChat || undefined}
-                onClick={addToChat}
+                size="icon-xs"
+                aria-label={gt("Delete side chat")}
+                disabled={!canOperate || shell === null || deleting}
+                onClick={() => void deleteSideChat()}
               >
-                <T>Add to chat</T>
+                <Trash2Icon />
               </Button>
-            }
-            label={
-              canAddToChat
-                ? gt("Adds this side chat to the main thread's next message.")
-                : gt("Available after the first message.")
-            }
-            side="bottom"
-          />
+            </>
+          ) : null}
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={gt("Delete side chat")}
-            disabled={!canOperate || shell === null || deleting}
-            onClick={() => void deleteSideChat()}
-          >
-            <Trash2Icon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={gt("Close side chat")}
+            aria-label={isSideChat ? gt("Close side chat") : gt("Close thread")}
             onClick={props.onClose}
           >
             <XIcon />

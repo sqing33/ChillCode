@@ -2870,6 +2870,8 @@
   "bd86c9f5e546d3d9": "Rama",
   "3f0d3c192663b1fe": "Descartar borrador",
   "0d8761c57796fb94": "Buscar en el hilo",
+  "8082b4ee647c21d7": "Swap sides",
+  "e002337d170f19b6": "Open beside the current thread",
   "182ddc0acf67e55e": "Nuevo hilo en {branch}",
   "47d5db2958bd01c9": "Desfijar hilo",
   "f51626441b9dfc39": "Fijar hilo",
@@ -3288,10 +3290,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3303,10 +3302,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -4181,6 +4177,7 @@
   "c1844a6d9443df20": "Añade este chat lateral al próximo mensaje del hilo principal.",
   "e42d6bd2de470521": "Eliminar chat lateral",
   "6a116665c8d9ad75": "Cerrar chat lateral",
+  "c868f340c06cddf0": "Close thread",
   "a5e57fdfde50aade": "Añadir al chat",
   "492a438bf9dbd45d": "Este chat lateral se eliminó.",
   "255a537ab23ddd2d": "Este hilo ya no está disponible.",

@@ -524,6 +524,11 @@ export function hostRightPanel(guest: ScopedThreadRef, host: ScopedThreadRef): (
   };
 }
 
+/** Stops routing `guest`'s panel actions to a host, so they reach its own panel again. */
+export function unhostRightPanel(guest: ScopedThreadRef): void {
+  panelHosts.delete(scopedThreadKey(guest));
+}
+
 /** The thread whose panel shows `ref`'s panel actions, so it also owns their browser tabs. */
 export function rightPanelHostRef(ref: ScopedThreadRef): ScopedThreadRef {
   return panelHosts.get(scopedThreadKey(ref)) ?? ref;
