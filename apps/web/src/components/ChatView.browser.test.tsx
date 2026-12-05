@@ -1,5 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import {
   EnvironmentId,
   IssueTrackerKind,
@@ -29,8 +33,10 @@ import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { RESIZABLE_WIDTH_PROPERTY } from "~/hooks/useResizableWidth";
 import stylesheet from "~/index.css?inline";
 import { environmentContextRecord } from "~/lib/composerContextRecords";
+import { openThreadBeside } from "~/lib/threadSplit";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { usePromptStashStore } from "~/promptStashStore";
 import { useRightPanelStore, selectThreadRightPanelState } from "~/rightPanelStore";
@@ -1050,6 +1056,126 @@ it("an ordinary thread opened beside the open one names itself and closes from i
   expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, besideRef)).toEqual(
     expect.objectContaining({ isOpen: false, surfaces: [] }),
   );
+});
+
+/** The inline right panel's width, beside the width half of the row it shares would be. */
+function inlinePanelSize(): { width: string; half: number } | null {
+  const host = document.querySelector<HTMLElement>('[data-preview-panel-mode="inline"]');
+  const row = host?.parentElement;
+  if (!host || !row) return null;
+  return {
+    width: host.style.getPropertyValue(RESIZABLE_WIDTH_PROPERTY),
+    half: Math.floor(row.clientWidth / 2),
+  };
+}
+
+function expectHalfWidth(): void {
+  const size = inlinePanelSize();
+  expect(size?.half).toBeGreaterThan(400);
+  expect(size?.width).toBe(`${size?.half}px`);
+}
+
+it("the right panel takes half the row for every tab until a width is dragged", async () => {
+  const parent = threadWithHistory("half-parent", 1);
+  const subagent = {
+    ...threadWithHistory("half-subagent", 1),
+    providerSubagentOf: parent.id,
+    olderSettled: true as const,
+  };
+  await page.viewport(1400, 900);
+  using _environment = installFakeEnvironment([parent, subagent]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+  const widthStorageKey = `t3code:preview-panel-width:${scopedThreadKey(parentRef)}`;
+  localStorage.removeItem(widthStorageKey);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  using _focus = { [Symbol.dispose]: startWorkspaceFocus(router) };
+
+  await act(() => useRightPanelStore.getState().open(parentRef, "diff"));
+  await vi.waitFor(() => expect(inlinePanelSize()).not.toBeNull(), { timeout: 5000 });
+  expectHalfWidth();
+
+  // Every tab of the panel shares its width.
+  await act(() => useRightPanelStore.getState().openThread(parentRef, subagent.id));
+  await expect.element(screen.getByTestId("side-thread-pane")).toBeVisible();
+  expectHalfWidth();
+
+  const half = inlinePanelSize()!.half;
+  const handle = document.querySelector<HTMLElement>(
+    '[data-preview-panel-mode="inline"] [role="separator"]',
+  )!;
+  // Synthetic drag events have no active browser pointer to capture.
+  using _capture = vi.spyOn(handle, "setPointerCapture").mockImplementation(() => {});
+  const pointer = { bubbles: true, pointerId: 1, button: 0 };
+  await act(() => {
+    handle.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientX: 900 }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { ...pointer, clientX: 800 }));
+  });
+  expect(inlinePanelSize()?.width).toBe(`${half + 100}px`);
+  expect(localStorage.getItem(widthStorageKey)).toBe(String(half + 100));
+
+  // The dragged width is kept when the panel opens again.
+  await router.navigate({ to: `/${ENVIRONMENT_ID}/${subagent.id}` });
+  await router.navigate({ to: `/${ENVIRONMENT_ID}/${parent.id}` });
+  await vi.waitFor(() => expect(inlinePanelSize()?.width).toBe(`${half + 100}px`), {
+    timeout: 5000,
+  });
+});
+
+it("a split that opens the panel takes half the row, on either side", async () => {
+  const parent = threadWithHistory("half-mount-parent", 1);
+  const beside = threadWithHistory("half-mount-beside", 1);
+  await page.viewport(1400, 900);
+  using _environment = installFakeEnvironment([parent, beside]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+  const besideRef = scopeThreadRef(ENVIRONMENT_ID, beside.id);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  using _focus = { [Symbol.dispose]: startWorkspaceFocus(router) };
+
+  await act(() =>
+    openThreadBeside({
+      routeRef: parentRef,
+      threadRef: besideRef,
+      side: "right",
+      navigate: () => {},
+    }),
+  );
+  await expect.element(screen.getByTestId("side-thread-pane")).toBeVisible();
+  expectHalfWidth();
+
+  await act(() =>
+    openThreadBeside({
+      routeRef: parentRef,
+      threadRef: besideRef,
+      side: "left",
+      navigate: (ref) => router.navigate({ to: `/${ref.environmentId}/${ref.threadId}` }),
+    }),
+  );
+  await expect
+    .element(screen.getByRole("textbox", { name: `Message ${parent.title}`, exact: true }))
+    .toBeVisible();
+  expectHalfWidth();
 });
 
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {

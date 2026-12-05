@@ -30,9 +30,11 @@ export function usePreviewPanelInlineSize(
   const [maxWidth, setMaxWidth] = useState(() =>
     getPreviewPanelMaxWidth(typeof window === "undefined" ? 1280 : window.innerWidth),
   );
+  const [halfRowWidth, setHalfRowWidth] = useState<number | null>(null);
   const { width, handlers } = useResizableWidth({
     storageKey: options.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
-    defaultWidth: options.defaultWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH,
+    // Until a width is dragged, the panel takes half the row it shares.
+    defaultWidth: options.defaultWidth ?? halfRowWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH,
     minWidth: PREVIEW_PANEL_MIN_WIDTH,
     maxWidth,
     edge: "left",
@@ -40,10 +42,13 @@ export function usePreviewPanelInlineSize(
   const observeRow = (host: HTMLElement) => {
     const row = container ?? (enabled ? host.parentElement : null) ?? null;
     // Ref callbacks run before paint, so the width is clamped without an over-wide
-    // flash on mount. Only the derived cap is stored: the row resizes every frame
-    // of a sidebar drag, but an unchanged cap skips re-rendering the owner.
+    // flash on mount. Only values derived from the row are stored: it resizes every
+    // frame of a sidebar drag, but unchanged ones skip re-rendering the owner.
     const measure = () => {
       setMaxWidth(getPreviewPanelMaxWidth(window.innerWidth, row?.clientWidth));
+      if (options.defaultWidth === undefined && row !== null) {
+        setHalfRowWidth(Math.floor(row.clientWidth / 2));
+      }
     };
     measure();
     let frame = 0;
