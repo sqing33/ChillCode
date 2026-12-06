@@ -6,7 +6,7 @@ import { cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 
 const TEST_EXCLUDE = [
   "**/.repos/**",
-  "**/.t3/**",
+  "**/.chill/**",
   "**/node_modules/**",
   "**/dist/**",
   "**/dist-electron/**",
