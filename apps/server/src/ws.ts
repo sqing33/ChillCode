@@ -106,6 +106,8 @@ import {
   PersistChatAttachmentsError,
   RpcClientId,
   EnvironmentAuthorizationError,
+  LEGACY_PROJECT_FILE_NAME,
+  T3_PROJECT_FILE_NAME,
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
@@ -3179,6 +3181,16 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.projectsReadFile]: (input) =>
           workspaceFileSystem.readFile(input).pipe(
+            // Clients ask for the project file by its current name; a repository that still
+            // carries the upstream name is read from it.
+            Effect.filterOrElse(
+              (result) => result.exists !== false || input.relativePath !== T3_PROJECT_FILE_NAME,
+              () =>
+                workspaceFileSystem.readFile({
+                  ...input,
+                  relativePath: LEGACY_PROJECT_FILE_NAME,
+                }),
+            ),
             Effect.mapError(
               (cause) =>
                 new ProjectReadFileError({

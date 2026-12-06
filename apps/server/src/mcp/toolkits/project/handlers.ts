@@ -9,6 +9,7 @@ import {
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
+  LEGACY_PROJECT_FILE_NAME,
   T3_PROJECT_FILE_NAME,
 } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
@@ -122,9 +123,9 @@ const projectFileThreadEnvMode = Effect.fn("mcp.projectFileThreadEnvMode")(funct
   workspaceRoot: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const contents = yield* fileSystem
-    .readFileString(`${workspaceRoot}/${T3_PROJECT_FILE_NAME}`)
-    .pipe(Effect.orElseSucceed(() => null));
+  const read = (name: string) =>
+    fileSystem.readFileString(`${workspaceRoot}/${name}`).pipe(Effect.orElseSucceed(() => null));
+  const contents = (yield* read(T3_PROJECT_FILE_NAME)) ?? (yield* read(LEGACY_PROJECT_FILE_NAME));
   return resolveProjectFileBackedSetting(
     "defaultThreadEnvMode",
     null,

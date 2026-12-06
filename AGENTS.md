@@ -47,6 +47,10 @@ Of note: Most T3 Code contributions will come from T3 Code itself, often control
 - **you** = the agent reading this file. **we / us / maintainers** = Theo, Julius, and the people building T3 Code. **user** = person driving coding agents in T3 Code. **agent** = coding agent running inside T3 Code.
 - Domain terms (environment, project, thread, turn, provider, checkpoint, etc.): [00_glossary.md](docs/internals/00_glossary.md).
 
+## Naming
+
+This fork is Chill Code, and `t3` names are being retired one at a time. When a change touches a `t3` name — a file name, an identifier, user-facing copy, an environment variable — rename it to its `chill` equivalent, unless something outside this repository depends on it: a hosted URL, a published package name, the wire contract, another repository's files. Rename only what the change runs into. Do not go looking for the rest, and never turn a task into a full rename sweep.
+
 ## The three ways to hurt yourself
 
 1. **Killing by pattern.** Never `pkill -f`, `pgrep | kill`, or `kill` a PID you found by matching a name, path, or worktree string. Your own agent process has this worktree's path in its argv, and this machine runs several other dev servers at once. Kill only a PID you captured at spawn, or the owner of your port from `ss -H -ltnp` after confirming `/proc/<pid>/cwd` is your worktree.

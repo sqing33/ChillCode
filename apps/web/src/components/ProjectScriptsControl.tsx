@@ -185,7 +185,7 @@ export default function ProjectScriptsControl({
       <MenuGroup>
         <MenuGroupLabel>
           <T>
-            From <Var>t3.json</Var>
+            From <Var>chill.json</Var>
           </T>
         </MenuGroupLabel>
         {importableScripts.map((fileScript) => (
