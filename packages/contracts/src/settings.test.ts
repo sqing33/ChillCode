@@ -17,6 +17,7 @@ import {
   idleCompactionPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -53,6 +54,21 @@ it("drops theme defaults from a client's settings patch", () => {
       defaultAppearanceSetAt: "2026-11-13T00:00:00.000Z",
     }),
   ).toEqual({ newWorktreesStartFromOrigin: false });
+});
+
+it("keeps each instance's subagent model a provider setting that defaults to inheriting", () => {
+  const instanceId = ProviderInstanceId.make("claudeAgent");
+  const selection = { instanceId, model: "haiku" };
+  expect(decodeServerSettings({}).subagentModelSelections).toEqual({});
+  expect(
+    decodeServerSettingsPatch({ subagentModelSelections: { [instanceId]: selection } }),
+  ).toEqual({ subagentModelSelections: { [instanceId]: selection } });
+  expect(decodeServerSettingsPatch({ subagentModelSelections: { [instanceId]: null } })).toEqual({
+    subagentModelSelections: { [instanceId]: null },
+  });
+  expect(
+    requiredScopesForServerSettingsPatch({ subagentModelSelections: { [instanceId]: selection } }),
+  ).toEqual(["providers:manage"]);
 });
 
 describe("storage cleanup settings", () => {

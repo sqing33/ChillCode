@@ -1664,6 +1664,10 @@ export const ServerSettings = Schema.Struct({
   channelModels: Schema.Record(ProviderInstanceId, Schema.Array(ChannelModelEntry)).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  /** The model a provider instance's own subagents run on; absent or null inherits the thread's model. */
+  subagentModelSelections: Schema.Record(ProviderInstanceId, Schema.NullOr(ModelSelection)).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   observability: ObservabilitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sourceControlHosts: Schema.Record(Schema.String, SourceControlHostSettings).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
@@ -2095,6 +2099,10 @@ export const ServerSettingsPatch = Schema.Struct({
   channelModels: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.Array(ChannelModelEntry)),
   ),
+  // One instance's pick; null puts it back to inheriting the thread's model.
+  subagentModelSelections: Schema.optionalKey(
+    Schema.Record(ProviderInstanceId, Schema.NullOr(ModelSelection)),
+  ),
   // Merge per source to avoid racing other edits; null removes an entry.
   usageLimitSources: Schema.optionalKey(
     Schema.Record(UsageLimitSourceId, Schema.NullOr(UsageLimitSourceConfig)),
@@ -2158,6 +2166,7 @@ export function requiredScopesForServerSettingsPatch(
       key === "providerInstances" ||
       key === "channels" ||
       key === "channelModels" ||
+      key === "subagentModelSelections" ||
       key === "usageLimitSources" ||
       key === "textGenerators" ||
       key === "secretProviders"

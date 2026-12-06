@@ -95,12 +95,14 @@ import {
 } from "@t3tools/shared/claudeCompaction";
 import {
   type AgentFeedbackMode,
+  type ChannelId,
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ClaudeSettings,
   TrimmedNonEmptyString,
   defaultInstanceIdForDriver,
   isCompactionCommandMessage,
+  parseChannelModelSlug,
   parseGoalCommand,
   type MessageId,
   type ModelSelection,
@@ -2462,6 +2464,41 @@ export function claudeQueryEnvironment(
   };
 }
 
+/** The model Claude Code should default its native subagents to. */
+export interface ClaudeSubagentModel {
+  readonly model: string;
+  readonly effort?: string;
+}
+
+/**
+ * `undefined` when nothing is set, a reason when a set selection cannot apply to this process, and
+ * the model to hand Claude Code when it can. A subagent shares the process and a channel switches
+ * its whole upstream, so only a channel model on the thread's own channel can apply.
+ */
+export function claudeSubagentModel(input: {
+  readonly selection: ModelSelection | null | undefined;
+  readonly instanceId: ProviderInstanceId;
+  readonly mainChannelId: ChannelId | null;
+  readonly channelBinding: ChannelBindings.ChannelTurnBinding | undefined;
+  readonly catalog: ClaudeModelCatalog;
+}): ClaudeSubagentModel | { readonly inherited: "instance" | "channel" } | undefined {
+  const selection = input.selection;
+  if (selection === undefined || selection === null) return undefined;
+  if (selection.instanceId !== input.instanceId) return { inherited: "instance" };
+  if (
+    parseChannelModelSlug(selection.model) === undefined ||
+    input.channelBinding === undefined ||
+    input.channelBinding.channel.id !== input.mainChannelId
+  ) {
+    return { inherited: "channel" };
+  }
+  const compiled = compileClaudeModelSelection(selection, input.catalog);
+  return {
+    model: input.channelBinding.agentModelId ?? compiled.apiModelId,
+    ...(compiled.effort === undefined ? {} : { effort: compiled.effort }),
+  };
+}
+
 // Claude Code's auto tool search sends every MCP schema in full while they fit under a share of the
 // context window, which T3's tools do on 1M models. auto:0 already means on and auto:100 off.
 export function claudeToolSearchOverride(value: string | undefined): "true" | undefined {
@@ -2617,6 +2654,9 @@ export function makeClaudeQueryOptions(input: {
   readonly appendSystemPromptFileText?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
+  /** Claude Code's own default for a native subagent; the main agent's Task model still wins. */
+  readonly subagentModel?: string;
+  readonly subagentEffort?: string;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -2685,10 +2725,22 @@ export function makeClaudeQueryOptions(input: {
           [`ANTHROPIC_DEFAULT_${compiledSelection.pinnedAlias.toUpperCase()}_MODEL`]:
             compiledSelection.pinnedAlias,
         };
+  const subagentEnv =
+    input.subagentModel === undefined && input.subagentEffort === undefined
+      ? undefined
+      : {
+          ...(input.subagentModel === undefined
+            ? {}
+            : { CLAUDE_CODE_SUBAGENT_MODEL: input.subagentModel }),
+          ...(input.subagentEffort === undefined
+            ? {}
+            : { CLAUDE_CODE_SUBAGENT_EFFORT: input.subagentEffort }),
+        };
   // A settings file path cannot take extra keys, so it goes through unchanged.
   const effectiveQuerySettings =
     (input.toolSearchOverride === undefined &&
       aliasOverrideEnv === undefined &&
+      subagentEnv === undefined &&
       autoCompactWindow === undefined) ||
     typeof compactQuerySettings === "string"
       ? compactQuerySettings
@@ -2697,6 +2749,7 @@ export function makeClaudeQueryOptions(input: {
           env: {
             ...compactQuerySettings?.env,
             ...aliasOverrideEnv,
+            ...subagentEnv,
             // Claude Code ranks this env var above the autoCompactWindow setting.
             ...(autoCompactWindow === undefined
               ? {}
@@ -2706,6 +2759,12 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
+  // On the settings-file path the subagent default can only travel as process env, where the
+  // user's own settings.json env still beats it.
+  const queryEnvironment =
+    subagentEnv === undefined || typeof effectiveQuerySettings !== "string"
+      ? input.environment
+      : { ...input.environment, ...subagentEnv };
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const t3Instructions = input.t3Instructions !== false;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
@@ -2756,7 +2815,7 @@ export function makeClaudeQueryOptions(input: {
     ...(input.settings?.binaryPath
       ? { pathToClaudeCodeExecutable: input.settings.binaryPath }
       : {}),
-    ...(input.environment === undefined ? {} : { env: input.environment }),
+    ...(queryEnvironment === undefined ? {} : { env: queryEnvironment }),
     ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
     systemPrompt: {
       type: "preset" as const,
@@ -6301,6 +6360,42 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       return resolved?.effective.subagentPromptCacheTtl ?? home?.subagentPromptCacheTtl;
     },
   );
+
+  // Claude Code reads its subagent model when a process starts, so the setting only reaches the
+  // native subagents of the next process this adapter opens.
+  const resolveSubagentModel = Effect.fn("ClaudeAdapterV2.resolveSubagentModel")(function* (input: {
+    readonly appThread: OrchestrationV2AppThread;
+    readonly mainChannelId: ChannelId | null;
+    readonly catalog: ClaudeModelCatalog;
+  }) {
+    const service = Option.getOrUndefined(serverSettings);
+    const settings =
+      service === undefined
+        ? undefined
+        : yield* service.getSettings.pipe(Effect.orElseSucceed(() => undefined));
+    if (settings === undefined) return undefined;
+    const selection = settings.subagentModelSelections[adapterOptions.instanceId];
+    if (selection === null || selection === undefined) return undefined;
+    const resolved = claudeSubagentModel({
+      selection,
+      instanceId: adapterOptions.instanceId,
+      mainChannelId: input.mainChannelId,
+      channelBinding: yield* channelBindings.forSelection({
+        instanceId: adapterOptions.instanceId,
+        model: selection.model,
+      }),
+      catalog: input.catalog,
+    });
+    if (resolved === undefined) return undefined;
+    if ("inherited" in resolved) {
+      yield* Effect.logInfo("orchestration-v2.claude-subagent-model-inherited", {
+        threadId: input.appThread.id,
+        reason: resolved.inherited,
+      });
+      return undefined;
+    }
+    return resolved;
+  });
 
   const readSettingsEnv = (filePath: string, name: string) =>
     fileSystem.readFileString(filePath).pipe(
@@ -14170,7 +14265,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           // Read before closing the live process so a bad path leaves it running.
-          const [appendSystemPromptFileText, toolSearchOverride] = yield* Effect.all(
+          const [appendSystemPromptFileText, toolSearchOverride, subagentModel] = yield* Effect.all(
             [
               readClaudeAppendSystemPromptFile({
                 settings: adapterOptions.settings,
@@ -14179,6 +14274,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 path,
               }),
               resolveToolSearchOverride(turnInput.runtimePolicy.cwd, launchArgSettings),
+              resolveSubagentModel({
+                appThread: turnInput.appThread,
+                mainChannelId: channelKey,
+                catalog,
+              }),
             ],
             { concurrency: "unbounded" },
           );
@@ -14254,6 +14354,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
+            ...(subagentModel === undefined ? {} : { subagentModel: subagentModel.model }),
+            ...(subagentModel === undefined || subagentModel.effort === undefined
+              ? {}
+              : { subagentEffort: subagentModel.effort }),
           });
           const resolvedTurnCwd = yield* fileSystem
             .realPath(turnInput.runtimePolicy.cwd ?? ".")

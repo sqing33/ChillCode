@@ -293,6 +293,41 @@ export function getAppModelOptionsForInstance(
   );
 }
 
+/**
+ * A subagent shares the thread's process, so only the channel serving the thread's model can
+ * answer it and the instance's own models never apply. A saved model outside that set stays
+ * visible as unavailable, so a setting that silently does nothing can be seen and replaced.
+ */
+export function getSubagentModelOptionsForInstance(
+  settings: UnifiedSettings,
+  entry: ProviderInstanceEntry,
+  selectedModel?: string | null,
+): AppModelOption[] {
+  const options = getAppModelOptionsForInstance(settings, entry).filter(
+    (option) => option.channelId !== undefined,
+  );
+  const slug = normalizeCustomModelSlug(selectedModel);
+  if (!slug || options.some((option) => option.slug === slug)) return options;
+  const hiddenChannelModel = settings.channelModels?.[entry.instanceId]?.find(
+    (channelModel) => channelModel.slug === slug,
+  );
+  if (hiddenChannelModel === undefined) {
+    return [...options, { slug, name: slug, isCustom: false, isUnavailable: true }];
+  }
+  return [
+    ...options,
+    {
+      slug,
+      name: hiddenChannelModel.name ?? hiddenChannelModel.modelId,
+      isCustom: true,
+      channelId: hiddenChannelModel.channelId,
+      channelName:
+        settings.channels?.[hiddenChannelModel.channelId]?.displayName ??
+        hiddenChannelModel.channelId,
+    },
+  ];
+}
+
 export function resolveAppModelSelection(
   provider: ProviderDriverKind,
   settings: UnifiedSettings,

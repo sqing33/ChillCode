@@ -27,6 +27,7 @@ import {
   defaultModelSelectionsAreMixed,
   getAppModelOptionsForInstance,
   getCustomModelOptionsByInstance,
+  getSubagentModelOptionsForInstance,
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionForInstance,
   resolveAppModelSelectionState,
@@ -368,6 +369,45 @@ describe("instance-scoped model selection", () => {
     expect(
       resolveAppModelSelectionForInstance(instanceId, settings, providers, "glm-5.3@nas"),
     ).toBe("glm-5.3@nas");
+  });
+
+  it("offers a subagent only channel models, and keeps a saved model it cannot use visible", () => {
+    const instanceId = ProviderInstanceId.make("claude_openrouter");
+    const providers = [
+      provider({
+        provider: ProviderDriverKind.make("claudeAgent"),
+        instanceId: "claude_openrouter",
+      }),
+    ];
+    const settings: UnifiedSettings = {
+      ...settingsWithProviderInstances(),
+      channelModels: {
+        [instanceId]: [
+          { channelId: ChannelId.make("nas"), modelId: "glm-5.3", slug: "glm-5.3@nas" },
+          { channelId: ChannelId.make("nas"), modelId: "hidden-one", slug: "hidden-one@nas" },
+        ],
+      },
+      providerModelPreferences: {
+        [instanceId]: { hiddenModels: ["hidden-one@nas"], modelOrder: [] },
+      },
+    };
+    const entry = deriveProviderInstanceEntries(providers)[0]!;
+    const slugs = (selectedModel?: string) =>
+      getSubagentModelOptionsForInstance(settings, entry, selectedModel).map(
+        (option) => option.slug,
+      );
+
+    expect(slugs()).toEqual(["glm-5.3@nas"]);
+    expect(slugs("glm-5.3@nas")).toEqual(["glm-5.3@nas"]);
+    // An instance model can never serve a subagent, so the saved one stays visible as unusable.
+    expect(slugs("openai/gpt-5.5")).toEqual(["glm-5.3@nas", "openai/gpt-5.5"]);
+    expect(
+      getSubagentModelOptionsForInstance(settings, entry, "openai/gpt-5.5").at(-1),
+    ).toMatchObject({ slug: "openai/gpt-5.5", isUnavailable: true });
+    // A channel model the main picker hides still serves the subagent.
+    expect(
+      getSubagentModelOptionsForInstance(settings, entry, "hidden-one@nas").at(-1),
+    ).toMatchObject({ slug: "hidden-one@nas", channelId: "nas", isCustom: true });
   });
 
   it("falls back when the selected model is hidden", () => {

@@ -9614,6 +9614,8 @@
   "cf69675106e4bf46": "セットアップ",
   "22078dd501ba3102": "ランタイム",
   "288c2d92df27a68c": "モデル",
+  "a5e652af5f91b252": "Subagent model",
+  "bb091bf8beb9aeba": "Inherit",
   "68a76cecbc1e0b6d": "変数を追加",
   "e141c49816ed7a1f": "このプロジェクトで上書きされています",
   "ab4e8ccc69c28a8c": [
@@ -9646,6 +9648,7 @@
   "74759b199de4fd09": "channel",
   "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
   "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
+  "e5369f7481af6717": "Subagent model",
   "a8d3094e7789aadd": "Agent models",
   "1edc27d83d60b904": "agent",
   "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
@@ -13160,5 +13163,8 @@
   "27d76249d09eb69f": "レビューガイドの準備ができました",
   "faa3bb26abb39c93": "レビューガイドの作成に失敗しました",
   "b7df38b7d8792d78": "ガイドを開く",
-  "9e91e9a77b664e4e": "レビューガイドを開始できませんでした"
+  "9e91e9a77b664e4e": "レビューガイドを開始できませんでした",
+  "39d8c8f5c88d0350": "Reset subagent model to default",
+  "b9010cb1b4491009": "subagent",
+  "e0b3272aa783a09b": "Claude Code's own subagents run on this model unless the agent names another one for a call. It has to be a channel model on the same channel as the thread's model, or Claude Code's own subagent default applies."
 }

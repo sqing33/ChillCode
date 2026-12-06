@@ -23,6 +23,7 @@ import {
   type ChannelModelEntry,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
+  type ModelSelection,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProjectId,
@@ -58,7 +59,12 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
-import { resolveAppModelSelectionState } from "../../modelSelection";
+import {
+  getSubagentModelOptionsForInstance,
+  resolveAppModelSelectionState,
+} from "../../modelSelection";
+import type { AppModelOption } from "../../modelSelection";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
 import {
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -971,6 +977,11 @@ export function EnvironmentProviderSettings({
       updateSettings({ channelModels: { [instanceId]: next } });
     },
   );
+  const writeSubagentModel = useStableCallback(
+    (instanceId: ProviderInstanceId, next: ModelSelection | null) => {
+      updateSettings({ subagentModelSelections: { [instanceId]: next } });
+    },
+  );
   const actions: ProviderInstanceRowActions = {
     acceptUrlAuthentication,
     runProviderUpdate,
@@ -982,15 +993,26 @@ export function EnvironmentProviderSettings({
     updateModelPreferences: stableUpdateModelPreferences,
     toggleModelFavorite: stableToggleModelFavorite,
     writeChannelModels,
+    writeSubagentModel,
     selectInstance: setSelectedInstanceId,
   };
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
   const favorites = settings.favorites.length > 0 ? settings.favorites : NO_FAVORITES;
 
   const representativeProjectId = projectIds[0];
+  const instanceEntries = deriveProviderInstanceEntries(serverProviders);
   const renderProviderInstance = (row: InstanceRow, mode: "list" | "editor") => {
     const showProjectOverride =
       representativeProjectId !== undefined && supportsProjectProviderOverrides;
+    // Only Claude Code reads this; other drivers' rows leave it unset.
+    const subagentModel =
+      row.driver === "claudeAgent"
+        ? (settings.subagentModelSelections?.[row.instanceId] ?? null)
+        : null;
+    const subagentEntry =
+      row.driver === "claudeAgent"
+        ? instanceEntries.find((entry) => entry.instanceId === row.instanceId)
+        : undefined;
     return (
       <ProviderInstanceRow
         key={row.instanceId}
@@ -1028,6 +1050,12 @@ export function EnvironmentProviderSettings({
         channelModels={settings.channelModels?.[row.instanceId] ?? NO_CHANNEL_MODELS}
         channels={settings.channels}
         favorites={favorites}
+        subagentModel={subagentModel}
+        subagentModelOptions={
+          subagentEntry
+            ? getSubagentModelOptionsForInstance(settings, subagentEntry, subagentModel?.model)
+            : NO_MODEL_OPTIONS
+        }
         actions={actions}
       />
     );
@@ -1303,11 +1331,16 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     next: ReadonlyArray<ChannelModelEntry>,
   ) => void;
+  readonly writeSubagentModel: (
+    instanceId: ProviderInstanceId,
+    next: ModelSelection | null,
+  ) => void;
   readonly selectInstance: (instanceId: ProviderInstanceId) => void;
 }
 
 const NO_MODELS: ReadonlyArray<string> = [];
 const NO_CHANNEL_MODELS: ReadonlyArray<ChannelModelEntry> = [];
+const NO_MODEL_OPTIONS: ReadonlyArray<AppModelOption> = [];
 
 /** Stable props let this boundary return cached cards even when settings rebuild parent row elements. */
 function ProviderInstanceRow({
@@ -1331,6 +1364,8 @@ function ProviderInstanceRow({
   channelModels,
   channels,
   favorites,
+  subagentModel,
+  subagentModelOptions,
   actions,
 }: {
   readonly environmentId: EnvironmentId;
@@ -1355,6 +1390,8 @@ function ProviderInstanceRow({
   readonly channelModels: ReadonlyArray<ChannelModelEntry>;
   readonly channels: UnifiedSettings["channels"];
   readonly favorites: UnifiedSettings["favorites"];
+  readonly subagentModel: ModelSelection | null;
+  readonly subagentModelOptions: ReadonlyArray<AppModelOption>;
   readonly actions: ProviderInstanceRowActions;
 }) {
   const gt = useGT();
@@ -1504,6 +1541,9 @@ function ProviderInstanceRow({
       channelModels={channelModels}
       channels={channels}
       onChannelModelsChange={(next) => actions.writeChannelModels(instanceId, next)}
+      subagentModel={subagentModel}
+      subagentModelOptions={subagentModelOptions}
+      onSubagentModelChange={(next) => actions.writeSubagentModel(instanceId, next)}
       onHiddenModelsChange={(next, affectedModels) => {
         const hidden = new Set(next);
         void actions.updateModelPreferences({

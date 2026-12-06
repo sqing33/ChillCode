@@ -23,6 +23,7 @@ import {
   resolveProviderInstanceEnabled,
   type Channel,
   type ChannelModelEntry,
+  type ModelSelection,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
@@ -36,14 +37,20 @@ import {
 } from "@t3tools/contracts";
 
 import {
+  createModelSelection,
   type CustomModelDefinition,
+  pickModelSelection,
   readCustomModelEntries,
   toCustomModelSetting,
 } from "@t3tools/shared/model";
 import { cn } from "../../lib/utils";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { normalizeProviderAccentColor } from "../../providerInstances";
+import type { AppModelOption } from "../../modelSelection";
+import {
+  deriveProviderInstanceEntries,
+  normalizeProviderAccentColor,
+} from "../../providerInstances";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
@@ -64,6 +71,8 @@ import {
   reconcileRowsDraft,
   seedRowsDraft,
 } from "./ProviderSettingsForm";
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ChannelModelRow } from "./ChannelModelRow";
 import { FetchChannelModelsDialog } from "./FetchChannelModelsDialog";
@@ -71,7 +80,12 @@ import { driverSupportsChannel } from "@t3tools/shared/channel";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
-import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SETTINGS_PICKER_TRIGGER_CLASSNAME,
+  SettingResetButton,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
@@ -725,6 +739,10 @@ interface ProviderInstanceCardProps {
   /** Every channel on the environment, for the chip and the fetch dialog. */
   readonly channels?: Readonly<Record<string, Channel>>;
   readonly onChannelModelsChange?: (next: ReadonlyArray<ChannelModelEntry>) => void;
+  /** Only Claude Code reads this, so only its rows pass it. */
+  readonly subagentModel?: ModelSelection | null;
+  readonly subagentModelOptions?: ReadonlyArray<AppModelOption>;
+  readonly onSubagentModelChange?: (next: ModelSelection | null) => void;
   readonly onHiddenModelsChange: (
     next: ReadonlyArray<string>,
     affectedModels: ReadonlyArray<string>,
@@ -752,6 +770,7 @@ const EMPTY_ACP_PROJECTS: NonNullable<ProviderInstanceCardProps["acpProjects"]> 
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
 const NO_CUSTOM_MODELS: ReadonlyArray<CustomModelDefinition> = [];
 const NO_CHANNEL_MODELS: ReadonlyArray<ChannelModelEntry> = [];
+const NO_MODEL_OPTIONS: ReadonlyArray<AppModelOption> = [];
 const NO_CHANNELS: Readonly<Record<string, Channel>> = {};
 
 /**
@@ -804,6 +823,9 @@ export function ProviderInstanceCard({
   channelModels = NO_CHANNEL_MODELS,
   channels = NO_CHANNELS,
   onChannelModelsChange,
+  subagentModel = null,
+  subagentModelOptions = NO_MODEL_OPTIONS,
+  onSubagentModelChange,
   onHiddenModelsChange,
   onFavoriteModelsChange,
   onToggleFavorite,
@@ -920,6 +942,11 @@ export function ProviderInstanceCard({
     customModels,
   });
   const [isFetchChannelModelsOpen, setIsFetchChannelModelsOpen] = useState(false);
+  const subagentEntry =
+    driverKind === "claudeAgent" && liveProvider
+      ? deriveProviderInstanceEntries([liveProvider])[0]
+      : undefined;
+  const subagentModelOptionsByInstance = new Map([[instanceId, subagentModelOptions]]);
   // Only drivers that reach an upstream through env vars or CLI overrides can be pointed at a channel.
   const supportsChannels = driverKind !== null && driverSupportsChannel(driverKind);
   const updateDisplayName = (value: string) => {
@@ -1571,6 +1598,71 @@ export function ProviderInstanceCard({
                       )}
                     </div>
                   </div>
+                  {subagentEntry && onSubagentModelChange ? (
+                    <div className="border-t border-border/50 pt-4">
+                      <div className="flex flex-wrap items-center gap-2 px-2">
+                        <h4 className="text-xs font-medium text-foreground">
+                          <T>Subagent model</T>
+                        </h4>
+                        <Badge variant="outline" size="sm">
+                          <T context="badge: where a model comes from">subagent</T>
+                        </Badge>
+                      </div>
+                      <p className="mt-1 px-2 text-2xs leading-normal text-muted-foreground">
+                        <T>
+                          Claude Code's own subagents run on this model unless the agent names
+                          another one for a call. It has to be a channel model on the same channel
+                          as the thread's model, or Claude Code's own subagent default applies.
+                        </T>
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2">
+                        <ProviderModelPicker
+                          environmentId={environmentId ?? null}
+                          activeInstanceId={instanceId}
+                          model={subagentModel?.model ?? ""}
+                          lockedProvider={null}
+                          instanceEntries={[subagentEntry]}
+                          modelOptionsByInstance={subagentModelOptionsByInstance}
+                          triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                          triggerAriaLabel={gt("Subagent model")}
+                          disabled={readOnly || !canWriteSettings}
+                          {...(subagentModel === null
+                            ? {
+                                triggerLabel: gt("Inherit", {
+                                  $context: "subagent model follows Claude Code's default",
+                                }),
+                              }
+                            : {})}
+                          onInstanceModelChange={(_instanceId, model) =>
+                            onSubagentModelChange(pickModelSelection(null, instanceId, model))
+                          }
+                        />
+                        {subagentModel !== null ? (
+                          <>
+                            <TraitsPicker
+                              provider={subagentEntry.driverKind}
+                              models={subagentEntry.models}
+                              model={subagentModel.model}
+                              modelOptions={subagentModel.options ?? []}
+                              allowPromptInjectedEffort={false}
+                              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                              onModelOptionsChange={(options) =>
+                                onSubagentModelChange(
+                                  createModelSelection(instanceId, subagentModel.model, options),
+                                )
+                              }
+                            />
+                            {readOnly || !canWriteSettings ? null : (
+                              <SettingResetButton
+                                ariaLabel={gt("Reset subagent model to default")}
+                                onClick={() => onSubagentModelChange(null)}
+                              />
+                            )}
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="border-t border-border/50 pt-4">
                     <div className="flex flex-wrap items-center gap-2 px-2">
                       <h4 className="text-xs font-medium text-foreground">

@@ -33,7 +33,9 @@ import {
   type ChatAttachment,
   ChatFileAttachment,
   ChatImageAttachment,
+  ChannelId,
   CheckpointId,
+  channelModelSlug,
   ClaudeSettings,
   EnvironmentId,
   MessageId,
@@ -86,9 +88,11 @@ import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 import * as PortScanner from "../../preview/PortScanner.ts";
+import * as ChannelBindings from "../../channel/ChannelBindings.ts";
 import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import * as ServerConfig from "../../config.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -214,6 +218,37 @@ const CLAUDE_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolic
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
+});
+
+const SUBAGENT_TEST_SELECTION = {
+  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  model: "claude-haiku-4-5",
+} satisfies ModelSelection;
+const SUBAGENT_CHANNEL_TEST_SELECTION = {
+  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  model: "glm-5@nas",
+} satisfies ModelSelection;
+
+const channelTestBinding = (
+  channelId: string,
+  agentModelId: string,
+): ChannelBindings.ChannelTurnBinding => ({
+  channel: {
+    id: ChannelId.make(channelId),
+    displayName: "Test",
+    protocol: "anthropic",
+    baseUrl: "https://channel.test",
+    apiKey: "sk-test",
+    enabled: true,
+  },
+  model: {
+    channelId: ChannelId.make(channelId),
+    modelId: agentModelId,
+    slug: channelModelSlug(agentModelId, channelId),
+  },
+  environment: { ANTHROPIC_BASE_URL: "https://channel.test" },
+  agentModelId,
+  apiKey: "sk-test",
 });
 
 function makeClaudeTestAppThread(input: {
@@ -553,6 +588,114 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       OTHER: "kept",
       ENABLE_TOOL_SEARCH: "true",
     });
+  });
+
+  it("passes a subagent model default through flag settings", () => {
+    const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-subagent-model",
+      resume: false,
+      cwd: "/workspace",
+      sdkSettings: { env: { OTHER: "kept" } },
+      subagentModel: "claude-haiku-5-5",
+      subagentEffort: "low",
+    });
+    assert.deepEqual((options.settings as { env?: Record<string, string> }).env, {
+      OTHER: "kept",
+      CLAUDE_CODE_SUBAGENT_MODEL: "claude-haiku-5-5",
+      CLAUDE_CODE_SUBAGENT_EFFORT: "low",
+    });
+
+    const fileSettings = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-subagent-model-file",
+      resume: false,
+      cwd: "/workspace",
+      sdkSettings: "/Users/dev/.claude/settings.json",
+      subagentModel: "claude-haiku-5-5",
+    });
+    // A settings file path takes no keys, so the default can only ride in the process env.
+    assert.equal(fileSettings.settings, "/Users/dev/.claude/settings.json");
+    assert.equal(fileSettings.env?.CLAUDE_CODE_SUBAGENT_MODEL, "claude-haiku-5-5");
+    assert.isUndefined(fileSettings.env?.CLAUDE_CODE_SUBAGENT_EFFORT);
+
+    const unset = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-subagent-model-unset",
+      resume: false,
+      cwd: "/workspace",
+      sdkSettings: { env: { OTHER: "kept" } },
+    });
+    assert.deepEqual((unset.settings as { env?: Record<string, string> }).env, { OTHER: "kept" });
+    assert.isUndefined(unset.env);
+  });
+
+  it("inherits the main model for a subagent model this process cannot serve", () => {
+    const instanceId = ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER);
+    const subagent = (
+      selection: ModelSelection | null | undefined,
+      input?: {
+        readonly mainChannelBinding?: ChannelBindings.ChannelTurnBinding;
+        readonly channelBinding?: ChannelBindings.ChannelTurnBinding;
+        readonly catalog?: ClaudeModelCatalog;
+      },
+    ) => {
+      const catalog = input?.catalog ?? BUNDLED_CLAUDE_MODEL_CATALOG;
+      return ClaudeAdapterV2.claudeSubagentModel({
+        selection,
+        instanceId,
+        mainChannelId: input?.mainChannelBinding?.channel.id ?? null,
+        channelBinding: input?.channelBinding,
+        catalog,
+      });
+    };
+
+    assert.isUndefined(subagent(null));
+    assert.isUndefined(subagent(undefined));
+    assert.deepEqual(subagent({ instanceId: ProviderInstanceId.make("codex"), model: "glm-5" }), {
+      inherited: "instance",
+    });
+
+    // A subagent shares the process, and a channel switches its whole upstream, so only a channel
+    // model on the thread's own channel can be followed.
+    const nasBinding = channelTestBinding("nas", "glm-5");
+    assert.deepEqual(subagent({ instanceId, model: "claude-haiku-4-5" }), {
+      inherited: "channel",
+    });
+    assert.deepEqual(
+      subagent({ instanceId, model: "claude-haiku-4-5" }, { mainChannelBinding: nasBinding }),
+      { inherited: "channel" },
+    );
+    assert.deepEqual(
+      subagent(
+        { instanceId, model: "glm-5@other" },
+        { mainChannelBinding: nasBinding, channelBinding: channelTestBinding("other", "glm-5") },
+      ),
+      { inherited: "channel" },
+    );
+    // Unresolved, the raw `glm-5@nas` slug would reach this process's own endpoint.
+    assert.deepEqual(subagent({ instanceId, model: "glm-5@nas" }), { inherited: "channel" });
+    assert.deepEqual(
+      subagent(
+        { instanceId, model: "glm-5@nas" },
+        { mainChannelBinding: nasBinding, channelBinding: nasBinding },
+      ),
+      { model: "glm-5" },
+    );
+
+    // A model with no effort descriptor sends none, so Claude Code keeps its own default.
+    const haiku5OnNas = channelTestBinding("nas", "claude-haiku-5-5");
+    assert.deepEqual(
+      subagent(
+        {
+          instanceId,
+          model: "claude-haiku-5-5@nas",
+          options: [{ id: "effort", value: "low" }],
+        },
+        { mainChannelBinding: nasBinding, channelBinding: haiku5OnNas },
+      ),
+      { model: "claude-haiku-5-5", effort: "low" },
+    );
   });
 
   it("sends the auto-compact window as the env var Claude Code prefers", () => {
@@ -4190,6 +4333,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       };
     });
   const makeWakeHarness = makeWakeHarnessWithOptions();
+
+  const subagentEnv = (harness: Effect.Success<ReturnType<typeof makeWakeHarnessWithOptions>>) =>
+    (harness.getOpenedOptions()?.settings as { env?: Record<string, string> } | undefined)?.env
+      ?.CLAUDE_CODE_SUBAGENT_MODEL;
 
   describe("ClaudeAdapterV2 session title sync", () => {
     type TitleSyncHarness = Effect.Success<ReturnType<typeof makeWakeHarnessWithOptions>>;
@@ -8196,6 +8343,117 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             McpProviderSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  const subagentChannelLayers = Layer.mergeAll(
+    Layer.succeed(
+      ChannelBindings.ChannelBindings,
+      ChannelBindings.ChannelBindings.of({
+        forSelection: ({ model }) =>
+          Effect.succeed(model === "glm-5@nas" ? channelTestBinding("nas", "glm-5") : undefined),
+      }),
+    ),
+    ServerSettings.layerTest({
+      subagentModelSelections: {
+        [SUBAGENT_CHANNEL_TEST_SELECTION.instanceId]: SUBAGENT_CHANNEL_TEST_SELECTION,
+      },
+    }),
+  );
+
+  it.effect("gives Claude Code the configured subagent model", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarnessWithOptions();
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-subagent-model"),
+            text: "Run it.",
+            attachments: [],
+            modelSelection: SUBAGENT_CHANNEL_TEST_SELECTION,
+          }),
+        );
+        assert.equal(
+          subagentEnv(harness),
+          "glm-5",
+          "the native subagent default reaches the opened query",
+        );
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+            subagentChannelLayers,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("inherits when the thread's model is on another channel", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarnessWithOptions();
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-subagent-model-other-channel"),
+            text: "Run it.",
+            attachments: [],
+          }),
+        );
+        assert.isUndefined(subagentEnv(harness));
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+            subagentChannelLayers,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("inherits the thread's model when another instance set a subagent model", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarnessWithOptions();
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-subagent-model-other-instance"),
+            text: "Run it.",
+            attachments: [],
+          }),
+        );
+        assert.isUndefined(subagentEnv(harness));
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+            ServerSettings.layerTest({
+              subagentModelSelections: {
+                [ProviderInstanceId.make("claudeAgent-2")]: SUBAGENT_TEST_SELECTION,
+              },
+            }),
           ),
         ),
       ),
