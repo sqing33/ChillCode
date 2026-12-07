@@ -53,7 +53,7 @@ export const MINIMAX_EVENT_TYPES = {
  * `msg_type` on an agent message. A tool-only message is `toolCall` and usually
  * carries an empty `msg_content`; a `systemEvent` is runtime bookkeeping.
  */
-const MINIMAX_MESSAGE_KIND = {
+export const MINIMAX_MESSAGE_KIND = {
   content: 1,
   toolCall: 2,
   systemEvent: 3,
@@ -148,7 +148,7 @@ const MINIMAX_TOOL_STATUS = {
 } as const;
 
 /** `tool_call_status`: 1 running, 2 completed, 3 failed, 4 preparing, 5 prepared. */
-const toolCallStatus = (value: unknown): OrchestrationV2TurnItemStatus => {
+export const toolCallStatus = (value: unknown): OrchestrationV2TurnItemStatus => {
   const status = typeof value === "number" ? value : Number(value);
   switch (status) {
     case MINIMAX_TOOL_STATUS.completed:
@@ -198,12 +198,14 @@ const filePathFrom = (args: Record<string, unknown> | undefined): string | undef
   asString(args?.["file"]);
 
 /** Arguments as the row shows them: the parsed object when it parses. */
-const argsValue = (raw: string): unknown => {
+export const argsValue = (raw: string): unknown => {
   const parsed = decodeUnknownJson(raw);
   return parsed === undefined ? raw : parsed;
 };
 
-const toolCallsOf = (message: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> => {
+export const toolCallsOf = (
+  message: Record<string, unknown>,
+): ReadonlyArray<Record<string, unknown>> => {
   const calls = message["tool_calls"];
   if (!Array.isArray(calls)) return [];
   return calls.flatMap((entry) => {

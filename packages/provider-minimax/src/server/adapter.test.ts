@@ -901,3 +901,216 @@ describe("MiniMaxAdapterV2 prompt suggestions", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
+
+describe("MiniMaxAdapterV2 subagents", () => {
+  const CHILD_SESSION_ID = "child-session-1";
+  const TREE_PATH = "GET /agent/mavis/session/tree?limit=200";
+  const CHILD_MESSAGES_PATH = `GET /session/${CHILD_SESSION_ID}/message?limit=200`;
+
+  const sessionTree = (child: Record<string, unknown>) => ({
+    sessions: [
+      {
+        session: { session_id: NATIVE_SESSION_ID, agent_name: "mavis" },
+        child_sessions: [child],
+      },
+    ],
+  });
+
+  const taskChild = (statusType: string) => ({
+    session_id: CHILD_SESSION_ID,
+    agent_name: "worker",
+    title: "Answer a number",
+    session_kind: "task",
+    status: { status_type: statusType },
+  });
+
+  const childMessages = {
+    messages: [
+      { msg_id: "m1", role: "user", msg_content: "Answer a number" },
+      { msg_id: "m2", role: "assistant", msg_content: "42" },
+    ],
+  };
+
+  it.effect("projects a task child session as a provider-native subagent", () =>
+    Effect.gen(function* () {
+      const { runtime, takeEvent } = yield* openRuntime(
+        defaultResponses({
+          [TREE_PATH]: sessionTree(taskChild("running")),
+          [CHILD_MESSAGES_PATH]: childMessages,
+        }),
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const childThread = yield* takeEvent("app_thread.created");
+      const prompt = yield* takeEvent("message.updated");
+      const subagent = yield* takeEvent("subagent.updated");
+
+      expect(childThread.appThread.lineage.relationshipToParent).toBe("subagent");
+      expect(childThread.appThread.title).toBe("Answer a number");
+      expect(prompt.message.threadId).toBe(childThread.appThread.id);
+      expect(prompt.message.role).toBe("user");
+      expect(subagent.subagent.origin).toBe("provider_native");
+      expect(subagent.subagent.childThreadId).toBe(childThread.appThread.id);
+      expect(subagent.subagent.prompt).toBe("Answer a number");
+      expect(subagent.subagent.result).toBe("42");
+      expect(subagent.subagent.status).toBe("running");
+      expect(subagent.subagent.completedAt).toBeNull();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("settles a finished child with its own answer", () =>
+    Effect.gen(function* () {
+      const { runtime, takeEvent } = yield* openRuntime(
+        defaultResponses({
+          [TREE_PATH]: sessionTree(taskChild("finished")),
+          [CHILD_MESSAGES_PATH]: childMessages,
+        }),
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const subagent = yield* takeEvent("subagent.updated");
+      expect(subagent.subagent.status).toBe("completed");
+      expect(subagent.subagent.result).toBe("42");
+      expect(subagent.subagent.completedAt).not.toBeNull();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("ignores a child session that is not a delegated task", () =>
+    Effect.gen(function* () {
+      const { runtime, calls } = yield* openRuntime(
+        defaultResponses({
+          [TREE_PATH]: sessionTree({
+            session_id: "peek-session-1",
+            session_kind: "peek",
+            status: { status_type: "running" },
+          }),
+        }),
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      expect(callFor(calls, "GET", "/session/peek-session-1/message?limit=200")).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("MiniMaxAdapterV2 questions", () => {
+  const PENDING_PATH = `GET /agent/mavis/questionnaire/pending?session_id=${NATIVE_SESSION_ID}`;
+  const REPLY_PATH = "POST /agent/mavis/questionnaire/questionnaire-1/reply";
+
+  const pendingQuestionnaire = {
+    schema_version: "1",
+    id: "questionnaire-1",
+    title: "Pick a title",
+    requester: { session_id: NATIVE_SESSION_ID, agent_name: "mavis" },
+    presentation: {
+      replace_composer: false,
+      show_progress: true,
+      allow_back_navigation: false,
+    },
+    steps: [
+      {
+        id: "step-1",
+        header: "Commit title",
+        question: "Which title?",
+        selection_mode: "single",
+        allow_other: true,
+        other_placeholder: "Something else",
+        required: true,
+        options: [
+          { id: "opt-1", label: "feat: subagents" },
+          { id: "opt-2", label: "fix: questions" },
+        ],
+      },
+    ],
+  };
+
+  const answered = {
+    ok: true,
+    request_id: "questionnaire-1",
+    session_id: NATIVE_SESSION_ID,
+    answered_at: 1,
+  };
+
+  const withQuestionnaire = (reply: unknown = answered) =>
+    openRuntime(
+      defaultResponses({
+        [PENDING_PATH]: { request: pendingQuestionnaire },
+        [REPLY_PATH]: reply,
+      }),
+    );
+
+  it.effect("shows a pending questionnaire as a question card", () =>
+    Effect.gen(function* () {
+      const { runtime, takeEvent } = yield* withQuestionnaire();
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const request = yield* takeEvent("runtime_request.updated");
+      const item = yield* takeEvent("turn_item.updated");
+
+      expect(request.runtimeRequest.kind).toBe("user_input");
+      const card = item.turnItem as Extract<
+        OrchestrationV2TurnItem,
+        { type: "user_input_request" }
+      >;
+      expect(card.type).toBe("user_input_request");
+      expect(card.questions.map((question) => question.question)).toEqual(["Which title?"]);
+      expect(card.questions[0]?.options.map((option) => option.value)).toEqual(["opt-1", "opt-2"]);
+      expect(card.questions[0]?.allowCustomAnswer).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("answers a questionnaire through MiniMax's reply route", () =>
+    Effect.gen(function* () {
+      const { runtime, calls, takeEvent } = yield* withQuestionnaire();
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const request = yield* takeEvent("runtime_request.updated");
+      yield* runtime.respondToRuntimeRequest({
+        requestId: request.runtimeRequest.id,
+        answers: { "step-1": "fix: questions" },
+      });
+
+      const reply = callFor(calls, "POST", "/agent/mavis/questionnaire/questionnaire-1/reply");
+      expect(reply?.body).toEqual({
+        schema_version: "1",
+        answers: [{ step_id: "step-1", selected_option_ids: ["opt-2"] }],
+      });
+      const resolved = yield* takeEvent("runtime_request.updated");
+      expect(resolved.runtimeRequest.status).toBe("resolved");
+      expect(resolved.runtimeRequest.answers).toEqual({ "step-1": "fix: questions" });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps the question pending when the app-server did not apply the answer", () =>
+    Effect.gen(function* () {
+      const { runtime, takeEvent } = yield* withQuestionnaire({ ...answered, ok: false });
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const request = yield* takeEvent("runtime_request.updated");
+      const exit = yield* runtime
+        .respondToRuntimeRequest({
+          requestId: request.runtimeRequest.id,
+          answers: { "step-1": "feat: subagents" },
+        })
+        .pipe(Effect.exit);
+      expect(exit._tag).toBe("Failure");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("ignores a questionnaire that was already answered", () =>
+    Effect.gen(function* () {
+      const { runtime, calls } = yield* openRuntime(
+        defaultResponses({
+          [PENDING_PATH]: {
+            request: { ...pendingQuestionnaire, status: "answered" },
+          },
+        }),
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      expect(
+        callFor(calls, "POST", "/agent/mavis/questionnaire/questionnaire-1/reply"),
+      ).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});

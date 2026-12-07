@@ -19,6 +19,7 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. A
 - **Approvals**: MiniMax's pending permission requests appear in chat and wait for your answer.
 - **Steering and stop**: Both go through MiniMax's own session routes.
 - **Native forks**: Forking uses MiniMax's `session/fork`.
+- **Subagents**: A delegated MiniMax agent appears as a subagent in the thread, with its own transcript you can open and read while it runs.
 - **Models**: The picker lists MiniMax's catalog with each model's context window and thinking variant.
 - **Next-message suggestions**: After a turn you started finishes, MiniMax predicts your next message and T3 Code shows it in the empty composer; press `Tab` to take it. Turn it on in **Settings → Labs**. MiniMax Code decides on its own whether to predict, so switch it off there too (`/suggestions off`, or `promptSuggestion.enabled` in MiniMax Code's `config.yaml`) to stop the extra request.
 - **Token ledger**: Each turn's token totals come from MiniMax's own usage ledger, so a turn that ran a tool loop sums every model call it made instead of reporting the last one, and cache writes, reasoning tokens and model ids are reported too.
@@ -37,8 +38,8 @@ Channels with the Gemini-native protocol are not offered: the app server has no 
 ## Limits
 
 - **Conversation rollback** is not wired yet. Checkpoint rollback still restores your files.
-- **Questions**: MiniMax asks through its questionnaire routes, which T3 Code does not surface yet.
-- **Subagents**: MiniMax runs them, but T3 Code cannot yet stop or steer one.
+- **Questions**: MiniMax asks through its questionnaire routes, and T3 Code shows them as question cards you answer in the thread.
+- **Subagents**: MiniMax runs them and T3 Code shows them, but it cannot yet stop or steer one.
 - **One process per thread**: T3 Code starts a separate app server per thread, so two threads never share a MiniMax process.
 - **Stop reason**: Stop sends no reason to MiniMax, so the app server records its own default.
 - **Attachments**: An attachment T3 Code cannot resolve to a saved path is left out of the request, and the prompt text says so.
