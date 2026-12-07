@@ -10,12 +10,15 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 
 import {
+  decodeMiniMaxEventPayload,
   decodeMiniMaxLifecycle,
   makeMiniMaxFrameProjector,
   type MiniMaxProjectionContext,
 } from "./projection.ts";
+import { decodeMiniMaxEvent } from "./protocol.ts";
 
 const NOW = DateTime.makeUnsafe("2026-11-27T00:00:00.000Z");
 
@@ -589,6 +592,20 @@ it("decodes the /events lifecycle payload", () => {
 it("reads nothing from a lifecycle frame with no payload", () => {
   expect(decodeMiniMaxLifecycle({ kind: "heartbeat", timestamp: 1 })).toEqual({});
   expect(decodeMiniMaxLifecycle({ payload_json: "not json" })).toEqual({});
+});
+
+it("keeps a global event's payload through the event decoder", () => {
+  const event = Option.getOrUndefined(
+    decodeMiniMaxEvent({
+      kind: "event",
+      type: "turn.prompt_suggestion.generated",
+      payload_json: JSON.stringify({ sessionId: "mvs_1", suggestion: "next" }),
+    }),
+  );
+  expect(decodeMiniMaxEventPayload(event as unknown as Record<string, unknown>)).toEqual({
+    sessionId: "mvs_1",
+    suggestion: "next",
+  });
 });
 
 it("keeps one ordinal per native row across chunks", () => {

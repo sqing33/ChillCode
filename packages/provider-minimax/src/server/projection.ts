@@ -1,14 +1,7 @@
-// Projects MiniMax's runtime stream onto T3's turn items. `SendMessage` answers
-// with an SSE stream whose frames are either a numeric runtime-event type or a
-// named view (`session_status`, `query_collapse_view`); `/events` carries the
-// session lifecycle with a JSON-encoded payload.
-//
-// One assistant message carries three peer fields — `msg_content`,
-// `thinking_content` and `tool_calls` — and a message that only called tools has
-// an empty `msg_content`. Chunks repeat those fields incrementally, while the
-// final `agent_message` repeats the whole text, so the projection is stateful:
-// it accumulates deltas per message, replaces them with the final text, and
-// keeps one row per tool call id.
+// Projects MiniMax's runtime stream onto T3's turn items. `SendMessage` frames
+// are numeric runtime events or named views, and one assistant message carries
+// `msg_content`, `thinking_content` and `tool_calls` as peers, so the projection
+// accumulates deltas per message and keeps one row per tool call id.
 import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2TurnItemStatus,
@@ -561,26 +554,32 @@ export const makeMiniMaxFrameProjector = (): MiniMaxFrameProjector => {
   };
 };
 
+/** A `/events` frame's payload, which the app-server sends as a JSON string. */
+export const decodeMiniMaxEventPayload = (
+  frame: Record<string, unknown>,
+): Record<string, unknown> | undefined => {
+  const raw = frame["payload_json"];
+  if (typeof raw !== "string") return undefined;
+  try {
+    return asRecord(JSON.parse(raw));
+  } catch {
+    return undefined;
+  }
+};
+
 /** The `/events` lifecycle frame, whose payload is a JSON string. */
 export const decodeMiniMaxLifecycle = (
   frame: Record<string, unknown>,
 ): { readonly sessionId?: string; readonly status?: string; readonly turnId?: string } => {
-  const raw = frame["payload_json"];
-  if (typeof raw !== "string") return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  const payload = asRecord(parsed);
+  const payload = decodeMiniMaxEventPayload(frame);
   if (payload === undefined) return {};
+  const sessionId = asString(payload["sessionId"]);
+  const status = asString(payload["status"]);
+  const turnId = asString(payload["turnId"]);
   return {
-    ...(asString(payload["sessionId"]) === undefined
-      ? {}
-      : { sessionId: asString(payload["sessionId"])! }),
-    ...(asString(payload["status"]) === undefined ? {} : { status: asString(payload["status"])! }),
-    ...(asString(payload["turnId"]) === undefined ? {} : { turnId: asString(payload["turnId"])! }),
+    ...(sessionId === undefined ? {} : { sessionId }),
+    ...(status === undefined ? {} : { status }),
+    ...(turnId === undefined ? {} : { turnId }),
   };
 };
 

@@ -20,6 +20,7 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. A
 - **Steering and stop**: Both go through MiniMax's own session routes.
 - **Native forks**: Forking uses MiniMax's `session/fork`.
 - **Models**: The picker lists MiniMax's catalog with each model's context window and thinking variant.
+- **Next-message suggestions**: After a turn you started finishes, MiniMax predicts your next message and T3 Code shows it in the empty composer; press `Tab` to take it. Turn it on in **Settings → Labs**. MiniMax Code decides on its own whether to predict, so switch it off there too (`/suggestions off`, or `promptSuggestion.enabled` in MiniMax Code's `config.yaml`) to stop the extra request.
 
 ## Models from a channel
 

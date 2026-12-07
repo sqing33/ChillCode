@@ -24,6 +24,7 @@ import {
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
   type ProviderInstanceId,
+  type RunId,
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -52,6 +53,7 @@ import { makeMiniMaxConnection, type MiniMaxConnection } from "./connection.ts";
 import {
   asRecord,
   asString,
+  decodeMiniMaxEventPayload,
   decodeMiniMaxLifecycle,
   makeMiniMaxFrameProjector,
   MINIMAX_PROVIDER,
@@ -179,6 +181,9 @@ export const MiniMaxProviderCapabilitiesV2 = {
 
 const decodeMiniMaxSettings = Schema.decodeSync(MiniMaxSettings);
 
+/** MiniMax announces a finished turn's predicted next message on `/events`. */
+const MINIMAX_PROMPT_SUGGESTION_EVENT = "turn.prompt_suggestion.generated";
+
 /** MiniMax ships this agent; a session belongs to one. */
 const DEFAULT_MINIMAX_AGENT = "mavis";
 
@@ -243,8 +248,17 @@ interface ActiveTurn {
   /** Accumulates the turn's text, thinking and tool calls frame by frame. */
   readonly projector: MiniMaxFrameProjector;
   nextOrdinal: number;
+  /** MiniMax's own turn id, learned from the `/events` lifecycle frames. */
+  minimaxTurnId: string | undefined;
   /** Usage the prompt stream reported for this turn, folded frame by frame. */
   usage: MiniMaxUsageAccumulator;
+}
+
+/** The last turn a native session completed, so a later suggestion can name its run. */
+interface SettledTurn {
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+  readonly minimaxTurnId: string | undefined;
 }
 
 interface PendingInteraction {
@@ -391,6 +405,8 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       // MiniMax keys sessions by agent, so a resumed session needs its agent back.
       const agentBySession = new Map<string, string>();
       let active: ActiveTurn | undefined;
+      const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
+      const settledTurnByNativeSession = new Map<string, SettledTurn>();
 
       const streamingItems = makeStreamingTurnItems();
       const emit = (event: ProviderAdapter.ProviderAdapterV2Event) => {
@@ -558,6 +574,17 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                 threadDisposition: "reusable",
               },
         );
+        // MiniMax predicts the next message after the turn it belongs to settled,
+        // so the run that would show it is remembered here.
+        if (status === "completed" && failure === null) {
+          settledTurnByNativeSession.set(turn.nativeSessionId, {
+            threadId: turn.input.threadId,
+            runId: turn.input.runId,
+            minimaxTurnId: turn.minimaxTurnId,
+          });
+        } else {
+          settledTurnByNativeSession.delete(turn.nativeSessionId);
+        }
       });
 
       /** MiniMax's pending permissions are polled; each id is shown once. */
@@ -709,8 +736,45 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       // The prompt's stream is opened per turn, so it is not forked here.
       const promptStreams = new Set<string>();
 
+      /**
+       * MiniMax predicts the next message itself and announces it on `/events`
+       * after the turn it belongs to has finished.
+       */
+      const handlePromptSuggestion = Effect.fnUntraced(function* (frame: Record<string, unknown>) {
+        // A running turn means MiniMax already cancelled the pending prediction.
+        if (active !== undefined) return;
+        const payload = decodeMiniMaxEventPayload(frame);
+        const sessionId = asString(payload?.["sessionId"]);
+        const text = asString(payload?.["suggestion"])?.trim();
+        if (sessionId === undefined || text === undefined) return;
+        const settled = settledTurnByNativeSession.get(sessionId);
+        if (settled === undefined) return;
+        const turnId = asString(payload?.["turnId"]);
+        if (
+          turnId !== undefined &&
+          settled.minimaxTurnId !== undefined &&
+          turnId !== settled.minimaxTurnId
+        ) {
+          return;
+        }
+        // MiniMax generates on its own setting, so the Labs flag only decides
+        // whether T3 offers the text it produced.
+        if (!(yield* promptSuggestionsEnabled)) return;
+        yield* emit({
+          type: "prompt_suggestion.updated",
+          driver: MINIMAX_PROVIDER,
+          threadId: settled.threadId,
+          runId: settled.runId,
+          text,
+        });
+      });
+
       /** `/events` carries the session lifecycle, which settles a lost turn. */
-      const handleLifecycle = Effect.fnUntraced(function* (event: MiniMaxEvent) {
+      const handleEvent = Effect.fnUntraced(function* (event: MiniMaxEvent) {
+        if (event.type === MINIMAX_PROMPT_SUGGESTION_EVENT) {
+          yield* handlePromptSuggestion(event as unknown as Record<string, unknown>);
+          return;
+        }
         const turn = active;
         if (turn === undefined) return;
         const lifecycle = decodeMiniMaxLifecycle(
@@ -718,6 +782,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         );
         if (lifecycle.sessionId !== undefined && lifecycle.sessionId !== turn.nativeSessionId)
           return;
+        if (lifecycle.turnId !== undefined) {
+          // A frame for another turn must not settle this one.
+          if (turn.minimaxTurnId === undefined) turn.minimaxTurnId = lifecycle.turnId;
+          else if (turn.minimaxTurnId !== lifecycle.turnId) return;
+        }
         const terminal = minimaxTurnStatus(lifecycle.status);
         if (terminal === "running") return;
         // The prompt stream is authoritative; this only settles a turn whose own
@@ -735,10 +804,10 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         } else if (terminal === "cancelled") yield* settleTurn(turn, "cancelled", null);
       });
 
-      const watchLifecycle = (tunnel: MiniMaxConnection) =>
+      const watchEvents = (tunnel: MiniMaxConnection) =>
         Effect.forkIn(
           tunnel.events.pipe(
-            Stream.runForEach(handleLifecycle),
+            Stream.runForEach(handleEvent),
             // A dead tunnel ends the stream; the scope finalizer reports the session error.
             Effect.ignore,
           ),
@@ -781,7 +850,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         );
         movedToDesktopDataDir = true;
         knownSessions.clear();
-        yield* watchLifecycle(connection);
+        yield* watchEvents(connection);
       });
 
       /**
@@ -805,7 +874,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         knownSessions.add(nativeSessionId);
       });
 
-      yield* watchLifecycle(connection);
+      yield* watchEvents(connection);
 
       yield* Scope.addFinalizer(
         scope,
@@ -918,6 +987,8 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           return yield* protocolError("This MiniMax Code thread has no native session");
         }
         yield* resolveSession(nativeSessionId);
+        // A new turn supersedes whatever the session last completed.
+        settledTurnByNativeSession.delete(nativeSessionId);
         const agentName =
           agentBySession.get(nativeSessionId) ??
           agentByThread.get(args.threadId) ??
@@ -955,6 +1026,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           // frames, so the projector lives exactly as long as the turn.
           projector: makeMiniMaxFrameProjector(),
           nextOrdinal: 0,
+          minimaxTurnId: undefined,
           usage: emptyMiniMaxUsageAccumulator(),
         };
         yield* emit({

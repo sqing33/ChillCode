@@ -29,6 +29,7 @@ import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { MiniMaxSettings } from "../settings.ts";
 import { makeMiniMaxAdapterV2 } from "./adapter.ts";
 import { MiniMaxConnectionError, type MiniMaxConnection } from "./connection.ts";
+import type { MiniMaxEvent } from "./protocol.ts";
 
 const layerTest = Layer.mergeAll(
   NodeServices.layer,
@@ -65,6 +66,7 @@ interface RecordedCall {
 const makeFakeConnection = (
   respond: (method: string, path: string) => unknown,
   calls: Array<RecordedCall>,
+  events: Stream.Stream<MiniMaxEvent> = Stream.empty,
 ): MiniMaxConnection => ({
   initialize: { protocolVersion: 1 },
   version: "0.7.4",
@@ -79,7 +81,7 @@ const makeFakeConnection = (
       }
       return decoded;
     }),
-  events: Stream.empty,
+  events,
   stream: (request) => {
     calls.push({ method: request.method, path: request.path, body: request.body });
     return Stream.empty;
@@ -105,19 +107,25 @@ const defaultResponses = (overrides: Record<string, unknown> = {}) => {
 
 const openRuntime = Effect.fnUntraced(function* (
   respond: (method: string, path: string) => unknown,
+  options: {
+    readonly events?: Stream.Stream<MiniMaxEvent>;
+    readonly promptSuggestions?: boolean;
+  } = {},
 ) {
   const calls: Array<RecordedCall> = [];
   const adapter = yield* makeMiniMaxAdapterV2({
     instanceId: INSTANCE_ID,
     settings: SETTINGS,
     environment: {},
-    makeConnection: (() => Effect.succeed(makeFakeConnection(respond, calls))) as never,
+    makeConnection: (() =>
+      Effect.succeed(makeFakeConnection(respond, calls, options.events ?? Stream.empty))) as never,
   });
   const runtime = yield* adapter.openSession({
     threadId: THREAD_ID,
     providerSessionId: SESSION_ID,
     modelSelection,
     runtimePolicy,
+    promptSuggestions: Effect.succeed(options.promptSuggestions === true),
   });
   const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
   yield* runtime.events.pipe(
@@ -133,7 +141,17 @@ const openRuntime = Effect.fnUntraced(function* (
         }
       }
     });
-  return { runtime, calls, takeEvent };
+  /** Everything up to the first event of `type`, so a test can prove one never arrived. */
+  const takeEventsUntil = <A extends ProviderAdapter.ProviderAdapterV2Event["type"]>(type: A) =>
+    Effect.gen(function* () {
+      const drained: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      while (true) {
+        const event = yield* Queue.take(emitted);
+        drained.push(event);
+        if (event.type === type) return drained;
+      }
+    });
+  return { runtime, calls, takeEvent, takeEventsUntil };
 });
 
 const ensureThread = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
@@ -752,6 +770,134 @@ describe("MiniMaxAdapterV2 session data directory", () => {
         if (event.type === "turn.terminal") terminal = event.status;
       }
       expect(terminal).toBe("interrupted");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("MiniMaxAdapterV2 prompt suggestions", () => {
+  const globalEvent = (type: string, payload: Record<string, unknown>): MiniMaxEvent => ({
+    kind: "event",
+    type,
+    payload_json: JSON.stringify(payload),
+  });
+
+  const start = (turnId: string) =>
+    globalEvent("session.start", { sessionId: NATIVE_SESSION_ID, turnId });
+  const finish = (turnId: string) =>
+    globalEvent("session.finish", {
+      sessionId: NATIVE_SESSION_ID,
+      turnId,
+      status: "finished",
+    });
+  const suggestion = (payload: Record<string, unknown>) =>
+    globalEvent("turn.prompt_suggestion.generated", payload);
+
+  const open = Effect.fnUntraced(function* (promptSuggestions: boolean) {
+    const events = yield* Queue.unbounded<MiniMaxEvent>();
+    const harness = yield* openRuntime(defaultResponses(), {
+      events: Stream.fromQueue(events),
+      promptSuggestions,
+    });
+    return { ...harness, events };
+  });
+
+  it.effect("offers the prediction MiniMax announces after a completed turn", () =>
+    Effect.gen(function* () {
+      const { runtime, events, takeEvent } = yield* open(true);
+      const providerThread = yield* ensureThread(runtime);
+      const { runId } = yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-1"));
+      yield* Queue.offer(events, finish("turn-1"));
+      yield* takeEvent("turn.terminal");
+      yield* Queue.offer(
+        events,
+        suggestion({
+          sessionId: NATIVE_SESSION_ID,
+          turnId: "turn-1",
+          suggestion: "  add tests for subtract\n",
+        }),
+      );
+      const offered = yield* takeEvent("prompt_suggestion.updated");
+      expect(offered.threadId).toBe(THREAD_ID);
+      expect(offered.runId).toBe(runId);
+      expect(offered.text).toBe("add tests for subtract");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("offers nothing while the Labs flag is off", () =>
+    Effect.gen(function* () {
+      const { runtime, events, takeEventsUntil } = yield* open(false);
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-1"));
+      yield* Queue.offer(events, finish("turn-1"));
+      yield* takeEventsUntil("turn.terminal");
+      yield* Queue.offer(
+        events,
+        suggestion({ sessionId: NATIVE_SESSION_ID, turnId: "turn-1", suggestion: "next" }),
+      );
+      // The next turn's terminal proves the prediction frame was already handled.
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-2"));
+      yield* Queue.offer(events, finish("turn-2"));
+      const drained = yield* takeEventsUntil("turn.terminal");
+      expect(drained.some((event) => event.type === "prompt_suggestion.updated")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("ignores a prediction that arrives while a turn is running", () =>
+    Effect.gen(function* () {
+      const { runtime, events, takeEventsUntil } = yield* open(true);
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-1"));
+      yield* Queue.offer(
+        events,
+        suggestion({ sessionId: NATIVE_SESSION_ID, turnId: "turn-1", suggestion: "next" }),
+      );
+      yield* Queue.offer(events, finish("turn-1"));
+      const drained = yield* takeEventsUntil("turn.terminal");
+      expect(drained.some((event) => event.type === "prompt_suggestion.updated")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("ignores a prediction for another session", () =>
+    Effect.gen(function* () {
+      const { runtime, events, takeEventsUntil } = yield* open(true);
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-1"));
+      yield* Queue.offer(events, finish("turn-1"));
+      yield* takeEventsUntil("turn.terminal");
+      yield* Queue.offer(
+        events,
+        suggestion({ sessionId: "native-session-2", turnId: "turn-1", suggestion: "next" }),
+      );
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-2"));
+      yield* Queue.offer(events, finish("turn-2"));
+      const drained = yield* takeEventsUntil("turn.terminal");
+      expect(drained.some((event) => event.type === "prompt_suggestion.updated")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("ignores a prediction for an older turn of the same session", () =>
+    Effect.gen(function* () {
+      const { runtime, events, takeEventsUntil } = yield* open(true);
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-2"));
+      yield* Queue.offer(events, finish("turn-2"));
+      yield* takeEventsUntil("turn.terminal");
+      yield* Queue.offer(
+        events,
+        suggestion({ sessionId: NATIVE_SESSION_ID, turnId: "turn-1", suggestion: "next" }),
+      );
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(events, start("turn-3"));
+      yield* Queue.offer(events, finish("turn-3"));
+      const drained = yield* takeEventsUntil("turn.terminal");
+      expect(drained.some((event) => event.type === "prompt_suggestion.updated")).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });

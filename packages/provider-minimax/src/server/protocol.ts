@@ -212,6 +212,11 @@ export const MiniMaxEvent = Schema.Struct({
   timestamp: Schema.optional(Schema.Number),
   payload: Schema.optional(Schema.Unknown),
   data: Schema.optional(Schema.Unknown),
+  /**
+   * A global event's payload, as a JSON string. A struct drops keys it does not
+   * declare, so this has to be here or every `/events` payload is lost.
+   */
+  payload_json: Schema.optional(Schema.String),
 });
 export type MiniMaxEvent = typeof MiniMaxEvent.Type;
 export const decodeMiniMaxEvent = Schema.decodeUnknownOption(MiniMaxEvent);
