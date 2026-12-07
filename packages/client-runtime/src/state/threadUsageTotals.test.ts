@@ -78,7 +78,10 @@ describe("deriveThreadUsageTotals", () => {
       runs: [],
       providerThreads: [{ id: providerThreadId }],
       providerTurns: [
-        providerTurn("turn-1", usage({ inputTokens: 1000, cachedInputTokens: 900 })),
+        providerTurn(
+          "turn-1",
+          usage({ inputTokens: 1000, cachedInputTokens: 900, cacheCreationTokens: 50 }),
+        ),
         providerTurn("turn-2", usage({ inputTokens: 1000, cachedInputTokens: 100 })),
       ],
       visibleTurnItems: [],
@@ -87,6 +90,7 @@ describe("deriveThreadUsageTotals", () => {
 
     expect(totals.inputTokens).toBe(2000);
     expect(totals.cachedInputTokens).toBe(1000);
+    expect(totals.cacheCreationTokens).toBe(50);
     expect(cacheHitPercent(totals)).toBe(50);
   });
 
@@ -100,6 +104,8 @@ describe("deriveThreadUsageTotals", () => {
     });
 
     expect(totals.inputTokens).toBeNull();
+    expect(totals.cachedInputTokens).toBeNull();
+    expect(totals.cacheCreationTokens).toBeNull();
     expect(totals.outputTokens).toBeNull();
     expect(totals.reasoningOutputTokens).toBeNull();
     expect(totals.outputTokensPerSecond).toBeNull();

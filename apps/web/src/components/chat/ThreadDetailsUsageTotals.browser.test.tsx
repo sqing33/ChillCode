@@ -35,6 +35,7 @@ const totals: ThreadUsageTotals = {
   steps: 87,
   inputTokens: 1_240_000,
   cachedInputTokens: 1_083_760,
+  cacheCreationTokens: 0,
   outputTokens: 42_100,
   reasoningOutputTokens: 12_300,
   outputTokensPerSecond: 137.6,
@@ -69,13 +70,16 @@ it("keeps every primary value on the card's right edge and the secondary reading
   // Every row's primary value ends on the same right edge as the context row's.
   const contextRow = byLabel("Context");
   const rightEdge = cells(contextRow).at(-1)!.getBoundingClientRect().right;
-  for (const prefix of ["Turns", "Input", "Cache", "Output", "Speed", "Tool calls"]) {
+  for (const prefix of ["Turns", "Input", "Cache read", "Output", "Speed", "Tool calls"]) {
     const value = cells(byLabel(prefix)).at(-1)!;
     expect(Math.abs(value.getBoundingClientRect().right - rightEdge), prefix).toBeLessThan(1);
   }
 
+  // Input is what billed input leaves once the cache rows take their own share.
+  expect(cells(byLabel("Input")).at(-1)!.textContent).toBe("156k");
+
   // The secondary reading sits in the middle column, left of the primary value.
-  const cacheRow = byLabel("Cache");
+  const cacheRow = byLabel("Cache read");
   const cacheCells = cells(cacheRow);
   expect(cacheCells).toHaveLength(3);
   expect(cacheCells[1]!.textContent).toBe("87.4%");
@@ -93,6 +97,27 @@ it("keeps every primary value on the card's right edge and the secondary reading
   // Turns and steps is one value with no separator and no middle-column reading.
   const turnsRow = byLabel("Turns");
   expect(cells(turnsRow).at(-1)!.textContent).toBe("12 turns 87 steps");
+});
+
+it("shows a cache write row only when the provider billed cache writes", async () => {
+  const rowLabels = async (cacheCreationTokens: number | null) => {
+    await using screen = await render(
+      <div className="w-[280px]">
+        <ThreadDetailsContext usage={usage} totals={{ ...totals, cacheCreationTokens }} />
+      </div>,
+      { router: false },
+    );
+    return [...screen.container.querySelectorAll<HTMLElement>("[aria-label]")].map(
+      (row) => row.getAttribute("aria-label")?.split(":")[0],
+    );
+  };
+
+  expect(await rowLabels(0)).not.toContain("Cache write");
+  expect(await rowLabels(null)).not.toContain("Cache write");
+  const withWrites = await rowLabels(31_955);
+  expect(withWrites).toContain("Cache write");
+  // The write row comes right after the read row, so the input rows stay together.
+  expect(withWrites.indexOf("Cache write")).toBe(withWrites.indexOf("Cache read") + 1);
 });
 
 it("shows no speed when the provider reported no generation timing", async () => {

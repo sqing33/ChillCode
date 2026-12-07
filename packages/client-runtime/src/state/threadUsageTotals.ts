@@ -21,6 +21,8 @@ export interface ThreadUsageTotals {
   readonly inputTokens: number | null;
   /** Cache reads, a subset of `inputTokens`. */
   readonly cachedInputTokens: number | null;
+  /** Cache writes, a subset of `inputTokens`. */
+  readonly cacheCreationTokens: number | null;
   /** Output tokens, which include reasoning. */
   readonly outputTokens: number | null;
   /** Reasoning tokens, a subset of `outputTokens`. */
@@ -107,6 +109,7 @@ export function deriveThreadUsageTotals(input: {
     steps: turns.length,
     inputTokens: sumKnown(usages.map((usage) => usage.inputTokens)),
     cachedInputTokens: sumKnown(usages.map((usage) => usage.cachedInputTokens)),
+    cacheCreationTokens: sumKnown(usages.map((usage) => usage.cacheCreationTokens)),
     outputTokens: sumKnown(usages.map((usage) => usage.outputTokens)),
     reasoningOutputTokens: sumKnown(usages.map((usage) => usage.reasoningTokens)),
     outputTokensPerSecond:

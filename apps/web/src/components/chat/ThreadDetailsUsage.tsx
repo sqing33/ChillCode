@@ -32,6 +32,7 @@ import {
   formatFirstToken,
   formatTokensPerSecond,
   formatUsageTokens,
+  uncachedInputTokens,
 } from "./ThreadDetailsUsageTotals.logic";
 import {
   nextPoolReset,
@@ -208,6 +209,9 @@ function ThreadDetailsTotalsRows({ totals }: { readonly totals: ThreadUsageTotal
   const cacheHit = formatCacheHitPercent(totals);
   const rate = formatTokensPerSecond(totals.outputTokensPerSecond);
   const firstToken = formatFirstToken(totals.firstTokenMs);
+  const uncachedInput = uncachedInputTokens(totals);
+  // Most models bill no cache writes, so a zero or unreported count leaves the row out.
+  const cacheWrites = totals.cacheCreationTokens ?? 0;
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 text-xs">
       <UsageRow
@@ -234,23 +238,20 @@ function ThreadDetailsTotalsRows({ totals }: { readonly totals: ThreadUsageTotal
         label={gt("Input", { $context: "thread usage row label" })}
         fill={null}
         tone={null}
-        value={formatUsageTokens(totals.inputTokens)}
+        value={formatUsageTokens(uncachedInput)}
         tooltip={
           <>
             <span className="text-foreground">
-              {gt("Input {tokens}", { tokens: formatUsageTokens(totals.inputTokens) })}
+              {gt("Input {tokens}", { tokens: formatUsageTokens(uncachedInput) })}
             </span>
             <span className="text-muted-foreground">
-              {gt("Billed input tokens the provider reported")}
-            </span>
-            <span className="text-muted-foreground">
-              {gt("Includes cache reads and cache writes")}
+              {gt("Prompt tokens the provider processed without a cache read or write")}
             </span>
           </>
         }
       />
       <UsageRow
-        label={gt("Cache", { $context: "thread usage row label" })}
+        label={gt("Cache read", { $context: "thread usage row label" })}
         fill={null}
         tone={null}
         sub={cacheHit}
@@ -258,7 +259,7 @@ function ThreadDetailsTotalsRows({ totals }: { readonly totals: ThreadUsageTotal
         tooltip={
           <>
             <span className="text-foreground">
-              {gt("Cache {tokens}", { tokens: formatUsageTokens(totals.cachedInputTokens) })}
+              {gt("Cache read {tokens}", { tokens: formatUsageTokens(totals.cachedInputTokens) })}
             </span>
             <span className="text-muted-foreground">{gt("Cache reads, part of billed input")}</span>
             {cacheHit ? (
@@ -269,6 +270,26 @@ function ThreadDetailsTotalsRows({ totals }: { readonly totals: ThreadUsageTotal
           </>
         }
       />
+      {cacheWrites > 0 ? (
+        <UsageRow
+          label={gt("Cache write", { $context: "thread usage row label" })}
+          fill={null}
+          tone={null}
+          value={formatUsageTokens(totals.cacheCreationTokens)}
+          tooltip={
+            <>
+              <span className="text-foreground">
+                {gt("Cache write {tokens}", {
+                  tokens: formatUsageTokens(totals.cacheCreationTokens),
+                })}
+              </span>
+              <span className="text-muted-foreground">
+                {gt("Cache writes, part of billed input")}
+              </span>
+            </>
+          }
+        />
+      ) : null}
       <UsageRow
         label={gt("Output", { $context: "thread usage row label" })}
         fill={null}

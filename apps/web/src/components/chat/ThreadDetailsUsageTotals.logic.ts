@@ -18,6 +18,16 @@ export function formatCacheHitPercent(totals: ThreadUsageTotals): string | null 
   return `${((totals.cachedInputTokens / totals.inputTokens) * 100).toFixed(1)}%`;
 }
 
+/**
+ * Billed input minus the cache reads and writes the panel lists on their own rows, or null when
+ * input is unknown. A provider that reports no cache counters leaves the whole input here.
+ */
+export function uncachedInputTokens(totals: ThreadUsageTotals): number | null {
+  if (totals.inputTokens === null) return null;
+  const cached = (totals.cachedInputTokens ?? 0) + (totals.cacheCreationTokens ?? 0);
+  return Math.max(0, totals.inputTokens - cached);
+}
+
 /** Output tokens per second, rounded: 138. Null when no turn reported generation time. */
 export function formatTokensPerSecond(rate: number | null): string | null {
   if (rate === null || !Number.isFinite(rate) || rate <= 0) return null;
