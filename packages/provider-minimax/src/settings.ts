@@ -23,7 +23,7 @@ export const MiniMaxSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Binary path",
         description:
-          "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax, so sessions and settings are the same in both.",
+          "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax; T3 Code shares it too unless this instance uses channel models.",
         providerSettingsForm: { placeholder: "mcode", clearWhenEmpty: "omit" },
       }),
     ),
@@ -32,7 +32,7 @@ export const MiniMaxSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "MINIMAX_DATA_DIR path",
         description:
-          "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax.",
+          "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax. With channel models, T3 Code uses its own directory here instead.",
         providerSettingsForm: { placeholder: "~/.minimax", clearWhenEmpty: "omit" },
       }),
     ),

@@ -1,6 +1,6 @@
 # MiniMax Code
 
-T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. Both read `~/.minimax`, so sessions, models, skills, and MCP servers are shared with the desktop app and the `mcode` CLI.
+T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. An instance without channel models reads `~/.minimax`, so sessions, models, skills, and MCP servers are shared with the desktop app and the `mcode` CLI.
 
 ## Set up MiniMax Code
 
@@ -20,6 +20,17 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. B
 - **Steering and stop**: Both go through MiniMax's own session routes.
 - **Native forks**: Forking uses MiniMax's `session/fork`.
 - **Models**: The picker lists MiniMax's catalog with each model's context window and thinking variant.
+
+## Models from a channel
+
+MiniMax Code has no endpoint environment variable; its providers live in the app server's data directory. T3 Code therefore runs an instance that uses channel models in a data directory it owns, never in `~/.minimax`:
+
+1. Add a channel with its endpoint and credential under **Settings → Providers → Channels**, then fetch its models.
+2. On the MiniMax Code instance, open **Models → Channel models** and add the models to use.
+
+Each channel becomes a `custom_provider:t3-<channel>` entry in that directory. T3 Code copies `~/.minimax/config.yaml` there on every launch, so MiniMax's own models and settings keep working, but it never writes the original file. The channel's credential is written into that copy, as MiniMax Code stores provider keys in its own config. Threads on that instance use the copied directory, so their sessions, agents, and skills are not shared with MiniMax Code Desktop. Removing every channel model returns the instance to `~/.minimax`.
+
+Channels with the Gemini-native protocol are not offered: the app server has no Gemini wire format.
 
 ## Limits
 

@@ -1,7 +1,11 @@
 // User-wide ~/.minimax state makes continuation identity use default instance grouping.
-import { TextGenerationError } from "@t3tools/contracts";
+import { type ChannelModelEntry, TextGenerationError } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -25,7 +29,13 @@ import {
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 
 import { MiniMaxSettings } from "../settings.ts";
-import { makeMiniMaxAdapterV2Driver, type MiniMaxAdapterV2DriverEnv } from "./adapter.ts";
+import { makeMiniMaxAdapterV2, type MiniMaxAdapterV2DriverEnv } from "./adapter.ts";
+import {
+  MiniMaxChannelSetupError,
+  minimaxChannelProviders,
+  minimaxDataDirPlan,
+  prepareMiniMaxDataDir,
+} from "./channels.ts";
 import {
   buildInitialMiniMaxProviderSnapshot,
   checkMiniMaxProviderStatus,
@@ -61,7 +71,9 @@ const unsupportedTextGeneration: ProviderTextGeneration = (() => {
 export type MiniMaxDriverEnv =
   | MiniMaxAdapterV2DriverEnv
   | ProviderHost.ProviderHost
-  | ChildProcessSpawner.ChildProcessSpawner;
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path;
 
 export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = {
   driverKind: MINIMAX_DRIVER_KIND,
@@ -80,6 +92,14 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
     config,
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const host = yield* ProviderHost.ProviderHost;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    // Optional so a host that builds the registry without the secret layer
+    // still starts; a channel that names a secret then runs without its key.
+    const secrets = Option.getOrUndefined(
+      yield* Effect.serviceOption(SecretResolver.SecretResolver),
+    );
     const processEnv = yield* mergeProviderInstanceEnvironment(
       environment,
       yield* HostProcess.Environment,
@@ -108,6 +128,57 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
         ? processEnv
         : { ...processEnv, MINIMAX_DATA_DIR: effectiveConfig.homePath };
 
+    /** The instance's channel rows, read live so a turn routes a new row correctly. */
+    const resolveChannelModels = () =>
+      host.settings.get.pipe(
+        Effect.map((settings) => settings.channelModels[instanceId] ?? []),
+        Effect.orElseSucceed((): ReadonlyArray<ChannelModelEntry> => []),
+      );
+
+    /**
+     * A channel model only exists for the app-server once it is written into the
+     * data directory that process reads. A custom home is the user's own
+     * directory; without one, channels get a directory T3 owns, seeded from the
+     * desktop config so native models keep working there too.
+     */
+    const prepareLaunch = Effect.fn("MiniMaxDriver.prepareLaunch")(function* () {
+      const serverSettings = yield* host.settings.get.pipe(Effect.orElseSucceed(() => undefined));
+      const providers = yield* minimaxChannelProviders({
+        channels: serverSettings?.channels ?? {},
+        entries: serverSettings?.channelModels[instanceId] ?? [],
+        secrets,
+      });
+      const plan = minimaxDataDirPlan({
+        homePath: effectiveConfig.homePath,
+        stateDir: host.paths.stateDir,
+        instanceId,
+        hasChannelProviders: providers.length > 0,
+        path,
+      });
+      if (plan.dataDir === undefined || providers.length === 0) {
+        return { dataDir: plan.dataDir };
+      }
+      const copyFrom = plan.copyDefaultConfig
+        ? path.join(homeDirectory, ".minimax", "config.yaml")
+        : undefined;
+      yield* prepareMiniMaxDataDir({
+        dataDir: plan.dataDir,
+        copyFrom,
+        providers,
+        fileSystem,
+        path,
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new MiniMaxChannelSetupError({
+              detail: `Could not write the MiniMax channel providers to ${plan.dataDir}.`,
+              cause,
+            }),
+        ),
+      );
+      return { dataDir: plan.dataDir };
+    });
+
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<MiniMaxSettings>>({
       resolveMaintenance: () => Effect.succeed(MAINTENANCE),
@@ -116,7 +187,19 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
       initialSnapshot: (settings) =>
         buildInitialMiniMaxProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
-      checkProvider: checkMiniMaxProviderStatus(effectiveConfig, launchEnv).pipe(
+      checkProvider: Effect.gen(function* () {
+        const launch = yield* prepareLaunch().pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("minimax.channel-setup-failed", { cause }).pipe(
+              Effect.as({ dataDir: undefined }),
+            ),
+          ),
+        );
+        return yield* checkMiniMaxProviderStatus(effectiveConfig, launchEnv, {
+          ...launch,
+          channelModels: yield* resolveChannelModels(),
+        });
+      }).pipe(
         Effect.map(stampIdentity),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),
@@ -132,26 +215,23 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
       ),
     );
 
-    const orchestrationAdapter = yield* makeMiniMaxAdapterV2Driver()
-      .create({
-        instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config: effectiveConfig,
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: MINIMAX_DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build the MiniMax Code orchestration adapter.",
-              cause,
-            }),
-        ),
-      );
+    const orchestrationAdapter = yield* makeMiniMaxAdapterV2({
+      instanceId,
+      settings: { ...effectiveConfig, enabled },
+      environment: launchEnv,
+      prepareLaunch,
+      resolveChannelModels,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ProviderDriverError({
+            driver: MINIMAX_DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build the MiniMax Code orchestration adapter.",
+            cause,
+          }),
+      ),
+    );
 
     return {
       instanceId,

@@ -2,6 +2,7 @@
 // model catalog starts the app-server, which is heavier, so it only runs when
 // the probe deadline allows it and never leaves a session behind.
 import {
+  type ChannelModelEntry,
   type ModelCapabilities,
   type ModelSelection,
   type ProviderOptionDescriptor,
@@ -29,6 +30,7 @@ import {
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 
 import type { MiniMaxSettings } from "../settings.ts";
+import { isMiniMaxChannelProviderId, minimaxChannelRoute } from "./channels.ts";
 import { makeMiniMaxConnection } from "./connection.ts";
 import { decodeMiniMaxModels, type MiniMaxModel } from "./protocol.ts";
 
@@ -45,10 +47,8 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({ optionDe
 
 /**
  * The app-server lists one row per (channel, model, variant). `model_id` is
- * not unique — several channels serve the same model — so the channel becomes
- * part of the slug and the display name. Without it the rows collapse onto one
- * slug: hiding a model hides every channel's copy, and a turn silently routes
- * to whichever channel the app-server defaults to.
+ * not unique, so the channel joins the slug; without it same-named rows
+ * collapse and a turn routes to whichever channel the app-server defaults to.
  */
 export const minimaxModelSlug = (model: MiniMaxModel): string => {
   const variant = model.variant;
@@ -162,11 +162,30 @@ export const minimaxModelCapabilities = (model: MiniMaxModel): ModelCapabilities
   return createModelCapabilities({ optionDescriptors: descriptors });
 };
 
+/** A channel row's effort control, narrowed to the levels its injected provider accepts. */
+const minimaxChannelModelCapabilities = (entry: ChannelModelEntry): ModelCapabilities => {
+  const efforts = (entry.thinkingLevels ?? []).filter((level) => level !== "none");
+  if (efforts.length <= 1) return EMPTY_CAPABILITIES;
+  return createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: MINIMAX_EFFORT_OPTION_ID,
+        label: "Effort",
+        type: "select",
+        role: "reasoning",
+        options: efforts.map((effort) => ({ id: effort, label: effortLabel(effort) })),
+      },
+    ],
+  });
+};
+
 export const minimaxModels = (
   settings: MiniMaxSettings,
   listed: ReadonlyArray<MiniMaxModel> = [],
-): ReadonlyArray<ServerProviderModel> =>
-  providerModelsFromSettings(
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
+): ReadonlyArray<ServerProviderModel> => {
+  const channelEntries = new Map(channelModels.map((entry) => [entry.slug, entry]));
+  return providerModelsFromSettings(
     [
       {
         slug: MINIMAX_DEFAULT_MODEL_SLUG,
@@ -175,17 +194,29 @@ export const minimaxModels = (
         isDefault: true,
         capabilities: EMPTY_CAPABILITIES,
       },
-      ...listed.map((model) => ({
-        slug: minimaxModelSlug(model),
-        name: minimaxModelName(model),
-        isCustom: false,
-        capabilities: minimaxModelCapabilities(model),
-        ...(model.context_limit === undefined ? {} : { contextWindow: model.context_limit }),
-      })),
+      // The app-server reports a row per channel T3 injected. Those models are
+      // already the channel rows below, so listing them here would offer each twice.
+      ...listed
+        .filter((model) => !isMiniMaxChannelProviderId(model.provider_id))
+        .map((model) => ({
+          slug: minimaxModelSlug(model),
+          name: minimaxModelName(model),
+          isCustom: false,
+          capabilities: minimaxModelCapabilities(model),
+          ...(model.context_limit === undefined ? {} : { contextWindow: model.context_limit }),
+        })),
     ],
     settings.customModels,
     EMPTY_CAPABILITIES,
-  );
+    channelModels,
+    MINIMAX_DRIVER_KIND,
+  ).map((model) => {
+    const entry = channelEntries.get(model.slug);
+    return entry === undefined
+      ? model
+      : { ...model, capabilities: minimaxChannelModelCapabilities(entry) };
+  });
+};
 
 /**
  * The `model` body a turn sends, or `undefined` when the app-server should pick.
@@ -195,12 +226,18 @@ export const minimaxModels = (
  */
 export const minimaxModelRoute = (
   selection: ModelSelection | undefined,
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): MiniMaxModelRoute | undefined => {
   const slug = selection?.model.trim();
   if (slug === undefined || slug.length === 0 || slug === MINIMAX_DEFAULT_MODEL_SLUG) {
     return undefined;
   }
   const effort = getModelSelectionStringOptionValue(selection, MINIMAX_EFFORT_OPTION_ID);
+  // A channel row names the channel T3 injected, not a provider the app-server knows.
+  const channelRoute = minimaxChannelRoute(slug, channelModels);
+  if (channelRoute !== undefined) {
+    return { ...channelRoute, ...(effort === undefined ? {} : { thinking: { effort } }) };
+  }
   const contextWindow = getModelSelectionStringOptionValue(
     selection,
     MINIMAX_CONTEXT_WINDOW_OPTION_ID,
@@ -220,6 +257,7 @@ const snapshot = (
   checkedAt: string,
   probe: ProviderProbeResult,
   listed: ReadonlyArray<MiniMaxModel> = [],
+  channelModels: ReadonlyArray<ChannelModelEntry> = [],
 ): ServerProviderDraft =>
   buildServerProvider({
     driver: MINIMAX_DRIVER_KIND,
@@ -227,7 +265,7 @@ const snapshot = (
     enabled: settings.enabled,
     checkedAt,
     probe,
-    models: minimaxModels(settings, listed),
+    models: minimaxModels(settings, listed, channelModels),
   });
 
 export const buildInitialMiniMaxProviderSnapshot = (settings: MiniMaxSettings) =>
@@ -246,19 +284,35 @@ export const buildInitialMiniMaxProviderSnapshot = (settings: MiniMaxSettings) =
 export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus")(function* (
   settings: MiniMaxSettings,
   environment: NodeJS.ProcessEnv,
+  launch?: {
+    /** The prepared data directory, when channel models gave the instance its own. */
+    readonly dataDir?: string | undefined;
+    /** The instance's channel rows, which the app-server also reports as its own. */
+    readonly channelModels?: ReadonlyArray<ChannelModelEntry> | undefined;
+  },
 ) {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   if (!settings.enabled) {
-    return snapshot(settings, checkedAt, {
-      installed: false,
-      version: null,
-      status: "warning",
-      auth: { status: "unknown" },
-      message: "MiniMax Code is disabled in T3 Code settings.",
-    });
+    return snapshot(
+      settings,
+      checkedAt,
+      {
+        installed: false,
+        version: null,
+        status: "warning",
+        auth: { status: "unknown" },
+        message: "MiniMax Code is disabled in T3 Code settings.",
+      },
+      [],
+      launch?.channelModels,
+    );
   }
 
-  const probeEnvironment = providerProbeEnvironment(environment);
+  const launchEnvironment =
+    launch?.dataDir === undefined
+      ? environment
+      : { ...environment, MINIMAX_DATA_DIR: launch.dataDir };
+  const probeEnvironment = providerProbeEnvironment(launchEnvironment);
   const spawnCommand = yield* resolveSpawnCommand(settings.binaryPath, ["--version"], {
     env: probeEnvironment,
   });
@@ -272,15 +326,21 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
 
   if (Result.isFailure(version)) {
     const missing = isCommandMissingCause(version.failure);
-    return snapshot(settings, checkedAt, {
-      installed: !missing,
-      version: null,
-      status: "error",
-      auth: { status: "unknown" },
-      message: missing
-        ? "MiniMax Code (`mcode`) is not installed or not on PATH."
-        : "Failed to run `mcode --version`.",
-    });
+    return snapshot(
+      settings,
+      checkedAt,
+      {
+        installed: !missing,
+        version: null,
+        status: "error",
+        auth: { status: "unknown" },
+        message: missing
+          ? "MiniMax Code (`mcode`) is not installed or not on PATH."
+          : "Failed to run `mcode --version`.",
+      },
+      [],
+      launch?.channelModels,
+    );
   }
 
   const reportedVersion = parseCliVersionResult(version.success);
@@ -288,10 +348,11 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
   // failure here keeps the version and leaves the model list to the session.
   const listed = yield* makeMiniMaxConnection({
     binaryPath: settings.binaryPath,
-    cwd: environment["HOME"] ?? ".",
+    cwd: launchEnvironment["HOME"] ?? ".",
     environment: probeEnvironment,
     region: settings.region,
     authMode: settings.authMode,
+    ...(launch?.dataDir === undefined ? {} : { dataDir: launch.dataDir }),
   }).pipe(
     Effect.flatMap((connection) =>
       connection
@@ -318,6 +379,7 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
       auth: { status: "authenticated" },
     },
     listed,
+    launch?.channelModels,
   );
 });
 

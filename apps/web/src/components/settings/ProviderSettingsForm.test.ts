@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+import type { MessageResolver } from "../../i18n/messages";
 import { providerClients } from "./providerDriverMeta";
 import {
   deriveProviderSettingsFields,
@@ -157,7 +158,8 @@ describe("MiniMax Code settings text", () => {
     const minimax = providerClients.get(ProviderDriverKind.make("minimaxCode"));
     expect(minimax).toBeDefined();
 
-    const fields = deriveProviderSettingsFields(minimax!, {}, () => "OK");
+    const resolve = (() => "OK") as unknown as MessageResolver;
+    const fields = deriveProviderSettingsFields(minimax!, {}, resolve);
 
     expect(fields.map(({ key, label, description }) => ({ key, label, description }))).toEqual([
       { key: "binaryPath", label: "OK", description: "OK" },

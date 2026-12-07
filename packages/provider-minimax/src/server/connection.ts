@@ -107,6 +107,12 @@ export interface MakeMiniMaxConnectionInput {
   readonly authMode?: "remote-oauth" | "desktop" | undefined;
   readonly workspace?: string | undefined;
   /**
+   * The data directory the app-server reads its config and sessions from. T3
+   * passes its own directory when an instance's models come from channels, so
+   * the desktop app's `~/.minimax` is never written.
+   */
+  readonly dataDir?: string | undefined;
+  /**
    * Replaces the stdio wire, for replay and recording. The handshake, frame
    * decoding and tunnel handling stay here, so a replacement wire must not
    * answer requests itself.
@@ -150,6 +156,7 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     "app-server",
     "--stdio",
     ...(input.workspace === undefined ? [] : ["--workspace", input.workspace]),
+    ...(input.dataDir === undefined ? [] : ["--data-dir", input.dataDir]),
     "--region",
     input.region,
     ...(input.authMode === undefined ? [] : ["--auth-mode", input.authMode]),

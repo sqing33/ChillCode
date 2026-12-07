@@ -9,7 +9,7 @@ import {
 import {
   channelApiKeyLiteral,
   channelEnvironment,
-  driverSupportsChannel,
+  driverInjectsChannelEnvironment,
 } from "@t3tools/shared/channel";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
@@ -73,7 +73,7 @@ export const make = Effect.gen(function* () {
       (input.instanceId === CLAUDE_AGENT_INSTANCE_ID || input.instanceId === CODEX_INSTANCE_ID
         ? (input.instanceId as unknown as ProviderDriverKind)
         : undefined);
-    if (driver === undefined || !driverSupportsChannel(driver)) return undefined;
+    if (driver === undefined || !driverInjectsChannelEnvironment(driver)) return undefined;
     const model = (settings.channelModels[input.instanceId] ?? []).find(
       (entry) => entry.channelId === parsed.channelId && entry.modelId === parsed.modelId,
     );

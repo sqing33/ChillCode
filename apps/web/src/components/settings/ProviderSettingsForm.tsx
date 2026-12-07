@@ -224,14 +224,16 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Default (remote-oauth)", msg("Default (remote-oauth)")],
   ["Desktop", msg("Desktop")],
   [
-    "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax, so sessions and settings are the same in both.",
+    "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax; T3 Code shares it too unless this instance uses channel models.",
     msg(
-      "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax, so sessions and settings are the same in both.",
+      "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax; T3 Code shares it too unless this instance uses channel models.",
     ),
   ],
   [
-    "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax.",
-    msg("Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax."),
+    "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax. With channel models, T3 Code uses its own directory here instead.",
+    msg(
+      "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax. With channel models, T3 Code uses its own directory here instead.",
+    ),
   ],
   [
     "Account region the app-server authenticates against.",

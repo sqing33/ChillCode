@@ -12,6 +12,7 @@ import {
   channelCodexConfig,
   channelEnvironment,
   channelKeyField,
+  driverInjectsChannelEnvironment,
   driverSupportsChannel,
   resolveChannelBinding,
 } from "./channel.ts";
@@ -54,11 +55,22 @@ describe("channel model slugs", () => {
 });
 
 describe("driverSupportsChannel", () => {
-  it("covers only the drivers that reach an upstream through injection", () => {
+  it("accepts the drivers that can run a channel model", () => {
     expect(driverSupportsChannel(ProviderDriverKind.make("claudeAgent"))).toBe(true);
     expect(driverSupportsChannel(ProviderDriverKind.make("codex"))).toBe(true);
+    expect(driverSupportsChannel(ProviderDriverKind.make("minimaxCode"))).toBe(true);
+  });
+
+  it("rejects a driver whose endpoint comes from its own config", () => {
     expect(driverSupportsChannel(ProviderDriverKind.make("pi"))).toBe(false);
-    expect(driverSupportsChannel(ProviderDriverKind.make("minimaxCode"))).toBe(false);
+  });
+});
+
+describe("driverInjectsChannelEnvironment", () => {
+  it("keeps MiniMax out of env injection; it prepares a data directory instead", () => {
+    expect(driverInjectsChannelEnvironment(ProviderDriverKind.make("claudeAgent"))).toBe(true);
+    expect(driverInjectsChannelEnvironment(ProviderDriverKind.make("codex"))).toBe(true);
+    expect(driverInjectsChannelEnvironment(ProviderDriverKind.make("minimaxCode"))).toBe(false);
   });
 });
 

@@ -82,11 +82,19 @@ export const modelChannelId = (
 ): ChannelId | undefined => models.find((model) => model.slug === slug)?.channelId;
 
 /**
- * Driver kinds that reach an upstream through env vars or CLI overrides and so can be pointed at a
- * channel. Pi is excluded on purpose: it resolves a model's base URL from its own models config and
- * ignores an injected endpoint env var, so pointing it at a channel would mean writing that config.
+ * Drivers that can run a channel model. Pi is excluded: it resolves a base URL
+ * from its own config, so a channel would mean writing that config. MiniMax
+ * Code runs its channel providers from a T3-owned data directory instead.
  */
 export const driverSupportsChannel = (driver: ProviderDriverKind): boolean =>
+  driver === "claudeAgent" || driver === "codex" || driver === "minimaxCode";
+
+/**
+ * Driver kinds that read a channel from their process environment. MiniMax
+ * Code resolves providers from its data directory instead, so a selection must
+ * not be handed to it as env vars; its adapter prepares the provider itself.
+ */
+export const driverInjectsChannelEnvironment = (driver: ProviderDriverKind): boolean =>
   driver === "claudeAgent" || driver === "codex";
 
 export interface ResolvedChannelBinding {

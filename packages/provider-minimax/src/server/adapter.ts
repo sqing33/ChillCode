@@ -18,6 +18,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
+  type ChannelModelEntry,
   type ChatAttachment,
   type OrchestrationV2TurnItem,
   type ProviderApprovalDecision,
@@ -46,6 +47,7 @@ import {
 } from "@t3tools/provider-core/server/streamingTurnItems";
 
 import { MiniMaxSettings } from "../settings.ts";
+import type { MiniMaxChannelSetupError } from "./channels.ts";
 import { makeMiniMaxConnection, type MiniMaxConnection } from "./connection.ts";
 import {
   asRecord,
@@ -260,6 +262,17 @@ export interface MiniMaxAdapterV2Options {
   readonly settings: MiniMaxSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly makeConnection?: typeof makeMiniMaxConnection;
+  /**
+   * Writes the instance's channel providers into the data directory a launch
+   * reads, and returns that directory. Undefined keeps the app-server's own
+   * data directory.
+   */
+  readonly prepareLaunch?: () => Effect.Effect<
+    { readonly dataDir?: string | undefined },
+    MiniMaxChannelSetupError
+  >;
+  /** The instance's channel rows, so a `<modelId>@<channelId>` selection routes to its provider. */
+  readonly resolveChannelModels?: () => Effect.Effect<ReadonlyArray<ChannelModelEntry>>;
 }
 
 export type MiniMaxAdapterV2DriverEnv =
@@ -313,13 +326,35 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       const cwd = input.runtimePolicy.cwd ?? providerHost.paths.cwd;
       const now = yield* DateTime.now;
 
-      const connection = yield* launchConnection({
+      // A channel model only reaches the app-server if its provider is in the
+      // data directory the process reads, so prepare it before launching.
+      const launch =
+        options.prepareLaunch === undefined
+          ? undefined
+          : yield* options.prepareLaunch().pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterOpenSessionError({
+                    driver: MINIMAX_PROVIDER,
+                    providerSessionId: input.providerSessionId,
+                    cause,
+                  }),
+              ),
+            );
+      const dataDir = launch?.dataDir;
+      const environment =
+        dataDir === undefined
+          ? options.environment
+          : { ...options.environment, MINIMAX_DATA_DIR: dataDir };
+
+      let connection = yield* launchConnection({
         binaryPath: options.settings.binaryPath,
         cwd,
-        environment: options.environment,
+        environment,
         region: options.settings.region,
         authMode: options.settings.authMode,
         workspace: cwd,
+        ...(dataDir === undefined ? {} : { dataDir }),
       }).pipe(
         Effect.mapError(
           (cause) =>
@@ -700,14 +735,77 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         } else if (terminal === "cancelled") yield* settleTurn(turn, "cancelled", null);
       });
 
-      yield* Effect.forkIn(
-        connection.events.pipe(
-          Stream.runForEach(handleLifecycle),
-          // A dead tunnel ends the stream; the scope finalizer reports the session error.
-          Effect.ignore,
-        ),
-        scope,
-      );
+      const watchLifecycle = (tunnel: MiniMaxConnection) =>
+        Effect.forkIn(
+          tunnel.events.pipe(
+            Stream.runForEach(handleLifecycle),
+            // A dead tunnel ends the stream; the scope finalizer reports the session error.
+            Effect.ignore,
+          ),
+          scope,
+        );
+
+      // A session T3 opened before channels lives in the desktop app's data
+      // directory, which the prepared one does not have. Only a directory T3
+      // chose may move: a custom home is the user's own.
+      const canMoveToDesktopDataDir =
+        dataDir !== undefined && options.settings.homePath.length === 0;
+      let movedToDesktopDataDir = false;
+      const knownSessions = new Set<string>();
+      const sessionExists = (nativeSessionId: string) =>
+        connection
+          .call((value) => (asRecord(value) === undefined ? undefined : true), {
+            method: "GET",
+            path: `/session/${nativeSessionId}`,
+          })
+          .pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          );
+
+      const moveToDesktopDataDir = Effect.fnUntraced(function* () {
+        yield* connection.close.pipe(Effect.ignore);
+        connection = yield* launchConnection({
+          binaryPath: options.settings.binaryPath,
+          cwd,
+          environment: options.environment,
+          region: options.settings.region,
+          authMode: options.settings.authMode,
+          workspace: cwd,
+        }).pipe(
+          Effect.mapError((cause) =>
+            protocolError("MiniMax Code could not reopen its desktop data directory", cause),
+          ),
+          // The session runtime's own scope owns the reopened process.
+          Effect.provideService(Scope.Scope, scope),
+        );
+        movedToDesktopDataDir = true;
+        knownSessions.clear();
+        yield* watchLifecycle(connection);
+      });
+
+      /**
+       * The running app-server must have the session, or every call to it fails
+       * and the turn never settles. Checking first turns that into an error.
+       */
+      const resolveSession = Effect.fnUntraced(function* (nativeSessionId: string) {
+        if (knownSessions.has(nativeSessionId)) return;
+        if (
+          !(yield* sessionExists(nativeSessionId)) &&
+          canMoveToDesktopDataDir &&
+          !movedToDesktopDataDir
+        ) {
+          yield* moveToDesktopDataDir();
+        }
+        if (!(yield* sessionExists(nativeSessionId))) {
+          return yield* protocolError(
+            "MiniMax Code has no such session in the data directory it is running with.",
+          );
+        }
+        knownSessions.add(nativeSessionId);
+      });
+
+      yield* watchLifecycle(connection);
 
       yield* Scope.addFinalizer(
         scope,
@@ -722,6 +820,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       ) {
         const existing = args.existingProviderThread;
         const nativeSessionId = existing?.nativeThreadRef?.nativeId;
+        if (nativeSessionId !== null && nativeSessionId !== undefined) {
+          yield* resolveSession(nativeSessionId);
+        }
         // MiniMax keys sessions by agent, so the thread records which agent it runs.
         const agentName =
           (nativeSessionId === null || nativeSessionId === undefined
@@ -816,6 +917,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         if (nativeSessionId === null || nativeSessionId === undefined) {
           return yield* protocolError("This MiniMax Code thread has no native session");
         }
+        yield* resolveSession(nativeSessionId);
         const agentName =
           agentBySession.get(nativeSessionId) ??
           agentByThread.get(args.threadId) ??
@@ -869,7 +971,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         });
         // `SendMessage` answers with the turn's own SSE stream, so the prompt's
         // frames arrive on the request that started it.
-        const modelRoute = minimaxModelRoute(args.modelSelection);
+        const channelModels =
+          options.resolveChannelModels === undefined ? [] : yield* options.resolveChannelModels();
+        const modelRoute = minimaxModelRoute(args.modelSelection, channelModels);
         const streamId = `${nativeSessionId}:${args.runId}`;
         promptStreams.add(streamId);
         yield* Effect.forkIn(
@@ -972,7 +1076,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             // `/steer` only accepts a queue item id: the text has to be queued
             // first, and the steer then claims that item into the running turn.
             const queueRequestId = yield* randomUuidV4;
-            const queueModelRoute = minimaxModelRoute(args.modelSelection);
+            const queueChannelModels =
+              options.resolveChannelModels === undefined
+                ? []
+                : yield* options.resolveChannelModels();
+            const queueModelRoute = minimaxModelRoute(args.modelSelection, queueChannelModels);
             const queueItemId = yield* connection
               .call((value) => asString(asRecord(value)?.["item_id"]), {
                 method: "POST",
@@ -1040,6 +1148,8 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             if (nativeSessionId === null || nativeSessionId === undefined) {
               return yield* protocolError("This MiniMax Code thread has no native session");
             }
+            // The turn settles either way: an app-server that cannot be reached
+            // still has to release the turn, or the thread stays running forever.
             yield* connection
               .call(() => true, {
                 method: "POST",
@@ -1047,7 +1157,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                 body: {},
               })
               .pipe(
-                Effect.mapError((cause) => protocolError("MiniMax Code could not stop", cause)),
+                Effect.catch((cause) =>
+                  Effect.logWarning("minimax.abort-failed", { nativeSessionId, cause }),
+                ),
               );
             const turn = active;
             if (turn !== undefined && turn.providerTurn.id === args.providerTurnId) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { ChannelId, type ChannelModelEntry } from "@t3tools/contracts";
 
 import {
   minimaxModelCapabilities,
@@ -204,5 +205,74 @@ describe("parseMiniMaxModelSlug", () => {
       model_id: "MiniMax-M3-Pro",
       variant: "thinking",
     });
+  });
+});
+
+describe("channel rows", () => {
+  const instanceId = "minimaxCode" as never;
+  const channelEntry = (
+    modelId: string,
+    thinkingLevels?: ChannelModelEntry["thinkingLevels"],
+  ): ChannelModelEntry => ({
+    channelId: ChannelId.make("nas33"),
+    modelId,
+    slug: `${modelId}@nas33`,
+    ...(thinkingLevels === undefined ? {} : { thinkingLevels }),
+  });
+
+  it("lists a channel model once, as the channel row, not as the app-server's own row", () => {
+    const models = minimaxModels(
+      settings,
+      [
+        model({
+          provider_id: "custom_provider:t3-nas33",
+          model_id: "glm-5.3",
+          provider_name: "nas33",
+        }),
+        model({
+          provider_id: "custom_provider:nas",
+          model_id: "glm-5.3",
+          provider_name: "nas",
+        }),
+      ],
+      [channelEntry("glm-5.3", ["none", "low", "high"])],
+    );
+
+    expect(models.map((entry) => entry.slug)).toEqual([
+      "default",
+      "glm-5.3@custom_provider:nas",
+      "glm-5.3@nas33",
+    ]);
+    const row = models.at(-1);
+    expect(row?.channelId).toBe("nas33");
+    // `none` is not an app-server effort, so the row never offers it.
+    expect(
+      row?.capabilities?.optionDescriptors?.[0]?.type === "select"
+        ? row.capabilities.optionDescriptors[0].options.map((option) => option.id)
+        : [],
+    ).toEqual(["low", "high"]);
+  });
+
+  it("routes a channel row to the provider T3 injected", () => {
+    expect(
+      minimaxModelRoute(
+        {
+          instanceId,
+          model: "glm-5.3@nas33",
+          options: [{ id: "effort", value: "high" }],
+        },
+        [channelEntry("glm-5.3")],
+      ),
+    ).toEqual({
+      provider_id: "custom_provider:t3-nas33",
+      model_id: "glm-5.3",
+      thinking: { effort: "high" },
+    });
+  });
+
+  it("keeps MiniMax's own slug grammar for a model no channel bound", () => {
+    expect(
+      minimaxModelRoute({ instanceId, model: "glm-5.3@minimax" }, [channelEntry("glm-5.3")]),
+    ).toEqual({ provider_id: "minimax", model_id: "glm-5.3" });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  ChannelId,
   NodeId,
   ProviderInstanceId,
   ProviderSessionId,
@@ -11,6 +12,7 @@ import {
   type ModelSelection,
   type OrchestrationV2AppThread,
   type OrchestrationV2ProviderThread,
+  type OrchestrationV2ProviderTurn,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -543,6 +545,213 @@ describe("MiniMaxAdapterV2 fork", () => {
       const forkBody = fork?.body as { client_request_id: unknown } | undefined;
       expect(typeof forkBody?.client_request_id).toBe("string");
       expect(forked.nativeThreadRef?.nativeId).toBe("forked-session-1");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("MiniMaxAdapterV2 channel data directory", () => {
+  it.effect("prepares the data directory before launching the app-server", () =>
+    Effect.gen(function* () {
+      const launches: Array<{
+        environment: NodeJS.ProcessEnv;
+        dataDir: string | undefined;
+      }> = [];
+      let prepared = 0;
+      const adapter = yield* makeMiniMaxAdapterV2({
+        instanceId: INSTANCE_ID,
+        settings: SETTINGS,
+        environment: { EXISTING: "1" },
+        prepareLaunch: () =>
+          Effect.sync(() => {
+            prepared += 1;
+            return { dataDir: "/state/minimax/instance" };
+          }),
+        makeConnection: ((input: {
+          environment: NodeJS.ProcessEnv;
+          dataDir?: string | undefined;
+        }) => {
+          launches.push({ environment: input.environment, dataDir: input.dataDir });
+          return Effect.succeed(makeFakeConnection(defaultResponses(), []));
+        }) as never,
+      });
+      yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection,
+        runtimePolicy,
+      });
+      expect(prepared).toBe(1);
+      expect(launches).toHaveLength(1);
+      expect(launches[0]?.dataDir).toBe("/state/minimax/instance");
+      expect(launches[0]?.environment["MINIMAX_DATA_DIR"]).toBe("/state/minimax/instance");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("MiniMaxAdapterV2 channel routing", () => {
+  it.effect("routes a channel row to the provider T3 injected", () =>
+    Effect.gen(function* () {
+      const calls: Array<RecordedCall> = [];
+      const adapter = yield* makeMiniMaxAdapterV2({
+        instanceId: INSTANCE_ID,
+        settings: SETTINGS,
+        environment: {},
+        resolveChannelModels: () =>
+          Effect.succeed([
+            {
+              channelId: ChannelId.make("nas33"),
+              modelId: "qwen4-35b-a3b",
+              slug: "qwen4-35b-a3b@nas33",
+            },
+          ]),
+        makeConnection: (() =>
+          Effect.succeed(makeFakeConnection(defaultResponses(), calls))) as never,
+      });
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* ensureThread(runtime);
+      yield* runtime.startTurn({
+        appThread: yield* makeAppThread(),
+        threadId: THREAD_ID,
+        runId: RunId.make("run:minimax:channel"),
+        runOrdinal: 1,
+        providerTurnOrdinal: 1,
+        attemptId: RunAttemptId.make("run-attempt:minimax:channel"),
+        rootNodeId: NodeId.make("node:minimax:root"),
+        providerThread,
+        message: {
+          messageId: "message:minimax:channel" as never,
+          text: "Hello channel",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "web",
+        },
+        modelSelection: {
+          instanceId: INSTANCE_ID,
+          model: "qwen4-35b-a3b@nas33",
+          options: [{ id: "effort", value: "high" }],
+        },
+        runtimePolicy,
+      });
+      const send = callFor(calls, "POST", `/session/${NATIVE_SESSION_ID}/message`);
+      const body = send?.body as Record<string, unknown> | undefined;
+      expect(body?.["model"]).toEqual({
+        provider_id: "custom_provider:t3-nas33",
+        model_id: "qwen4-35b-a3b",
+        thinking: { effort: "high" },
+      });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("MiniMaxAdapterV2 session data directory", () => {
+  const SESSION_GET = `GET /session/${NATIVE_SESSION_ID}`;
+  const SESSION_ABORT = `POST /session/${NATIVE_SESSION_ID}/abort`;
+
+  const openAdapter = Effect.fnUntraced(function* (
+    failing: (launch: number) => ReadonlySet<string>,
+  ) {
+    const calls: Array<RecordedCall> = [];
+    const launches: Array<string | undefined> = [];
+    let launch = 0;
+    const adapter = yield* makeMiniMaxAdapterV2({
+      instanceId: INSTANCE_ID,
+      settings: SETTINGS,
+      environment: {},
+      prepareLaunch: () => Effect.succeed({ dataDir: "/state/minimax/instance" }),
+      makeConnection: ((input: { dataDir?: string | undefined }) => {
+        launch += 1;
+        launches.push(input.dataDir);
+        const broken = failing(launch);
+        const fake = makeFakeConnection(defaultResponses(), calls);
+        const connection: MiniMaxConnection = {
+          ...fake,
+          call: (decode, request) =>
+            broken.has(`${request.method} ${request.path}`)
+              ? Effect.fail(new MiniMaxConnectionError({ detail: "no such session" }))
+              : fake.call(decode, request),
+        };
+        return Effect.succeed(connection);
+      }) as never,
+    });
+    const runtime = yield* adapter.openSession({
+      threadId: THREAD_ID,
+      providerSessionId: SESSION_ID,
+      modelSelection,
+      runtimePolicy,
+    });
+    return { runtime, calls, launches };
+  });
+
+  it.effect("reopens the desktop data directory for a session the prepared one lacks", () =>
+    Effect.gen(function* () {
+      const { runtime, launches } = yield* openAdapter((launch) =>
+        launch === 1 ? new Set([SESSION_GET]) : new Set(),
+      );
+      const created = yield* ensureThread(runtime);
+      yield* runtime.resumeThread({ providerThread: created, modelSelection, runtimePolicy });
+      expect(launches).toEqual(["/state/minimax/instance", undefined]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("fails a turn whose session no data directory has", () =>
+    Effect.gen(function* () {
+      const { runtime } = yield* openAdapter(() => new Set([SESSION_GET]));
+      const providerThread = yield* ensureThread(runtime);
+      const result = yield* Effect.result(
+        runtime.startTurn({
+          appThread: yield* makeAppThread(),
+          threadId: THREAD_ID,
+          runId: RunId.make("run:minimax:unknown"),
+          runOrdinal: 1,
+          providerTurnOrdinal: 1,
+          attemptId: RunAttemptId.make("run-attempt:minimax:unknown"),
+          rootNodeId: NodeId.make("node:minimax:root"),
+          providerThread,
+          message: {
+            messageId: "message:minimax:unknown" as never,
+            text: "Hello",
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+          },
+          modelSelection,
+          runtimePolicy,
+        }),
+      );
+      expect(result._tag).toBe("Failure");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("stops a turn even when the app-server cannot be told to", () =>
+    Effect.gen(function* () {
+      const { runtime } = yield* openAdapter(() => new Set([SESSION_ABORT]));
+      const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      yield* runtime.events.pipe(
+        Stream.runForEach((event) => Queue.offer(emitted, event)),
+        Effect.forkScoped,
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      let providerTurnId: OrchestrationV2ProviderTurn["id"] | undefined;
+      while (providerTurnId === undefined) {
+        const event = yield* Queue.take(emitted);
+        if (event.type === "provider_turn.updated") providerTurnId = event.providerTurn.id;
+      }
+      yield* runtime.interruptTurn({
+        providerThread,
+        providerTurnId,
+      });
+      let terminal: string | undefined;
+      while (terminal === undefined) {
+        const event = yield* Queue.take(emitted);
+        if (event.type === "turn.terminal") terminal = event.status;
+      }
+      expect(terminal).toBe("interrupted");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
