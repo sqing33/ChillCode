@@ -32,6 +32,7 @@ import {
   type MiniMaxRequestFrame,
   type MiniMaxResponseFrame,
 } from "./protocol.ts";
+import { resolveMiniMaxSpawnCommand } from "./spawn.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -120,6 +121,7 @@ export interface MakeMiniMaxConnectionInput {
   readonly makeWire?: (input: {
     readonly command: string;
     readonly args: ReadonlyArray<string>;
+    readonly shell: boolean;
     readonly cwd: string;
     readonly env: NodeJS.ProcessEnv | undefined;
     readonly onRequest: (request: StdioJsonRpcRequest) => Effect.Effect<StdioJsonRpcRequestResult>;
@@ -161,9 +163,13 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     input.region,
     ...(input.authMode === undefined ? [] : ["--auth-mode", input.authMode]),
   ];
+  const spawnCommand = yield* resolveMiniMaxSpawnCommand(input.binaryPath, args, {
+    env: input.environment,
+  });
   const rpc = yield* makeWire({
-    command: input.binaryPath,
-    args,
+    command: spawnCommand.command,
+    args: spawnCommand.args,
+    shell: spawnCommand.shell,
     cwd: input.cwd,
     env: input.environment,
     onRequest,

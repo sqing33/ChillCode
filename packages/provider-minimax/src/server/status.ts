@@ -27,12 +27,12 @@ import {
   type ServerProviderDraft,
   spawnAndCollect,
 } from "@t3tools/provider-core/server/snapshotProbe";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
 
 import type { MiniMaxSettings } from "../settings.ts";
 import { isMiniMaxChannelProviderId, minimaxChannelRoute } from "./channels.ts";
 import { makeMiniMaxConnection } from "./connection.ts";
 import { decodeMiniMaxModels, type MiniMaxModel } from "./protocol.ts";
+import { resolveMiniMaxSpawnCommand } from "./spawn.ts";
 
 export const MINIMAX_DRIVER_KIND = ProviderDriverKind.make("minimaxCode");
 /** MiniMax's own sentinel for "whatever the account defaults to". */
@@ -313,7 +313,7 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
       ? environment
       : { ...environment, MINIMAX_DATA_DIR: launch.dataDir };
   const probeEnvironment = providerProbeEnvironment(launchEnvironment);
-  const spawnCommand = yield* resolveSpawnCommand(settings.binaryPath, ["--version"], {
+  const spawnCommand = yield* resolveMiniMaxSpawnCommand(settings.binaryPath, ["--version"], {
     env: probeEnvironment,
   });
   const version = yield* spawnAndCollect(
@@ -321,6 +321,7 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
     ChildProcess.make(spawnCommand.command, spawnCommand.args, {
       env: probeEnvironment,
       stdin: "ignore",
+      shell: spawnCommand.shell,
     }),
   ).pipe(Effect.result);
 

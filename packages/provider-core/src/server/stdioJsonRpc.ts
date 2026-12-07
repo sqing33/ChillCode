@@ -113,6 +113,8 @@ export interface MakeStdioJsonRpcInput {
    * has it. Inbound frames are read either way.
    */
   readonly jsonRpcEnvelope?: boolean;
+  /** Runs the command through cmd.exe, for a `.cmd` shim Windows cannot spawn directly. */
+  readonly shell?: boolean;
   readonly cwd?: string | undefined;
   readonly env?: NodeJS.ProcessEnv | undefined;
   /**
@@ -154,6 +156,10 @@ export const makeStdioJsonRpc = Effect.fn("makeStdioJsonRpc")(function* (
     stdout: "pipe",
     stderr: "pipe",
     detached: input.detached ?? true,
+    // A detached Windows child otherwise gets its own console window; a shell's
+    // children inherit the hidden one this asks for.
+    windowsHide: true,
+    ...(input.shell === true ? { shell: true } : {}),
   });
   const child = yield* spawner.spawn(command).pipe(
     Effect.mapError(
