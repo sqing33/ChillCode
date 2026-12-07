@@ -2,8 +2,16 @@
 // with an SSE stream whose frames are either a numeric runtime-event type or a
 // named view (`session_status`, `query_collapse_view`); `/events` carries the
 // session lifecycle with a JSON-encoded payload.
+//
+// One assistant message carries three peer fields — `msg_content`,
+// `thinking_content` and `tool_calls` — and a message that only called tools has
+// an empty `msg_content`. Chunks repeat those fields incrementally, while the
+// final `agent_message` repeats the whole text, so the projection is stateful:
+// it accumulates deltas per message, replaces them with the final text, and
+// keeps one row per tool call id.
 import {
   type OrchestrationV2TurnItem,
+  type OrchestrationV2TurnItemStatus,
   type TurnItemId,
   type NodeId,
   type MessageId,
@@ -37,16 +45,29 @@ export const asInt = (value: unknown): number | undefined =>
 
 /**
  * MiniMax's runtime-event type codes, read from the frames its app-server sends.
- * Only the codes that carry reader-visible content are named.
+ * `type` is a number on runtime events and a string on the named views.
  */
 export const MINIMAX_EVENT_TYPES = {
   /** A whole agent message (the echoed user turn, or a completed reply). */
   agentMessage: 2,
   /** A runtime status transition; the payload's `status` says which. */
   runtimeStatus: 3,
-  /** An assistant text chunk. */
+  /** An assistant chunk: text, thinking or tool calls. */
   agentMessageChunk: 6,
 } as const;
+
+/**
+ * `msg_type` on an agent message. A tool-only message is `toolCall` and usually
+ * carries an empty `msg_content`; a `systemEvent` is runtime bookkeeping.
+ */
+const MINIMAX_MESSAGE_KIND = {
+  content: 1,
+  toolCall: 2,
+  systemEvent: 3,
+} as const;
+
+/** The terminal statuses a turn can settle its leftovers with. */
+export type MiniMaxTerminalStatus = "completed" | "failed" | "cancelled" | "interrupted";
 
 export interface MiniMaxProjectionContext {
   readonly threadId: ThreadId;
@@ -113,84 +134,431 @@ export const contentText = (content: unknown): string | undefined => {
   return parts.length === 0 ? undefined : parts.join("");
 };
 
-/**
- * One projected row, or `undefined` when the frame carries nothing T3 shows.
- * `frame` is one decoded SSE `data:` payload.
- */
-export const projectMiniMaxFrame = (
-  context: MiniMaxProjectionContext,
-  frame: Record<string, unknown>,
-): OrchestrationV2TurnItem | undefined => {
-  const type = frame["type"];
-
-  // A named view rather than a numeric runtime event.
-  if (typeof type === "string") {
-    if (type === "session_status") {
-      const status = asRecord(frame["session_status"]);
-      const kind = asString(status?.["type"]);
-      // The adapter settles the turn on this frame; a failure also gets a row.
-      if (kind !== "failed" && kind !== "error") return undefined;
-      return {
-        ...baseItem(context, `session-status`, "failed", null, context.now),
-        type: "notification",
-        ...notification(
-          "failed",
-          asString(status?.["message"]) ?? "MiniMax Code stopped this turn.",
-        ),
-      } satisfies OrchestrationV2TurnItem;
-    }
-    // Collapse views and other named frames are presentation state, not rows.
+const decodeUnknownJson = (value: string): unknown => {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
     return undefined;
   }
+};
 
-  if (type === MINIMAX_EVENT_TYPES.agentMessageChunk) {
-    const chunk = asRecord(frame["agent_message_chunk"]);
-    const text = asString(chunk?.["msg_content"]);
-    if (text === undefined) return undefined;
-    const role = asString(chunk?.["role"]);
-    // A user chunk is the echoed prompt, which T3 already shows.
-    if (role === "user") return undefined;
-    const nativeId = asString(chunk?.["msg_id"]) ?? `chunk-${asInt(chunk?.["chunk_index"]) ?? 0}`;
+/**
+ * `tool_call_status` on a tool call, straight from the app-server: the argument
+ * fragments arrive while `preparing`, and the call starts once `prepared`.
+ */
+const MINIMAX_TOOL_STATUS = {
+  started: 1,
+  completed: 2,
+  failed: 3,
+  preparing: 4,
+  prepared: 5,
+} as const;
+
+/** `tool_call_status`: 1 running, 2 completed, 3 failed, 4 preparing, 5 prepared. */
+const toolCallStatus = (value: unknown): OrchestrationV2TurnItemStatus => {
+  const status = typeof value === "number" ? value : Number(value);
+  switch (status) {
+    case MINIMAX_TOOL_STATUS.completed:
+      return "completed";
+    case MINIMAX_TOOL_STATUS.failed:
+      return "failed";
+    default:
+      return "running";
+  }
+};
+
+/** Which turn item a named tool projects to. */
+const toolShape = (name: string): "command" | "read" | "edit" | "search" | "web" | "other" => {
+  switch (name.toLowerCase()) {
+    case "bash":
+    case "shell":
+    case "terminal":
+    case "exec":
+      return "command";
+    case "read":
+    case "read_file":
+      return "read";
+    case "write":
+    case "write_file":
+    case "edit":
+    case "edit_file":
+    case "apply_patch":
+    case "patch":
+      return "edit";
+    case "grep":
+    case "glob":
+    case "search":
+      return "search";
+    case "web_search":
+    case "web_fetch":
+    case "fetch":
+      return "web";
+    default:
+      return "other";
+  }
+};
+
+const filePathFrom = (args: Record<string, unknown> | undefined): string | undefined =>
+  asString(args?.["path"]) ??
+  asString(args?.["file_path"]) ??
+  asString(args?.["filePath"]) ??
+  asString(args?.["file"]);
+
+/** Arguments as the row shows them: the parsed object when it parses. */
+const argsValue = (raw: string): unknown => {
+  const parsed = decodeUnknownJson(raw);
+  return parsed === undefined ? raw : parsed;
+};
+
+const toolCallsOf = (message: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> => {
+  const calls = message["tool_calls"];
+  if (!Array.isArray(calls)) return [];
+  return calls.flatMap((entry) => {
+    const call = asRecord(entry);
+    return call === undefined ? [] : [call];
+  });
+};
+
+export interface MiniMaxFrameProjector {
+  /**
+   * Projects one frame. A chunk can carry text, thinking and tool calls at once,
+   * so this answers with every row the frame produced, in reading order.
+   */
+  readonly project: (
+    context: MiniMaxProjectionContext,
+    frame: Record<string, unknown>,
+  ) => ReadonlyArray<OrchestrationV2TurnItem>;
+  /**
+   * Settles the rows a finished turn would otherwise leave streaming: text still
+   * open, and tool calls that never reported an outcome.
+   */
+  readonly close: (
+    context: MiniMaxProjectionContext,
+    status: MiniMaxTerminalStatus,
+  ) => ReadonlyArray<OrchestrationV2TurnItem>;
+}
+
+/**
+ * One projector per provider turn. MiniMax streams a message in order — thinking,
+ * then either text or tool calls — so at most one text row is open at a time.
+ */
+export const makeMiniMaxFrameProjector = (): MiniMaxFrameProjector => {
+  /** Assistant text per message, accumulated while streaming. */
+  const texts = new Map<string, string>();
+  /** Reasoning per message, on the same rules. */
+  const reasoning = new Map<string, string>();
+  /** The text row still receiving deltas, if any. */
+  let open: { readonly kind: "reasoning" | "assistant"; readonly key: string } | undefined;
+  /** `tool_call_args_delta` fragments, replayed once the call reports its args. */
+  const toolArgs = new Map<string, string>();
+  /** Tool rows by native id, so `close` can settle the ones that never finished. */
+  const tools = new Map<string, OrchestrationV2TurnItem>();
+  /** Fallback ids for tool calls that arrive without a `tool_call_id`. */
+  let anonymousTools = 0;
+
+  const textItem = (
+    context: MiniMaxProjectionContext,
+    kind: "reasoning" | "assistant",
+    key: string,
+    text: string,
+    status: OrchestrationV2TurnItemStatus,
+    streaming: boolean,
+  ): OrchestrationV2TurnItem => {
+    // The text row keeps the id of its message, so a settled snapshot replaces
+    // the streamed one instead of appending a second row.
+    const nativeItemId = kind === "reasoning" ? `reasoning:${key}` : `message:${key}`;
+    const base = baseItem(context, nativeItemId, status, null, streaming ? null : context.now);
+    if (kind === "reasoning") {
+      return { ...base, type: "reasoning", text, streaming };
+    }
     return {
-      ...baseItem(context, `message:${nativeId}`, "running", null, null),
+      ...base,
       type: "assistant_message",
-      messageId: context.messageId(`message:${nativeId}`),
+      messageId: context.messageId(nativeItemId),
       text,
-      streaming: true,
-    } satisfies OrchestrationV2TurnItem;
-  }
+      streaming,
+    };
+  };
 
-  if (type === MINIMAX_EVENT_TYPES.agentMessage) {
-    const message = asRecord(frame["agent_message"]);
-    const text = asString(message?.["msg_content"]) ?? contentText(message?.["msg_content"]);
-    if (text === undefined) return undefined;
-    const role = asString(message?.["role"]);
-    if (role === "user") return undefined;
-    const nativeId = asString(message?.["msg_id"]) ?? "message";
-    return {
-      ...baseItem(context, `message:${nativeId}`, "completed", null, context.now),
-      type: "assistant_message",
-      messageId: context.messageId(`message:${nativeId}`),
-      text,
-      streaming: false,
-    } satisfies OrchestrationV2TurnItem;
-  }
+  const closeOpen = (
+    context: MiniMaxProjectionContext,
+    status: OrchestrationV2TurnItemStatus,
+    emit: (item: OrchestrationV2TurnItem) => void,
+  ): void => {
+    const current = open;
+    if (current === undefined) return;
+    open = undefined;
+    const text = current.kind === "reasoning" ? reasoning.get(current.key) : texts.get(current.key);
+    if (text === undefined || text.length === 0) return;
+    emit(textItem(context, current.kind, current.key, text, status, false));
+  };
 
-  if (type === MINIMAX_EVENT_TYPES.runtimeStatus) {
-    const payload = asRecord(frame["payload"]) ?? {};
-    const message =
-      asString(payload["message"]) ?? asString(asRecord(payload["trace"])?.["message"]);
-    // A status transition with no message is bookkeeping.
-    if (message === undefined) return undefined;
-    return {
-      ...baseItem(context, `status-${asString(frame["event_id"]) ?? "x"}`, "running", null, null),
-      type: "notification",
-      ...notification("running", message),
-    } satisfies OrchestrationV2TurnItem;
-  }
+  const appendText = (
+    context: MiniMaxProjectionContext,
+    kind: "reasoning" | "assistant",
+    key: string,
+    delta: string,
+    emit: (item: OrchestrationV2TurnItem) => void,
+  ): void => {
+    if (open !== undefined && (open.kind !== kind || open.key !== key)) {
+      // Thinking and text never interleave inside one message, so a switch ends
+      // the previous row rather than merging two voices into one.
+      closeOpen(context, "completed", emit);
+    }
+    const store = kind === "reasoning" ? reasoning : texts;
+    const next = `${store.get(key) ?? ""}${delta}`;
+    store.set(key, next);
+    open = { kind, key };
+    emit(textItem(context, kind, key, next, "running", true));
+  };
 
-  // Other numeric codes (tool activity, traces) carry no reader-visible row here.
-  return undefined;
+  const replaceText = (
+    context: MiniMaxProjectionContext,
+    kind: "reasoning" | "assistant",
+    key: string,
+    full: string,
+    emit: (item: OrchestrationV2TurnItem) => void,
+  ): void => {
+    if (full.length === 0) return;
+    if (open !== undefined && (open.kind !== kind || open.key !== key)) {
+      closeOpen(context, "completed", emit);
+    }
+    const store = kind === "reasoning" ? reasoning : texts;
+    // The final message repeats the whole text, so it replaces the deltas
+    // instead of doubling them.
+    store.set(key, full);
+    if (open !== undefined) open = undefined;
+    emit(textItem(context, kind, key, full, "completed", false));
+  };
+
+  const projectToolCall = (
+    context: MiniMaxProjectionContext,
+    call: Record<string, unknown>,
+    emit: (item: OrchestrationV2TurnItem) => void,
+  ): void => {
+    const name = asString(call["tool_name"]) ?? "Tool";
+    const callId = asString(call["tool_call_id"]);
+    const nativeItemId = `tool:${callId ?? `${name}:${anonymousTools++}`}`;
+    // `tool_call_args` is the whole argument object; the delta carries the tail
+    // that arrived after it, so a stream that only sends deltas needs both.
+    const fragments = asString(call["tool_call_args_delta"]);
+    if (fragments !== undefined) {
+      toolArgs.set(nativeItemId, `${toolArgs.get(nativeItemId) ?? ""}${fragments}`);
+    }
+    // Preparing: the app-server streams the arguments one fragment per chunk, so
+    // the row waits for the prepared frame instead of republishing on every piece.
+    if (asInt(call["tool_call_status"]) === MINIMAX_TOOL_STATUS.preparing) return;
+    const argsText = asString(call["tool_call_args"]) ?? toolArgs.get(nativeItemId);
+    if (argsText === undefined) return;
+
+    const args = asRecord(decodeUnknownJson(argsText));
+    const status = toolCallStatus(call["tool_call_status"]);
+    const resultText = asString(call["tool_call_result_data"]);
+    const result = resultText === undefined ? undefined : asRecord(decodeUnknownJson(resultText));
+    const output =
+      contentText(result?.["content"]) ??
+      asString(result?.["error"]) ??
+      asString(result?.["message"]);
+    const execution = asRecord(asRecord(result?.["details"])?.["execution"]);
+    const exitCode = asInt(execution?.["exitCode"]);
+    // MiniMax labels a call with the description the model wrote for it, which
+    // reads better in the transcript than the bare tool name.
+    const title = asString(args?.["description"]) ?? null;
+    // A tool call ends the text batch that preceded it; MiniMax never continues
+    // the same message after the call.
+    closeOpen(context, "completed", emit);
+    const base = baseItem(
+      context,
+      nativeItemId,
+      status,
+      title,
+      status === "running" ? null : context.now,
+    );
+    const shape = toolShape(name);
+
+    let item: OrchestrationV2TurnItem;
+    switch (shape) {
+      case "command":
+        item = {
+          ...base,
+          type: "command_execution",
+          input: asString(args?.["command"]) ?? argsText,
+          ...(output === undefined ? {} : { output }),
+          ...(exitCode === undefined ? {} : { exitCode }),
+          ...(status === "failed" ? { outputIndicatesFailure: true } : {}),
+        };
+        break;
+      case "edit":
+        item = { ...base, type: "file_change", fileName: filePathFrom(args) ?? name };
+        break;
+      case "read":
+        item = {
+          ...base,
+          type: "dynamic_tool",
+          toolName: "Read",
+          input: argsValue(argsText),
+          ...(output === undefined ? {} : { output }),
+        };
+        break;
+      case "search": {
+        const pattern = asString(args?.["pattern"]) ?? asString(args?.["query"]);
+        item = {
+          ...base,
+          type: "file_search",
+          ...(pattern === undefined ? {} : { pattern }),
+        };
+        break;
+      }
+      case "web": {
+        const query = asString(args?.["query"]) ?? asString(args?.["url"]);
+        item = {
+          ...base,
+          type: "web_search",
+          ...(query === undefined ? {} : { patterns: [query] }),
+        };
+        break;
+      }
+      default:
+        item = {
+          ...base,
+          type: "dynamic_tool",
+          toolName: name,
+          input: argsValue(argsText),
+          ...(output === undefined ? {} : { output }),
+        };
+    }
+
+    tools.set(nativeItemId, item);
+    emit(item);
+  };
+
+  const projectAgentMessage = (
+    context: MiniMaxProjectionContext,
+    message: Record<string, unknown>,
+    role: string | undefined,
+    emit: (item: OrchestrationV2TurnItem) => void,
+  ): void => {
+    // A user message is the echoed prompt, which T3 already shows; a system
+    // event is runtime bookkeeping rather than a reply.
+    if (role === "user") return;
+    if (asInt(message["msg_type"]) === MINIMAX_MESSAGE_KIND.systemEvent) return;
+    if (asString(message["kind"]) === "compaction") return;
+    const key = asString(message["msg_id"]) ?? "message";
+    const thinking = asString(message["thinking_content"]);
+    if (thinking !== undefined) replaceText(context, "reasoning", key, thinking, emit);
+    for (const call of toolCallsOf(message)) projectToolCall(context, call, emit);
+    // `msg_content_source: "system_error"` marks an error text the turn's own
+    // failure row already reports.
+    if (message["msg_content_source"] === "system_error") return;
+    const text = asString(message["msg_content"]) ?? contentText(message["msg_content"]);
+    if (text !== undefined) replaceText(context, "assistant", key, text, emit);
+  };
+
+  const projectAgentMessageChunk = (
+    context: MiniMaxProjectionContext,
+    chunk: Record<string, unknown>,
+    role: string | undefined,
+    emit: (item: OrchestrationV2TurnItem) => void,
+  ): void => {
+    if (role === "user" || role === "system") return;
+    if (asString(chunk["kind"]) === "compaction") return;
+    const key =
+      asString(chunk["msg_id"]) ??
+      `chunk-${asInt(chunk["chunk_index"]) ?? context.ordinalFor("message:anonymous")}`;
+    // Thinking, text and tool calls arrive as separate deltas on one message.
+    const thinking = asString(chunk["thinking_content"]);
+    if (thinking !== undefined) appendText(context, "reasoning", key, thinking, emit);
+    for (const call of toolCallsOf(chunk)) projectToolCall(context, call, emit);
+    const text = asString(chunk["msg_content"]);
+    if (text !== undefined) appendText(context, "assistant", key, text, emit);
+  };
+
+  return {
+    project: (context, frame) => {
+      const items: Array<OrchestrationV2TurnItem> = [];
+      const emit = (item: OrchestrationV2TurnItem): void => {
+        items.push(item);
+      };
+      const type = frame["type"];
+
+      // A named view rather than a numeric runtime event.
+      if (typeof type === "string") {
+        if (type === "session_status") {
+          const status = asRecord(frame["session_status"]);
+          const kind = asString(status?.["type"]);
+          // The adapter settles the turn on this frame; a failure also gets a row.
+          if (kind !== "failed" && kind !== "error") return items;
+          items.push({
+            ...baseItem(context, "session-status", "failed", null, context.now),
+            type: "notification",
+            ...notification(
+              "failed",
+              asString(status?.["message"]) ?? "MiniMax Code stopped this turn.",
+            ),
+          } satisfies OrchestrationV2TurnItem);
+        }
+        // Collapse views and other named frames are presentation state, not rows.
+        return items;
+      }
+
+      if (type === MINIMAX_EVENT_TYPES.agentMessageChunk) {
+        const chunk = asRecord(frame["agent_message_chunk"]);
+        if (chunk !== undefined) {
+          projectAgentMessageChunk(context, chunk, asString(chunk["role"]), emit);
+        }
+        return items;
+      }
+
+      if (type === MINIMAX_EVENT_TYPES.agentMessage) {
+        const message = asRecord(frame["agent_message"]);
+        if (message !== undefined) {
+          projectAgentMessage(context, message, asString(message["role"]), emit);
+        }
+        return items;
+      }
+
+      if (type === MINIMAX_EVENT_TYPES.runtimeStatus) {
+        const payload = asRecord(frame["payload"]) ?? {};
+        const message =
+          asString(payload["message"]) ?? asString(asRecord(payload["trace"])?.["message"]);
+        // A status transition with no message is bookkeeping.
+        if (message === undefined) return items;
+        items.push({
+          ...baseItem(
+            context,
+            `status-${asString(frame["event_id"]) ?? "x"}`,
+            "running",
+            null,
+            null,
+          ),
+          type: "notification",
+          ...notification("running", message),
+        } satisfies OrchestrationV2TurnItem);
+        return items;
+      }
+
+      // Other numeric codes (traces, heartbeats) carry no reader-visible row here.
+      return items;
+    },
+
+    close: (context, status) => {
+      const items: Array<OrchestrationV2TurnItem> = [];
+      const emit = (item: OrchestrationV2TurnItem): void => {
+        items.push(item);
+      };
+      closeOpen(context, status, emit);
+      for (const [nativeItemId, item] of tools) {
+        if (item.status !== "running") continue;
+        tools.delete(nativeItemId);
+        // A tool the turn ended on never reported an outcome; the transcript
+        // still lists it, so it settles as interrupted rather than spinning.
+        const toolStatus: OrchestrationV2TurnItemStatus =
+          status === "completed" ? "interrupted" : status;
+        emit({ ...item, status: toolStatus, completedAt: context.now, updatedAt: context.now });
+      }
+      return items;
+    },
+  };
 };
 
 /** The `/events` lifecycle frame, whose payload is a JSON string. */

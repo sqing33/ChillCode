@@ -15,6 +15,7 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. B
 ## What you get
 
 - **Live transcript**: The prompt's own stream carries MiniMax's assistant text, so replies appear as they are produced.
+- **Thinking and tools**: MiniMax reports thinking, text and tool calls on the same message. Each becomes its own row, so a turn that only ran commands still shows what it thought and ran.
 - **Approvals**: MiniMax's pending permission requests appear in chat and wait for your answer.
 - **Steering and stop**: Both go through MiniMax's own session routes.
 - **Native forks**: Forking uses MiniMax's `session/fork`.

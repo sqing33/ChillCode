@@ -51,10 +51,11 @@ import {
   asRecord,
   asString,
   decodeMiniMaxLifecycle,
+  makeMiniMaxFrameProjector,
   MINIMAX_PROVIDER,
   minimaxNativeRef,
   minimaxTurnStatus,
-  projectMiniMaxFrame,
+  type MiniMaxFrameProjector,
   type MiniMaxProjectionContext,
 } from "./projection.ts";
 import {
@@ -237,6 +238,8 @@ interface ActiveTurn {
   readonly agentName: string;
   readonly ordinals: Map<string, number>;
   readonly started: Map<string, DateTime.Utc>;
+  /** Accumulates the turn's text, thinking and tool calls frame by frame. */
+  readonly projector: MiniMaxFrameProjector;
   nextOrdinal: number;
   /** Usage the prompt stream reported for this turn, folded frame by frame. */
   usage: MiniMaxUsageAccumulator;
@@ -396,6 +399,48 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         },
       });
 
+      /**
+       * Publishes a projected row with the node it references. The orchestrator
+       * drops a turn item whose node was never published, so the two go out
+       * together for every row that carries a node of its own.
+       */
+      const emitItem = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        item: OrchestrationV2TurnItem,
+      ) {
+        if (item.nodeId !== null && item.nodeId !== turn.input.rootNodeId) {
+          yield* emit({
+            type: "node.updated",
+            driver: MINIMAX_PROVIDER,
+            node: {
+              id: item.nodeId,
+              threadId: turn.input.threadId,
+              runId: turn.input.runId,
+              parentNodeId: turn.input.rootNodeId,
+              rootNodeId: turn.input.rootNodeId,
+              kind:
+                item.type === "assistant_message"
+                  ? "assistant_message"
+                  : item.type === "reasoning"
+                    ? "reasoning"
+                    : item.type === "todo_list"
+                      ? "todo_list"
+                      : "tool_call",
+              status: item.status,
+              countsForRun: false,
+              providerThreadId: turn.input.providerThread.id,
+              providerTurnId: turn.providerTurn.id,
+              nativeItemRef: item.nativeItemRef,
+              runtimeRequestId: null,
+              checkpointScopeId: null,
+              startedAt: item.startedAt,
+              completedAt: item.completedAt,
+            },
+          });
+        }
+        yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
+      });
+
       const settleTurn = Effect.fnUntraced(function* (
         turn: ActiveTurn,
         status: "completed" | "interrupted" | "cancelled",
@@ -404,6 +449,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         if (active !== turn) return;
         active = undefined;
         const at = yield* DateTime.now;
+        // Rows the turn left open — text still streaming, a tool call that never
+        // reported an outcome — settle here, while the stream is still open.
+        for (const item of turn.projector.close(projectionContext(turn, at), status)) {
+          yield* emitItem(turn, item);
+        }
         // Rows still streaming would be buffered by the orchestrator and lost,
         // so the turn settles them before it reports its own terminal.
         for (const item of streamingItems.drainFor(turn.providerTurn.id)) {
@@ -587,56 +637,15 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         }
       });
 
-      /**
-       * Publishes a projected row with the node it references. The orchestrator
-       * drops a turn item whose node was never published, so the two go out
-       * together for every row that carries a node of its own.
-       */
-      const emitItem = Effect.fnUntraced(function* (
-        turn: ActiveTurn,
-        item: OrchestrationV2TurnItem,
-      ) {
-        if (item.nodeId !== null && item.nodeId !== turn.input.rootNodeId) {
-          yield* emit({
-            type: "node.updated",
-            driver: MINIMAX_PROVIDER,
-            node: {
-              id: item.nodeId,
-              threadId: turn.input.threadId,
-              runId: turn.input.runId,
-              parentNodeId: turn.input.rootNodeId,
-              rootNodeId: turn.input.rootNodeId,
-              kind:
-                item.type === "assistant_message"
-                  ? "assistant_message"
-                  : item.type === "reasoning"
-                    ? "reasoning"
-                    : item.type === "todo_list"
-                      ? "todo_list"
-                      : "tool_call",
-              status: item.status,
-              countsForRun: false,
-              providerThreadId: turn.input.providerThread.id,
-              providerTurnId: turn.providerTurn.id,
-              nativeItemRef: item.nativeItemRef,
-              runtimeRequestId: null,
-              checkpointScopeId: null,
-              startedAt: item.startedAt,
-              completedAt: item.completedAt,
-            },
-          });
-        }
-        yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
-      });
-
       /** Projects one frame from the prompt's own SSE stream. */
       const handleFrame = Effect.fnUntraced(function* (frame: Record<string, unknown>) {
         const turn = active;
         if (turn === undefined) return;
         const at = yield* DateTime.now;
         turn.usage = accumulateMiniMaxUsage(turn.usage, frame, DateTime.formatIso(at));
-        const item = projectMiniMaxFrame(projectionContext(turn, at), frame);
-        if (item !== undefined) {
+        // A chunk can carry thinking, text and tool calls at once, so one frame
+        // can publish more than one row.
+        for (const item of turn.projector.project(projectionContext(turn, at), frame)) {
           yield* emitItem(turn, item);
         }
         // `session_status` is the prompt stream's own terminal.
@@ -840,6 +849,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           agentName,
           ordinals: new Map(),
           started: new Map(),
+          // Text, thinking and tool calls all accumulate across the turn's
+          // frames, so the projector lives exactly as long as the turn.
+          projector: makeMiniMaxFrameProjector(),
           nextOrdinal: 0,
           usage: emptyMiniMaxUsageAccumulator(),
         };

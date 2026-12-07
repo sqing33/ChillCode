@@ -44,6 +44,7 @@ import { assertClaudeUsageLimitOutput } from "./usage_limit/claude_output.ts";
 import { grokAutoBlockedCommandInput } from "./grok_auto_blocked_command/input.ts";
 import { kimiBasicTurnInput } from "./kimi_basic_turn/input.ts";
 import { minimaxBasicTurnInput } from "./minimax_basic_turn/input.ts";
+import { minimaxToolTurnInput } from "./minimax_tool_turn/input.ts";
 import { zcodeBasicTurnInput } from "./zcode_basic_turn/input.ts";
 import { kiroCompactionInput } from "./kiro_compaction/input.ts";
 import { kiroForkFromTurnInput } from "./kiro_fork_from_turn/input.ts";
@@ -52,6 +53,7 @@ import { kiroMessageSteeringInput } from "./kiro_message_steering/input.ts";
 import { assertKiroMessageSteeringOutput } from "./kiro_message_steering/output.ts";
 import { assertKimiBasicTurnOutput } from "./kimi_basic_turn/output.ts";
 import { assertMiniMaxBasicTurnOutput } from "./minimax_basic_turn/output.ts";
+import { assertMiniMaxToolTurnOutput } from "./minimax_tool_turn/output.ts";
 import { assertZCodeBasicTurnOutput } from "./zcode_basic_turn/output.ts";
 import { assertKiroCompactionOutput } from "./kiro_compaction/output.ts";
 import { KIRO_EFFORT_LEVEL, KIRO_EFFORT_MODEL, kiroEffortInput } from "./kiro_effort/input.ts";
@@ -277,6 +279,13 @@ import {
   WORKSPACE_NEVER_POLICY,
 } from "./shared.ts";
 
+/**
+ * Recording a tool-using turn needs a concrete model: the `default` slug resolves
+ * through the recorder's profile, where the desktop's selected channel may not be
+ * reachable. The channel is part of the recorded request, which the replay checks.
+ */
+const MINIMAX_TOOL_TURN_MODEL = "MiniMax-M3.1-Flash:thinking@minimax";
+
 export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixture> = [
   {
     name: "minimax_basic_turn",
@@ -287,6 +296,18 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./minimax_basic_turn/minimax_transcript.ndjson", import.meta.url),
         modelSelection: MINIMAX_MODEL_SELECTION,
         assertOutput: assertMiniMaxBasicTurnOutput,
+      },
+    ],
+  },
+  {
+    name: "minimax_tool_turn",
+    buildInput: minimaxToolTurnInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("minimaxCode"),
+        transcriptFile: new URL("./minimax_tool_turn/minimax_transcript.ndjson", import.meta.url),
+        modelSelection: { ...MINIMAX_MODEL_SELECTION, model: MINIMAX_TOOL_TURN_MODEL },
+        assertOutput: assertMiniMaxToolTurnOutput,
       },
     ],
   },
