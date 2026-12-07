@@ -57,6 +57,24 @@ describe("nextBatch", () => {
     expect(result.batch.length).toBeGreaterThanOrEqual(BATCH_CHARS);
   });
 
+  it("sends a finished block in one request when the cap is raised", () => {
+    // Longer than a streaming batch, short enough for the RPC's request limit.
+    const text = "这一句到这里结束。".repeat(120);
+    const segments = splitSentences(text);
+    expect(text.length).toBeGreaterThan(BATCH_CHARS);
+    const result = nextBatch(segments, 0, text.length, false, 4_000);
+    expect(result.batch).toBe(text);
+    expect(result.nextIndex).toBe(segments.length);
+  });
+
+  it("still stops at a raised cap", () => {
+    const long = "句。".repeat(3_000);
+    const segments = splitSentences(long);
+    const result = nextBatch(segments, 0, long.length, false, 4_000);
+    expect(result.batch.length).toBeGreaterThanOrEqual(4_000);
+    expect(result.count).toBeLessThan(segments.length);
+  });
+
   it("stops before a sentence that reaches into the stream margin", () => {
     const padded = `${"字".repeat(STREAM_MARGIN)}。收尾。`;
     const result = nextBatch(splitSentences(padded), 0, padded.length, true);

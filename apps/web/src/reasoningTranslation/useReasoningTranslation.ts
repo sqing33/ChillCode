@@ -15,7 +15,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
-import { batchIsTooSmallForStreaming, nextBatch, splitSentences } from "./segments";
+import { BATCH_CHARS, batchIsTooSmallForStreaming, nextBatch, splitSentences } from "./segments";
 
 export type ReasoningTranslationStatus = "idle" | "translating" | "done" | "failed";
 
@@ -259,6 +259,8 @@ export function useReasoningTranslation(input: {
           current.segIdx,
           source.length,
           !settled,
+          // A block that already finished is translated in as few requests as the RPC allows.
+          settled ? MAX_REQUEST_CHARS : BATCH_CHARS,
         );
         if (count === 0 || (!settled && batchIsTooSmallForStreaming(batch))) {
           await sleep(200);

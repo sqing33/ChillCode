@@ -2,7 +2,7 @@
 export const STREAM_MARGIN = 120;
 /** A streaming batch below this is not worth a request. */
 export const MIN_BATCH_CHARS = 24;
-/** Upper bound on one request's source text. */
+/** A streaming batch stops here so translation keeps pace with the text as it arrives. */
 export const BATCH_CHARS = 900;
 
 export interface ReasoningSegment {
@@ -42,11 +42,17 @@ export interface ReasoningBatch {
   readonly count: number;
 }
 
+/**
+ * Collects the next run of whole sentences. `maxChars` bounds one request: a streaming block keeps
+ * it at `BATCH_CHARS` so translation keeps pace, while a settled one passes the request limit so the
+ * whole block costs one request instead of many.
+ */
 export function nextBatch(
   segments: ReadonlyArray<ReasoningSegment>,
   fromIndex: number,
   textLength: number,
   streaming: boolean,
+  maxChars: number = BATCH_CHARS,
 ): ReasoningBatch {
   let batch = "";
   let nextIndex = fromIndex;
@@ -58,7 +64,7 @@ export function nextBatch(
     batch += segment.text;
     nextIndex = index + 1;
     count++;
-    if (batch.length >= BATCH_CHARS) break;
+    if (batch.length >= maxChars) break;
   }
   return { batch, nextIndex, count };
 }
