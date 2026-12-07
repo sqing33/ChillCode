@@ -50,13 +50,32 @@ export const MiniMaxSettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    /**
+     * Optional on purpose: an unset value keeps the app-server's own default
+     * (`remote-oauth`), so the first option is "not sent" rather than a value.
+     */
+    authMode: Schema.optionalKey(Schema.Literals(["remote-oauth", "desktop"])).pipe(
+      Schema.annotateKey({
+        title: "Sign-in mode",
+        description:
+          "How the app-server authenticates. Leave on Default to keep the app-server's own default (remote-oauth).",
+        providerSettingsForm: {
+          control: "select",
+          options: [
+            { value: "remote-oauth", label: "Default (remote-oauth)" },
+            { value: "desktop", label: "Desktop" },
+          ],
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
   {
-    order: ["binaryPath", "homePath", "region"],
+    order: ["binaryPath", "homePath", "region", "authMode"],
   },
 );
 export type MiniMaxSettings = typeof MiniMaxSettings.Type;

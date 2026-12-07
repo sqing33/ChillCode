@@ -1,7 +1,4 @@
-import type {
-  OrchestrationV2ProviderTurnTokenUsage,
-  TurnTokenUsage,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurnTokenUsage, TurnTokenUsage } from "@t3tools/contracts";
 
 /**
  * The app-server reports usage on the prompt stream, nested under `agent_message`:
@@ -70,7 +67,8 @@ export const accumulateMiniMaxUsage = (
 
   const message = asUsageRecord(frame["agent_message"]);
   const usage =
-    asUsageRecord(frame["usage"]) ?? (message === undefined ? undefined : asUsageRecord(message["usage"]));
+    asUsageRecord(frame["usage"]) ??
+    (message === undefined ? undefined : asUsageRecord(message["usage"]));
   const contextUsage =
     asUsageRecord(frame["context_usage"]) ??
     (message === undefined ? undefined : asUsageRecord(message["context_usage"]));
@@ -184,6 +182,9 @@ export const toMiniMaxTurnTokenUsageTotals = (
 
   const common = {
     usageScope: "main_agent",
+    // The app-server reports the main agent's own counters only; it sends no
+    // separate ledger for subagent or compaction work, so this stays false even
+    // though MiniMax does run subagents.
     hasSubagents: false,
     ...(accumulator.cachedInputTokens === undefined
       ? {}

@@ -10,6 +10,7 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. B
 
 - **Home**: Leave **MINIMAX_DATA_DIR path** blank to share `~/.minimax`. Set it to keep an instance's sessions and settings separate.
 - **Sign-in**: T3 Code reads the account MiniMax Code already has.
+- **Sign-in mode**: Leave **Sign-in mode** on **Default (remote-oauth)** to keep the app server's own default. Pick **Desktop** to pass `--auth-mode desktop`.
 
 ## What you get
 
@@ -24,3 +25,7 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. B
 - **Conversation rollback** is not wired yet. Checkpoint rollback still restores your files.
 - **Questions**: MiniMax asks through its questionnaire routes, which T3 Code does not surface yet.
 - **Subagents**: MiniMax runs them, but T3 Code cannot yet stop or steer one.
+- **One process per thread**: T3 Code starts a separate app server per thread, so two threads never share a MiniMax process.
+- **Stop reason**: Stop sends no reason to MiniMax, so the app server records its own default.
+- **Attachments**: An attachment T3 Code cannot resolve to a saved path is left out of the request, and the prompt text says so.
+- **Subagent usage**: Token usage reports the main agent's counters only; the app server keeps no separate ledger per subagent.

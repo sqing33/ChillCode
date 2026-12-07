@@ -18,8 +18,10 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
+  type ChatAttachment,
   type OrchestrationV2TurnItem,
   type ProviderApprovalDecision,
+  type ProviderApprovalOption,
   type ProviderInstanceId,
   type RuntimeRequestId,
   type ThreadId,
@@ -33,6 +35,7 @@ import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/s
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -74,7 +77,10 @@ import {
  */
 export const MiniMaxProviderCapabilitiesV2 = {
   sessions: {
-    supportsMultipleProviderThreadsPerSession: true,
+    // One thread per process: this adapter tracks a single running turn and its
+    // /events stream settles whichever turn is active, so a second thread in the
+    // same session would have its frames projected into the first one's turn.
+    supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: true,
     supportsProviderSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: true,
@@ -173,18 +179,56 @@ const decodeMiniMaxSettings = Schema.decodeSync(MiniMaxSettings);
 /** MiniMax ships this agent; a session belongs to one. */
 const DEFAULT_MINIMAX_AGENT = "mavis";
 
+/**
+ * MiniMax's `ReplyPermission` takes the numeric `PermissionReply` enum, not a
+ * word: `0` allow once, `1` allow always, `2` deny. Anything else is rejected
+ * with `PERMISSION_REPLY_INVALID`.
+ */
+const MINIMAX_REPLY_ALLOW_ONCE = 0;
+const MINIMAX_REPLY_ALLOW_ALWAYS = 1;
+const MINIMAX_REPLY_DENY = 2;
+
 const minimaxApprovalReply = (
-  decision: ProviderApprovalDecision | undefined,
-): "approve" | "deny" | "cancel" => {
+  decision: ProviderApprovalDecision,
+  allowAlwaysSupported: boolean,
+): number => {
   switch (decision) {
     case "decline":
-      return "deny";
     case "cancel":
-      return "cancel";
+      return MINIMAX_REPLY_DENY;
+    case "acceptForSession":
+    case "acceptAlways":
+      // A tool that cannot be remembered only has the one-shot answer.
+      return allowAlwaysSupported ? MINIMAX_REPLY_ALLOW_ALWAYS : MINIMAX_REPLY_ALLOW_ONCE;
     default:
-      return "approve";
+      return MINIMAX_REPLY_ALLOW_ONCE;
   }
 };
+
+/**
+ * MiniMax's `AttachmentInput`. The app-server drops an attachment whose
+ * `local` block has neither `file_path` nor `data_url`, and names it from `meta`,
+ * so both blocks are sent.
+ */
+const minimaxAttachments = (
+  attachments: ReadonlyArray<ChatAttachment>,
+  resolveAttachmentPath: (attachment: ChatAttachment) => string | null,
+): ReadonlyArray<unknown> =>
+  attachments.flatMap((attachment) => {
+    const filePath = resolveAttachmentPath(attachment);
+    if (filePath === null) return [];
+    return [
+      {
+        meta: {
+          attachment_type: attachment.type === "image" ? "image" : "file",
+          file_name: attachment.name,
+          mime_type: attachment.mimeType,
+          size_bytes: attachment.sizeBytes,
+        },
+        local: { file_path: filePath },
+      },
+    ];
+  });
 
 interface ActiveTurn {
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
@@ -204,6 +248,8 @@ interface PendingInteraction {
   readonly item: OrchestrationV2TurnItem;
   readonly nativeRequestId: string;
   readonly agentName: string;
+  /** False when the tool cannot be remembered, so `allowAlways` is not offered. */
+  readonly allowAlwaysSupported: boolean;
 }
 
 export interface MiniMaxAdapterV2Options {
@@ -269,6 +315,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         cwd,
         environment: options.environment,
         region: options.settings.region,
+        authMode: options.settings.authMode,
         workspace: cwd,
       }).pipe(
         Effect.mapError(
@@ -485,6 +532,18 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             completedAt: null,
           };
           const toolName = permission.tool_name ?? "MiniMax Code";
+          // `rule_contents` is what the request would add; it stands in for the
+          // reason only when the app-server reported none of its own.
+          const rules = permission.rule_contents ?? [];
+          const reason = permission.reason ?? (rules.length === 0 ? undefined : rules.join("\n"));
+          const allowAlwaysSupported = permission.allow_always_supported !== false;
+          const options: Array<ProviderApprovalOption> = [
+            { decision: "accept", label: "Allow once" },
+            ...(allowAlwaysSupported
+              ? [{ decision: "acceptAlways" as const, label: "Always allow" }]
+              : []),
+            { decision: "decline", label: "Deny" },
+          ];
           const item: OrchestrationV2TurnItem = {
             id: idAllocator.derive.approvalTurnItem({ requestId }),
             threadId: turn.input.threadId,
@@ -503,8 +562,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             type: "approval_request",
             requestId,
             requestKind: "permission",
-            ...(permission.detail === undefined ? {} : { prompt: permission.detail }),
-            ...(permission.risk === undefined ? {} : { reason: permission.risk }),
+            ...(permission.tool_description === undefined
+              ? {}
+              : { prompt: permission.tool_description }),
+            ...(reason === undefined ? {} : { reason }),
+            options,
           };
           pending.set(requestId, {
             request: runtimeRequest,
@@ -512,6 +574,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             item,
             nativeRequestId: permission.request_id,
             agentName: permission.agent_name ?? turn.agentName,
+            allowAlwaysSupported,
           });
           yield* emit({ type: "node.updated", driver: MINIMAX_PROVIDER, node });
           yield* emit({
@@ -656,13 +719,20 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             ? undefined
             : agentBySession.get(nativeSessionId)) ??
           agentByThread.get(args.threadId) ??
+          // `agents[0]` is only the right answer by luck: the app-server may list
+          // several agents, and a session created under the wrong one runs in that
+          // agent's context. The orchestrator is the one T3 talks to.
           (yield* connection
             .call((value) => Option.getOrUndefined(decodeMiniMaxAgents(value)), {
               method: "GET",
               path: "/agent",
             })
             .pipe(
-              Effect.map((result) => result.agents[0]?.name),
+              Effect.map(
+                (result) =>
+                  result.agents.find((agent) => agent.agent_role === "orchestrator")?.name ??
+                  result.agents[0]?.name,
+              ),
               Effect.orElseSucceed(() => undefined),
             )) ??
           DEFAULT_MINIMAX_AGENT;
@@ -673,7 +743,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                   method: "POST",
                   path: `/agent/${agentName}/session`,
                   body: {
-                    workspace: args.runtimePolicy.cwd ?? cwd,
+                    // `workspace` is silently dropped by the app-server's decoder,
+                    // which makes the session fall back to its own default directory.
+                    workspace_dir: args.runtimePolicy.cwd ?? cwd,
                     ...(args.title === undefined ? {} : { title: args.title }),
                   },
                 })
@@ -800,12 +872,10 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                 ...(args.message.attachments.length === 0
                   ? {}
                   : {
-                      attachments: args.message.attachments.map((attachment) => ({
-                        path: providerHost.resolveAttachmentPath(attachment),
-                        ...(attachment.mimeType === undefined
-                          ? {}
-                          : { media_type: attachment.mimeType }),
-                      })),
+                      attachments: minimaxAttachments(
+                        args.message.attachments,
+                        providerHost.resolveAttachmentPath,
+                      ),
                     }),
               },
             })
@@ -888,15 +958,49 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
               resolveAttachmentPath: providerHost.resolveAttachmentPath,
               resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
             });
-            yield* connection
-              .call(() => true, {
+            // `/steer` only accepts a queue item id: the text has to be queued
+            // first, and the steer then claims that item into the running turn.
+            const queueRequestId = yield* randomUuidV4;
+            const queueItemId = yield* connection
+              .call((value) => asString(asRecord(value)?.["item_id"]), {
+                method: "POST",
+                path: `/session/${turn.nativeSessionId}/queue`,
+                body: {
+                  content: text,
+                  client_request_id: queueRequestId,
+                  ...(args.modelSelection === undefined || args.modelSelection.model.length === 0
+                    ? {}
+                    : { model: parseMiniMaxModelSlug(args.modelSelection.model) }),
+                  ...(args.message.attachments.length === 0
+                    ? {}
+                    : {
+                        attachments: minimaxAttachments(
+                          args.message.attachments,
+                          providerHost.resolveAttachmentPath,
+                        ),
+                      }),
+                },
+              })
+              .pipe(
+                Effect.mapError((cause) =>
+                  protocolError("MiniMax Code could not queue the steered message", cause),
+                ),
+              );
+            if (queueItemId === undefined) {
+              return yield* protocolError("MiniMax Code queued the message without an item id");
+            }
+            const steered = yield* connection
+              .call((value) => value, {
                 method: "POST",
                 path: `/session/${turn.nativeSessionId}/steer`,
-                body: { content: [{ type: "text", text }] },
+                body: { queue_item_id: queueItemId },
               })
               .pipe(
                 Effect.mapError((cause) => protocolError("MiniMax Code could not steer", cause)),
               );
+            if (asRecord(steered)?.["success"] !== true) {
+              return yield* protocolError("MiniMax Code did not steer the queued message", steered);
+            }
             yield* emit({
               type: "steer.updated",
               driver: MINIMAX_PROVIDER,
@@ -959,13 +1063,18 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             if (entry === undefined) {
               return yield* protocolError("This MiniMax Code request is no longer pending");
             }
-            yield* connection
-              .call(() => true, {
+            if (args.decision === undefined) {
+              return yield* protocolError(
+                "This MiniMax Code permission request needs an approval decision",
+              );
+            }
+            const answered = yield* connection
+              .call((value) => value, {
                 method: "POST",
                 path: `/agent/${entry.agentName}/permission/${entry.nativeRequestId}/reply`,
                 body: {
-                  reply: minimaxApprovalReply(args.decision),
-                  ...(args.feedback === undefined ? {} : { feedback: args.feedback }),
+                  reply: minimaxApprovalReply(args.decision, entry.allowAlwaysSupported),
+                  ...(args.feedback === undefined ? {} : { message: args.feedback }),
                 },
               })
               .pipe(
@@ -973,6 +1082,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                   protocolError("MiniMax Code rejected the answer", cause),
                 ),
               );
+            // A reply the app-server did not process must stay pending, or the
+            // turn keeps waiting on an answer the user thinks they gave.
+            if (asRecord(answered)?.["success"] !== true) {
+              return yield* protocolError("MiniMax Code did not apply the answer", answered);
+            }
             pending.delete(args.requestId);
             const at = yield* DateTime.now;
             yield* emit({
@@ -1050,11 +1164,18 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             if (nativeSessionId === null || nativeSessionId === undefined) {
               return yield* protocolError("This MiniMax Code thread has no native session");
             }
+            // `client_request_id` is the fork's idempotency key and both booleans
+            // are required bindings; T3 owns worktrees, so MiniMax creates none.
+            const forkRequestId = yield* randomUuidV4;
             const forkedSessionId = yield* connection
-              .call((value) => asString(asRecord(value)?.["session_id"]), {
+              .call((value) => asString(asRecord(asRecord(value)?.["session"])?.["session_id"]), {
                 method: "POST",
                 path: `/session/${nativeSessionId}/fork`,
-                body: {},
+                body: {
+                  client_request_id: forkRequestId,
+                  use_suggested_title: true,
+                  create_isolated_worktree: false,
+                },
               })
               .pipe(
                 Effect.mapError((cause) => protocolError("MiniMax Code could not fork", cause)),

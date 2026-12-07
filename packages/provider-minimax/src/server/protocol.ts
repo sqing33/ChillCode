@@ -31,6 +31,30 @@ export const MiniMaxInitializeResult = Schema.Struct({
       methods: Schema.optional(Schema.Array(Schema.String)),
       features: Schema.optional(Schema.Array(Schema.String)),
       transports: Schema.optional(Schema.Array(Schema.String)),
+      /**
+       * The tunnel's own negotiation result. T3 sends no `streamWindow`, so the
+       * app-server streams without backpressure; `flowControl` records what it
+       * would accept if that ever changes.
+       */
+      desktopService: Schema.optional(
+        Schema.Struct({
+          contract: Schema.optional(Schema.String),
+          transportMethod: Schema.optional(Schema.String),
+          transportProtocolVersion: Schema.optional(Schema.Number),
+          flowControl: Schema.optional(Schema.Array(Schema.String)),
+          defaultStreamWindow: Schema.optional(Schema.Number),
+          maxStreamWindow: Schema.optional(Schema.Number),
+          binaryPayloadEncoding: Schema.optional(Schema.String),
+        }),
+      ),
+      auth: Schema.optional(
+        Schema.Struct({
+          mode: Schema.optional(Schema.String),
+          deviceAuthorization: Schema.optional(Schema.Boolean),
+          credentialTransfer: Schema.optional(Schema.Boolean),
+        }),
+      ),
+      reconnect: Schema.optional(Schema.Struct({ history: Schema.optional(Schema.Boolean) })),
     }),
   ),
 });
@@ -122,6 +146,7 @@ export const decodeMiniMaxSessionSearch = Schema.decodeUnknownOption(MiniMaxSess
 export const MiniMaxAgent = Schema.Struct({
   name: Schema.String,
   display_name: Schema.optional(Schema.String),
+  /** `orchestrator` is the agent T3 talks to; other rows are its subagents. */
   agent_role: Schema.optional(Schema.String),
 });
 export type MiniMaxAgent = typeof MiniMaxAgent.Type;
@@ -131,14 +156,20 @@ export const MiniMaxAgentsResult = Schema.Struct({
 });
 export const decodeMiniMaxAgents = Schema.decodeUnknownOption(MiniMaxAgentsResult);
 
+/** One row of `GET /permission/requests`, as the app-server reports it. */
 export const MiniMaxPermissionRequest = Schema.Struct({
   request_id: Schema.String,
   agent_name: Schema.optional(Schema.String),
   session_id: Schema.optional(Schema.String),
   tool_name: Schema.optional(Schema.String),
-  title: Schema.optional(Schema.String),
-  detail: Schema.optional(Schema.String),
-  risk: Schema.optional(Schema.String),
+  /** The rules this request would add, shown to the user as the request's details. */
+  rule_contents: Schema.optional(Schema.Array(Schema.String)),
+  tool_input: Schema.optional(Schema.Unknown),
+  tool_description: Schema.optional(Schema.String),
+  reason: Schema.optional(Schema.String),
+  /** False when the tool cannot be remembered, so "always" is not offered. */
+  allow_always_supported: Schema.optional(Schema.Boolean),
+  created_at: Schema.optional(Schema.Number),
 });
 export type MiniMaxPermissionRequest = typeof MiniMaxPermissionRequest.Type;
 

@@ -50,7 +50,8 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({ optionDe
  */
 export const minimaxModelSlug = (model: MiniMaxModel): string => {
   const variant = model.variant;
-  const base = variant === undefined || variant.length === 0 ? model.model_id : `${model.model_id}:${variant}`;
+  const base =
+    variant === undefined || variant.length === 0 ? model.model_id : `${model.model_id}:${variant}`;
   return model.provider_id === undefined || model.provider_id.length === 0
     ? base
     : `${base}@${model.provider_id}`;
@@ -192,6 +193,7 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
     cwd: environment["HOME"] ?? ".",
     environment: probeEnvironment,
     region: settings.region,
+    authMode: settings.authMode,
   }).pipe(
     Effect.flatMap((connection) =>
       connection

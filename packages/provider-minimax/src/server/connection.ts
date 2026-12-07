@@ -103,6 +103,8 @@ export interface MakeMiniMaxConnectionInput {
   readonly cwd: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly region: "cn" | "global";
+  /** Omitted keeps the app-server's own default (`remote-oauth`). */
+  readonly authMode?: "remote-oauth" | "desktop" | undefined;
   readonly workspace?: string | undefined;
   /**
    * Replaces the stdio wire, for replay and recording. The handshake, frame
@@ -142,12 +144,19 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     });
 
   const makeWire = input.makeWire ?? makeStdioJsonRpc;
+  // Both flags are only forwarded when set: the app-server rejects an empty
+  // `--auth-mode`, and `--region` without a value would fall back to its own.
+  const args = [
+    "app-server",
+    "--stdio",
+    ...(input.workspace === undefined ? [] : ["--workspace", input.workspace]),
+    "--region",
+    input.region,
+    ...(input.authMode === undefined ? [] : ["--auth-mode", input.authMode]),
+  ];
   const rpc = yield* makeWire({
     command: input.binaryPath,
-    args:
-      input.workspace === undefined
-        ? ["app-server", "--stdio"]
-        : ["app-server", "--stdio", "--workspace", input.workspace],
+    args,
     cwd: input.cwd,
     env: input.environment,
     onRequest,
