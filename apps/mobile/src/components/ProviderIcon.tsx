@@ -6,7 +6,7 @@ import {
   providerAccentForegroundColor,
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
@@ -68,10 +68,73 @@ function AcpRegistryProviderIcon(props: {
   );
 }
 
+function PackageVectorIcon(props: {
+  readonly icon: typeof openRouterIcon;
+  readonly size: number;
+  readonly dark: boolean;
+}) {
+  const gradientId = useId();
+  const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
+    props.dark ? fill.dark : fill.light;
+  return (
+    <Svg width={props.size} height={props.size} viewBox={props.icon.viewBox} fill="none">
+      <Defs>
+        {props.icon.paths.map((path, index) =>
+          path.gradient ? (
+            <LinearGradient
+              key={path.d}
+              id={`${gradientId}-${index}`}
+              x1={path.gradient.x1}
+              y1={path.gradient.y1}
+              x2={path.gradient.x2}
+              y2={path.gradient.y2}
+              gradientUnits="userSpaceOnUse"
+            >
+              {path.gradient.stops.map((stop) => (
+                <Stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
+              ))}
+            </LinearGradient>
+          ) : null,
+        )}
+      </Defs>
+      {props.icon.paths.map((path, index) => (
+        <Path
+          key={path.d}
+          d={path.d}
+          fillRule={path.fillRule}
+          fill={
+            path.gradient ? `url(#${gradientId}-${index})` : themeFill(path.fill ?? props.icon.fill)
+          }
+        />
+      ))}
+    </Svg>
+  );
+}
+
+/** A bitmap logo on top of the vector fallback, which covers a failed load. */
+function ProviderLogoImage(props: {
+  readonly iconUrl: string;
+  readonly size: number;
+  readonly fallback: ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return props.fallback;
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      cachePolicy="memory-disk"
+      contentFit="contain"
+      recyclingKey={props.iconUrl}
+      source={{ uri: props.iconUrl }}
+      style={{ width: props.size, height: props.size }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function ProviderIcon(props: ProviderIconProps) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
-  const gradientId = useId();
   const size = props.size ?? 16;
   const mono = isDarkMode ? "#e5e5e5" : "#171717";
 
@@ -99,46 +162,26 @@ export function ProviderIcon(props: ProviderIconProps) {
     );
   }
 
+  const client = getProviderClient(props.provider);
+  // A bitmap logo carries its own colors, so the vector mark is only the fallback.
+  const packageIconUrl = props.provider === "openrouter" ? undefined : client?.iconUrl;
   const packageIcon =
-    props.provider === "openrouter" ? openRouterIcon : getProviderClient(props.provider)?.icon;
-  if (packageIcon) {
-    const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
-      isDarkMode ? fill.dark : fill.light;
+    props.provider === "openrouter" ? openRouterIcon : (client?.icon ?? undefined);
+  if (packageIconUrl !== undefined) {
     return (
-      <Svg width={size} height={size} viewBox={packageIcon.viewBox} fill="none">
-        <Defs>
-          {packageIcon.paths.map((path, index) =>
-            path.gradient ? (
-              <LinearGradient
-                key={path.d}
-                id={`${gradientId}-${index}`}
-                x1={path.gradient.x1}
-                y1={path.gradient.y1}
-                x2={path.gradient.x2}
-                y2={path.gradient.y2}
-                gradientUnits="userSpaceOnUse"
-              >
-                {path.gradient.stops.map((stop) => (
-                  <Stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
-                ))}
-              </LinearGradient>
-            ) : null,
-          )}
-        </Defs>
-        {packageIcon.paths.map((path, index) => (
-          <Path
-            key={path.d}
-            d={path.d}
-            fillRule={path.fillRule}
-            fill={
-              path.gradient
-                ? `url(#${gradientId}-${index})`
-                : themeFill(path.fill ?? packageIcon.fill)
-            }
-          />
-        ))}
-      </Svg>
+      <ProviderLogoImage
+        iconUrl={packageIconUrl}
+        size={size}
+        fallback={
+          packageIcon ? (
+            <PackageVectorIcon icon={packageIcon} size={size} dark={isDarkMode} />
+          ) : null
+        }
+      />
     );
+  }
+  if (packageIcon) {
+    return <PackageVectorIcon icon={packageIcon} size={size} dark={isDarkMode} />;
   }
 
   return (

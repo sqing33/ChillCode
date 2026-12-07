@@ -1,8 +1,39 @@
-import { useId, type CSSProperties, type SVGProps } from "react";
+import { useId, useState, type CSSProperties, type ImgHTMLAttributes, type SVGProps } from "react";
 
 import type { ProviderIcon } from "@t3tools/provider-core/client";
 
 import { cn } from "~/lib/utils";
+
+/**
+ * A bitmap logo on top of the vector fallback. The remote image cannot inherit
+ * `currentColor`, so it is shown as-is and the vector mark covers a failed load.
+ */
+export function ProviderLogoImage({
+  icon,
+  iconUrl,
+  className,
+  ...props
+}: {
+  readonly icon?: ProviderIcon | undefined;
+  readonly iconUrl: string;
+} & Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt">) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (failedUrl === iconUrl) {
+    return icon ? <ProviderPackageIcon icon={icon} className={className} /> : null;
+  }
+  return (
+    <img
+      {...props}
+      alt=""
+      aria-hidden
+      className={cn("object-contain", className)}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      src={iconUrl}
+      onError={() => setFailedUrl(iconUrl)}
+    />
+  );
+}
 
 export function ProviderPackageIcon({
   icon,

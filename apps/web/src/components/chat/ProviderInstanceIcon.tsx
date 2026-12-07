@@ -19,7 +19,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { providerClients } from "../settings/providerDriverMeta";
-import { ProviderPackageIcon } from "./ProviderPackageIcon";
+import { ProviderLogoImage, ProviderPackageIcon } from "./ProviderPackageIcon";
 import {
   AcpRegistryAgentIcon,
   officialAcpRegistryIconUrlForAgentId,
@@ -54,7 +54,10 @@ const BUNDLED_LOGO_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>
 
 /** The logo's own color, or null for logos that swap between black and white per theme. */
 export function providerLogoColor(driverKind: ProviderDriverKind): string | null {
-  const fill = providerClients.get(driverKind)?.icon?.fill;
+  const client = providerClients.get(driverKind);
+  // A bitmap logo carries its own colors, so the vector fallback's fill says nothing about it.
+  if (client?.iconUrl !== undefined) return null;
+  const fill = client?.icon?.fill;
   if (fill) return fill.light === fill.dark ? fill.light : null;
   return BUNDLED_LOGO_COLOR_BY_PROVIDER[driverKind] ?? null;
 }
@@ -63,7 +66,8 @@ export function providerTextColor(driverKind: ProviderDriverKind): {
   readonly className?: string;
   readonly style?: CSSProperties;
 } {
-  const icon = providerClients.get(driverKind)?.icon;
+  const client = providerClients.get(driverKind);
+  const icon = client?.iconUrl === undefined ? client?.icon : undefined;
   if (icon) {
     return {
       className: "text-(--icon-light) dark:text-(--icon-dark)",
@@ -101,7 +105,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   indicatorBackground?: string;
 }) {
   const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
-  const packageIcon = providerClients.get(props.driverKind)?.icon;
+  const client = providerClients.get(props.driverKind);
+  const packageIcon = client?.icon;
+  const packageIconUrl = client?.iconUrl;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor
@@ -159,6 +165,12 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
             <OpenAI className="size-2" />
           </span>
         </span>
+      ) : packageIconUrl !== undefined ? (
+        <ProviderLogoImage
+          icon={packageIcon}
+          iconUrl={packageIconUrl}
+          className={cn("size-5 shrink-0", iconClassName)}
+        />
       ) : packageIcon ? (
         <ProviderPackageIcon
           icon={packageIcon}

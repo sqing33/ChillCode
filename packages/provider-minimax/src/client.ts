@@ -10,6 +10,8 @@ export const minimaxClient = defineProviderClient({
   modelFamilies: ["MiniMax"],
   acpRegistryAgentIds: ["minimax-code"],
   settingsSchema: MiniMaxSettings,
+  iconUrl:
+    "https://cdn.hailuoai.com/mavis-chat/download-preview/brand/dac3aa5b02ae/preview-agent-logo.png",
   icon: {
     viewBox: "0 0 24 24",
     fill: { light: "#2563EB", dark: "#60A5FA" },

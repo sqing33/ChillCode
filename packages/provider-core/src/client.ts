@@ -36,6 +36,11 @@ export interface ProviderClientDefinition {
   readonly driverKind: ProviderDriverKind;
   readonly label: string;
   readonly icon?: ProviderIcon;
+  /**
+   * Bitmap logo shown in place of `icon`. Brands without a usable vector mark
+   * ship a PNG; `icon` stays as the fallback when the image fails to load.
+   */
+  readonly iconUrl?: string;
   /** Model-name family prefixes the provider's own icon already shows, e.g. "Claude ". */
   readonly modelFamilies?: ReadonlyArray<string>;
   readonly settingsSchema: ProviderSettingsSchema;
