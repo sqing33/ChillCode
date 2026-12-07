@@ -168,7 +168,11 @@ describe("toMiniMaxTurnTokenUsage", () => {
 
   it("falls back to the local estimate when the provider reported nothing", () => {
     const usage = toMiniMaxTurnTokenUsage(
-      accumulateMiniMaxUsage(emptyMiniMaxUsageAccumulator(), { context_usage_telemetry: TELEMETRY }, AT),
+      accumulateMiniMaxUsage(
+        emptyMiniMaxUsageAccumulator(),
+        { context_usage_telemetry: TELEMETRY },
+        AT,
+      ),
     );
     // providerTokens wins when present.
     expect(usage?.usedTokens).toBe(44607);
@@ -189,7 +193,11 @@ describe("toMiniMaxTurnTokenUsage", () => {
 describe("toMiniMaxTurnTokenUsageTotals", () => {
   it("fills the rows the details panel sums", () => {
     const totals = toMiniMaxTurnTokenUsageTotals(
-      accumulateMiniMaxUsage(emptyMiniMaxUsageAccumulator(), { type: 2, agent_message: AGENT_MESSAGE }, AT),
+      accumulateMiniMaxUsage(
+        emptyMiniMaxUsageAccumulator(),
+        { type: 2, agent_message: AGENT_MESSAGE },
+        AT,
+      ),
     );
     expect(totals).toEqual({
       usageScope: "main_agent",
@@ -197,9 +205,29 @@ describe("toMiniMaxTurnTokenUsageTotals", () => {
       cachedInputTokens: 187,
       timing: { generationMs: 462, firstTokenMs: 1883 },
       usageStatus: "complete",
-      inputTokens: 44154,
+      // `input_tokens` is uncached only, so billed input adds the 187 cache reads.
+      inputTokens: 44341,
       outputTokens: 19,
     });
+  });
+
+  it("counts cache reads inside billed input, so a cache read never exceeds it", () => {
+    const totals = toMiniMaxTurnTokenUsageTotals(
+      accumulateMiniMaxUsage(
+        emptyMiniMaxUsageAccumulator(),
+        {
+          usage: {
+            total_tokens: 106_618,
+            input_tokens: 750,
+            output_tokens: 12,
+            cache_read: 105_856,
+          },
+        },
+        AT,
+      ),
+    );
+    expect(totals?.cachedInputTokens).toBe(105_856);
+    expect(totals?.inputTokens).toBe(106_606);
   });
 
   it("stays partial when a token count is missing", () => {

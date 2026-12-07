@@ -2,19 +2,9 @@ import type { OrchestrationV2ProviderTurnTokenUsage, TurnTokenUsage } from "@t3t
 
 /**
  * The app-server reports usage on the prompt stream, nested under `agent_message`:
- *
- * - `usage`, e.g.
- *   `{"total_tokens":44619,"context_window":512000,"input_tokens":44351,
- *     "output_tokens":12,"cache_read":256,"decode_duration_ms":217,
- *     "request_duration_ms":2569}`
- * - `context_usage`, e.g. `{"contextWindowTokens":512000,"usedTokens":44362,
- *     "totalCountSource":"PROVIDER_USAGE_ANCHORED"}`
- * - `context_usage_telemetry`, e.g.
- *   `{"localTokens":43550,"providerTokens":44607,"model":"MiniMax-M3.1-Flash"}`
- *
- * Without this the thread details panel has no context window and no token
- * totals: the context row is derived from `providerTurn.tokenUsage` and the
- * totals rows from `providerTurn.turnTokenUsage`.
+ * `usage` carries the token counters (`input_tokens` counts only the uncached prompt, `cache_read`
+ * the cache reads), `context_usage` the anchored context window, `context_usage_telemetry` the
+ * provider's own estimate.
  */
 
 const finiteNonNegativeInteger = (value: unknown): number | undefined => {
@@ -28,6 +18,7 @@ export interface MiniMaxUsageAccumulator {
   /** The app-server's own estimate, used only when the provider reported nothing. */
   localTokens: number | undefined;
   contextWindow: number | undefined;
+  /** The app-server's `input_tokens`, which counts only the uncached prompt. */
   inputTokens: number | undefined;
   outputTokens: number | undefined;
   cachedInputTokens: number | undefined;
@@ -192,18 +183,25 @@ export const toMiniMaxTurnTokenUsageTotals = (
     ...timing,
   } as const;
 
-  if (accumulator.inputTokens === undefined || accumulator.outputTokens === undefined) {
+  // `input_tokens` excludes `cache_read`, while TurnTokenUsage.inputTokens is billed input
+  // including cache reads; folding the read in keeps cached reads a subset of input.
+  const inputTokens =
+    accumulator.inputTokens === undefined
+      ? undefined
+      : accumulator.inputTokens + (accumulator.cachedInputTokens ?? 0);
+
+  if (inputTokens === undefined || accumulator.outputTokens === undefined) {
     return {
       ...common,
       usageStatus: "partial",
-      ...(accumulator.inputTokens === undefined ? {} : { inputTokens: accumulator.inputTokens }),
+      ...(inputTokens === undefined ? {} : { inputTokens }),
       ...(accumulator.outputTokens === undefined ? {} : { outputTokens: accumulator.outputTokens }),
     };
   }
   return {
     ...common,
     usageStatus: "complete",
-    inputTokens: accumulator.inputTokens,
+    inputTokens,
     outputTokens: accumulator.outputTokens,
   };
 };
