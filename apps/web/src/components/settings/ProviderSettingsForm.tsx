@@ -216,6 +216,33 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ],
   ["Stored separately on the host.", msg("Stored separately on the host.")],
   ["Path to the Pi coding agent binary.", msg("Path to the Pi coding agent binary.")],
+  ["MINIMAX_DATA_DIR path", msg("MINIMAX_DATA_DIR path")],
+  ["Account region", msg("Account region")],
+  ["Sign-in mode", msg("Sign-in mode")],
+  ["China (agent.minimax.cn)", msg("China (agent.minimax.cn)")],
+  ["Global (agent.minimax.io)", msg("Global (agent.minimax.io)")],
+  ["Default (remote-oauth)", msg("Default (remote-oauth)")],
+  ["Desktop", msg("Desktop")],
+  [
+    "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax, so sessions and settings are the same in both.",
+    msg(
+      "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax, so sessions and settings are the same in both.",
+    ),
+  ],
+  [
+    "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax.",
+    msg("Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax."),
+  ],
+  [
+    "Account region the app-server authenticates against.",
+    msg("Account region the app-server authenticates against."),
+  ],
+  [
+    "How the app-server authenticates. Leave on Default to keep the app-server's own default (remote-oauth).",
+    msg(
+      "How the app-server authenticates. Leave on Default to keep the app-server's own default (remote-oauth).",
+    ),
+  ],
   ["Runtime", msg("Runtime", { $context: "settings field, which CLI runs a provider instance" })],
   [
     "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",

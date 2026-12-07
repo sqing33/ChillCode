@@ -3290,7 +3290,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3302,7 +3305,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -9669,6 +9675,7 @@
   "288c2d92df27a68c": "Models",
   "a5e652af5f91b252": "Subagent model",
   "bb091bf8beb9aeba": "Inherit",
+  "39d8c8f5c88d0350": "Reset subagent model to default",
   "68a76cecbc1e0b6d": "Add variable",
   "e141c49816ed7a1f": "Overridden for this project",
   "ab4e8ccc69c28a8c": [
@@ -9702,6 +9709,8 @@
   "898db96cbd0c9df2": "Each row is bound to one channel, so the same model id from two channels is two rows. Selecting one injects that channel into the session's process and never writes the agent's own config.",
   "19ff9706e7ee792f": "No channel models yet. Fetch a channel's list and pick the ones to add.",
   "e5369f7481af6717": "Subagent model",
+  "b9010cb1b4491009": "subagent",
+  "e0b3272aa783a09b": "Claude Code's own subagents run on this model unless the agent names another one for a call. It has to be a channel model on the same channel as the thread's model, or Claude Code's own subagent default applies.",
   "a8d3094e7789aadd": "Agent models",
   "1edc27d83d60b904": "agent",
   "5afe5ea1ac3bb47c": "Reported by the agent itself and served through the endpoint it is already configured with. T3 injects nothing for these.",
@@ -9773,6 +9782,16 @@
   "b7e33c69bf8a50d0": "Leave blank to let T3 Code spawn the server when needed.",
   "ed42d531a626ffe4": "Stored separately on the host.",
   "41bf44b0cfbc4394": "Path to the Pi coding agent binary.",
+  "85492e761895f16c": "MINIMAX_DATA_DIR path",
+  "52952a7dead488ee": "Account region",
+  "2d1c8386567ce69c": "Sign-in mode",
+  "56dcd9b4b844736c": "China (agent.minimax.cn)",
+  "b99f6087530dc330": "Global (agent.minimax.io)",
+  "48952de0bcd90e1a": "Default (remote-oauth)",
+  "45be0bc8e2703c70": "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax, so sessions and settings are the same in both.",
+  "b635b0b152dc43be": "Custom MiniMax Code data directory. Leave empty to share the desktop app's ~/.minimax.",
+  "f116e266e1e2f3eb": "Account region the app-server authenticates against.",
+  "fba032595a44eb44": "How the app-server authenticates. Leave on Default to keep the app-server's own default (remote-oauth).",
   "508ea94a0b7fdd3b": "Runtime",
   "804e917e0c56d53f": "Which CLI runs this instance. Choose omp for oh-my-pi, which adds background tasks and its own tools.",
   "b76eb1b824a2d155": "Path to the Pi or omp binary. Leave empty to use the selected runtime.",
@@ -13236,8 +13255,5 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide",
-  "39d8c8f5c88d0350": "Reset subagent model to default",
-  "b9010cb1b4491009": "subagent",
-  "e0b3272aa783a09b": "Claude Code's own subagents run on this model unless the agent names another one for a call. It has to be a channel model on the same channel as the thread's model, or Claude Code's own subagent default applies."
+  "9e91e9a77b664e4e": "Could not start a review guide"
 }
