@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  minimaxModelCapabilities,
+  minimaxModelRoute,
   minimaxModelSlug,
   minimaxModels,
   parseMiniMaxModelSlug,
@@ -82,6 +84,90 @@ describe("minimaxModels", () => {
     expect(names).toContain("glm-5.3 (thinking) · nas");
     expect(names).toContain("glm-5.3 (thinking) · nas-mmx");
     expect(names).toContain("glm-5.3 (thinking) · mmx-mafia");
+  });
+});
+
+describe("minimaxModelCapabilities", () => {
+  it("offers only the efforts the row lists", () => {
+    const capabilities = minimaxModelCapabilities(
+      model({
+        model_id: "MiniMax-M3.1-Flash",
+        effort_options: ["default", "low", "medium", "high", "xhigh", "max"],
+        default_effort: "default",
+      }),
+    );
+    const effort = capabilities.optionDescriptors?.[0];
+    expect(effort?.id).toBe("effort");
+    expect(effort?.type).toBe("select");
+    expect(effort?.type === "select" ? effort.options.map((option) => option.id) : []).toEqual([
+      "default",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+  });
+
+  it("offers no effort control when the row lists one level or none", () => {
+    expect(
+      minimaxModelCapabilities(model({ model_id: "glm-5.3", effort_options: ["max"] }))
+        .optionDescriptors,
+    ).toEqual([]);
+    expect(
+      minimaxModelCapabilities(model({ model_id: "subq-savant-1.4" })).optionDescriptors,
+    ).toEqual([]);
+  });
+
+  it("offers the context windows the row lists, with its default marked", () => {
+    const capabilities = minimaxModelCapabilities(
+      model({
+        model_id: "MiniMax-M4",
+        context_limit: 400000,
+        context_window_options: [400000, 1000000],
+        default_context_limit: 400000,
+      }),
+    );
+    const window = capabilities.optionDescriptors?.find((d) => d.id === "contextWindow");
+    expect(window?.type === "select" ? window.options : []).toEqual([
+      { id: "400000", label: "400K", isDefault: true },
+      { id: "1000000", label: "1M" },
+    ]);
+  });
+});
+
+describe("minimaxModelRoute", () => {
+  const instanceId = "minimaxCode" as never;
+
+  it("omits the model for the default sentinel so the app-server picks", () => {
+    expect(minimaxModelRoute({ instanceId, model: "default" })).toBeUndefined();
+    expect(minimaxModelRoute(undefined)).toBeUndefined();
+  });
+
+  it("sends the channel, variant and picked options the app-server expects", () => {
+    expect(
+      minimaxModelRoute({
+        instanceId,
+        model: "MiniMax-M3.1-Flash:thinking@minimax",
+        options: [
+          { id: "effort", value: "low" },
+          { id: "contextWindow", value: "1000000" },
+        ],
+      }),
+    ).toEqual({
+      provider_id: "minimax",
+      model_id: "MiniMax-M3.1-Flash",
+      variant: "thinking",
+      thinking: { effort: "low" },
+      context_limit: 1000000,
+    });
+  });
+
+  it("leaves effort and context out when the picker sent none", () => {
+    expect(minimaxModelRoute({ instanceId, model: "glm-5.3@custom_provider:nas" })).toEqual({
+      provider_id: "custom_provider:nas",
+      model_id: "glm-5.3",
+    });
   });
 });
 

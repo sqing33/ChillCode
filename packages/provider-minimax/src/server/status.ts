@@ -3,10 +3,12 @@
 // the probe deadline allows it and never leaves a session behind.
 import {
   type ModelCapabilities,
+  type ModelSelection,
+  type ProviderOptionDescriptor,
   type ServerProviderModel,
   ProviderDriverKind,
 } from "@t3tools/contracts";
-import { createModelCapabilities } from "@t3tools/shared/model";
+import { createModelCapabilities, getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -67,10 +69,16 @@ const minimaxModelName = (model: MiniMaxModel): string => {
     : `${withVariant} · ${model.provider_name}`;
 };
 
+/** The picker ids MiniMax rows expose: an effort level and a context window. */
+export const MINIMAX_EFFORT_OPTION_ID = "effort";
+export const MINIMAX_CONTEXT_WINDOW_OPTION_ID = "contextWindow";
+
 export interface MiniMaxModelRoute {
   readonly provider_id?: string;
   readonly model_id: string;
   readonly variant?: string;
+  readonly thinking?: { readonly effort: string };
+  readonly context_limit?: number;
 }
 
 /**
@@ -92,6 +100,68 @@ export const parseMiniMaxModelSlug = (slug: string): MiniMaxModelRoute => {
   };
 };
 
+const EFFORT_LEVEL_LABELS: Readonly<Record<string, string>> = {
+  default: "Default",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+  on: "On",
+  off: "Off",
+};
+
+const effortLabel = (effort: string): string =>
+  EFFORT_LEVEL_LABELS[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1);
+
+const contextWindowLabel = (tokens: number): string =>
+  tokens >= 1_000_000
+    ? `${Number((tokens / 1_000_000).toFixed(1))}M`
+    : `${Math.round(tokens / 1_000)}K`;
+
+/**
+ * The controls a row offers. Every option id is a value the app-server accepts
+ * verbatim: it rejects an effort or context window the row does not list by
+ * failing the turn, so the picker may only offer what the row reports.
+ */
+export const minimaxModelCapabilities = (model: MiniMaxModel): ModelCapabilities => {
+  const descriptors: ProviderOptionDescriptor[] = [];
+  const efforts = model.effort_options ?? [];
+  // One level is not a choice, and a control with a single option shows as an empty picker.
+  if (efforts.length > 1) {
+    const current = model.default_effort ?? model.thinking?.effort;
+    descriptors.push({
+      id: MINIMAX_EFFORT_OPTION_ID,
+      label: "Effort",
+      type: "select",
+      role: "reasoning",
+      options: efforts.map((effort) => ({
+        id: effort,
+        label: effortLabel(effort),
+        ...(effort === model.default_effort ? { isDefault: true } : {}),
+      })),
+      ...(current === undefined ? {} : { currentValue: current }),
+    });
+  }
+  const windows = model.context_window_options ?? [];
+  if (windows.length > 1) {
+    const current = model.default_context_limit ?? model.context_limit;
+    descriptors.push({
+      id: MINIMAX_CONTEXT_WINDOW_OPTION_ID,
+      label: "Context window",
+      type: "select",
+      options: windows.map((tokens) => ({
+        id: String(tokens),
+        label: contextWindowLabel(tokens),
+        ...(tokens === model.default_context_limit ? { isDefault: true } : {}),
+      })),
+      ...(current === undefined ? {} : { currentValue: String(current) }),
+    });
+  }
+  return createModelCapabilities({ optionDescriptors: descriptors });
+};
+
 export const minimaxModels = (
   settings: MiniMaxSettings,
   listed: ReadonlyArray<MiniMaxModel> = [],
@@ -109,13 +179,41 @@ export const minimaxModels = (
         slug: minimaxModelSlug(model),
         name: minimaxModelName(model),
         isCustom: false,
-        capabilities: EMPTY_CAPABILITIES,
+        capabilities: minimaxModelCapabilities(model),
         ...(model.context_limit === undefined ? {} : { contextWindow: model.context_limit }),
       })),
     ],
     settings.customModels,
     EMPTY_CAPABILITIES,
   );
+
+/**
+ * The `model` body a turn sends, or `undefined` when the app-server should pick.
+ * The `default` slug is MiniMax's own sentinel for "whatever the account runs",
+ * not a model id: sent as one it routes to a channel that has no such model and
+ * the turn fails, so it must reach the app-server as an absent `model`.
+ */
+export const minimaxModelRoute = (
+  selection: ModelSelection | undefined,
+): MiniMaxModelRoute | undefined => {
+  const slug = selection?.model.trim();
+  if (slug === undefined || slug.length === 0 || slug === MINIMAX_DEFAULT_MODEL_SLUG) {
+    return undefined;
+  }
+  const effort = getModelSelectionStringOptionValue(selection, MINIMAX_EFFORT_OPTION_ID);
+  const contextWindow = getModelSelectionStringOptionValue(
+    selection,
+    MINIMAX_CONTEXT_WINDOW_OPTION_ID,
+  );
+  const parsedContext = contextWindow === undefined ? Number.NaN : Number(contextWindow);
+  return {
+    ...parseMiniMaxModelSlug(slug),
+    ...(effort === undefined ? {} : { thinking: { effort } }),
+    ...(Number.isInteger(parsedContext) && parsedContext > 0
+      ? { context_limit: parsedContext }
+      : {}),
+  };
+};
 
 const snapshot = (
   settings: MiniMaxSettings,

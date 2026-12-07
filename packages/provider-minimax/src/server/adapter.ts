@@ -62,7 +62,7 @@ import {
   decodeMiniMaxPermissionRequests,
   type MiniMaxEvent,
 } from "./protocol.ts";
-import { parseMiniMaxModelSlug } from "./status.ts";
+import { minimaxModelRoute } from "./status.ts";
 import {
   accumulateMiniMaxUsage,
   emptyMiniMaxUsageAccumulator,
@@ -857,6 +857,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         });
         // `SendMessage` answers with the turn's own SSE stream, so the prompt's
         // frames arrive on the request that started it.
+        const modelRoute = minimaxModelRoute(args.modelSelection);
         const streamId = `${nativeSessionId}:${args.runId}`;
         promptStreams.add(streamId);
         yield* Effect.forkIn(
@@ -866,9 +867,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
               path: `/session/${nativeSessionId}/message`,
               body: {
                 content: text,
-                ...(args.modelSelection.model.length === 0
-                  ? {}
-                  : { model: parseMiniMaxModelSlug(args.modelSelection.model) }),
+                ...(modelRoute === undefined ? {} : { model: modelRoute }),
                 ...(args.message.attachments.length === 0
                   ? {}
                   : {
@@ -961,6 +960,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             // `/steer` only accepts a queue item id: the text has to be queued
             // first, and the steer then claims that item into the running turn.
             const queueRequestId = yield* randomUuidV4;
+            const queueModelRoute = minimaxModelRoute(args.modelSelection);
             const queueItemId = yield* connection
               .call((value) => asString(asRecord(value)?.["item_id"]), {
                 method: "POST",
@@ -968,9 +968,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                 body: {
                   content: text,
                   client_request_id: queueRequestId,
-                  ...(args.modelSelection === undefined || args.modelSelection.model.length === 0
-                    ? {}
-                    : { model: parseMiniMaxModelSlug(args.modelSelection.model) }),
+                  ...(queueModelRoute === undefined ? {} : { model: queueModelRoute }),
                   ...(args.message.attachments.length === 0
                     ? {}
                     : {

@@ -112,6 +112,27 @@ export const MiniMaxModel = Schema.Struct({
   // the turn to a channel that may not serve the model at all.
   provider_name: Schema.optional(Schema.String),
   model_config_id: Schema.optional(Schema.String),
+  /**
+   * The thinking levels this row accepts, and the one it runs at by default.
+   * A row that offers none of the level names is not an effort row: the
+   * app-server rejects an effort it does not list by failing the turn silently.
+   */
+  effort_options: Schema.optional(Schema.Array(Schema.String)),
+  default_effort: Schema.optional(Schema.String),
+  /** Context windows this row accepts; absent when the row has only one. */
+  context_window_options: Schema.optional(Schema.Array(Schema.Int)),
+  default_context_limit: Schema.optional(Schema.Int),
+  thinking_config: Schema.optional(
+    Schema.Struct({
+      mode: Schema.optional(Schema.String),
+    }),
+  ),
+  /** The effort the selected row currently runs at. */
+  thinking: Schema.optional(
+    Schema.Struct({
+      effort: Schema.optional(Schema.String),
+    }),
+  ),
 });
 export type MiniMaxModel = typeof MiniMaxModel.Type;
 

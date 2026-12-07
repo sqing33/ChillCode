@@ -234,6 +234,62 @@ describe("MiniMaxAdapterV2 session creation", () => {
   );
 });
 
+describe("MiniMaxAdapterV2 model routing", () => {
+  const sendWith = Effect.fnUntraced(function* (selection: ModelSelection) {
+    const { runtime, calls } = yield* openRuntime(defaultResponses());
+    const providerThread = yield* ensureThread(runtime);
+    const appThread = yield* makeAppThread();
+    yield* runtime.startTurn({
+      appThread,
+      threadId: THREAD_ID,
+      runId: RunId.make("run:minimax:model"),
+      runOrdinal: 1,
+      providerTurnOrdinal: 1,
+      attemptId: RunAttemptId.make("run-attempt:minimax:model"),
+      rootNodeId: NodeId.make("node:minimax:root"),
+      providerThread,
+      message: {
+        messageId: "message:minimax:model" as never,
+        text: "Hello MiniMax",
+        attachments: [],
+        createdBy: "user",
+        creationSource: "web",
+      },
+      modelSelection: selection,
+      runtimePolicy,
+    });
+    const send = callFor(calls, "POST", `/session/${NATIVE_SESSION_ID}/message`);
+    return (send?.body ?? {}) as Record<string, unknown>;
+  });
+
+  it.effect("sends no model for the default sentinel, so the app-server picks", () =>
+    Effect.gen(function* () {
+      const body = yield* sendWith({ instanceId: INSTANCE_ID, model: "default" });
+      expect(body["model"]).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("sends the picked effort and context window with the channel and variant", () =>
+    Effect.gen(function* () {
+      const body = yield* sendWith({
+        instanceId: INSTANCE_ID,
+        model: "MiniMax-M3.1-Flash:thinking@minimax",
+        options: [
+          { id: "effort", value: "low" },
+          { id: "contextWindow", value: "1000000" },
+        ],
+      });
+      expect(body["model"]).toEqual({
+        provider_id: "minimax",
+        model_id: "MiniMax-M3.1-Flash",
+        variant: "thinking",
+        thinking: { effort: "low" },
+        context_limit: 1000000,
+      });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
 describe("MiniMaxAdapterV2 attachments", () => {
   it.effect("sends the meta/local attachment shape the app-server accepts", () =>
     Effect.gen(function* () {
