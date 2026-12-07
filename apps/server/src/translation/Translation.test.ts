@@ -1,4 +1,5 @@
 import { it } from "@effect/vitest";
+import { ProviderInstanceId } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -110,6 +111,23 @@ const translate = (
       .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
   }).pipe(Effect.provide(withGenerators(settings, realGenerators(settings))));
 
+/** An OpenAI-compatible generator, keyed by the id the translation model selection names. */
+const openAICompatibleSettings = {
+  reasoningTranslationEngine: "model",
+  reasoningTranslationModelSelection: {
+    instanceId: ProviderInstanceId.make("custom"),
+    model: "test-model",
+  },
+  textGenerators: {
+    [ProviderInstanceId.make("custom")]: {
+      kind: "openaiCompatible",
+      baseUrl: "https://api.example.test/v1",
+      apiKey: "sk-test",
+      enabled: true,
+    },
+  },
+} satisfies Parameters<typeof ServerSettings.layerTest>[0];
+
 describe("Translation.translateReasoning", () => {
   it.effect("fails without calling an engine when the setting is off", () =>
     Effect.gen(function* () {
@@ -203,6 +221,61 @@ describe("Translation.translateReasoning", () => {
       expect(upstream).not.toHaveBeenCalled();
       expect(result.engine).toBe("model");
       expect(runner).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it.effect("asks the model for the JSON envelope every text generator decodes", () =>
+    Effect.gen(function* () {
+      const prompts: Array<string> = [];
+      const runner = vi.fn((request: { readonly prompt: string }) => {
+        prompts.push(request.prompt);
+        return Effect.succeed({ translation: "译" });
+      });
+      const generators = Layer.succeed(
+        TextGenerators.TextGenerators,
+        TextGenerators.TextGenerators.of({
+          runner: () => Effect.succeed(runner),
+          listModels: () => Effect.die("not used"),
+        }),
+      );
+      const translation = yield* Translation.Translation.pipe(
+        Effect.provide(withGenerators({ reasoningTranslationEngine: "model" }, generators)),
+      );
+      yield* translation.translateReasoning({ text: "Some prose here.", targetLanguage: "zh-CN" });
+      // An HTTP text generator decodes the reply as JSON, so bare prose would be rejected.
+      expect(prompts[0]).toContain('{"translation"');
+      expect(prompts[0]).toContain("Simplified Chinese");
+    }),
+  );
+
+  it.effect("translates through an OpenAI-compatible generator", () =>
+    Effect.gen(function* () {
+      const sent: Array<string> = [];
+      const upstream = vi.fn<typeof fetch>(async (_url, init) => {
+        sent.push(String(init?.body ?? ""));
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content: '{"translation":"你好"}' } }],
+        });
+      });
+      const result = yield* translate(openAICompatibleSettings, "Some prose here.", upstream);
+      expect(result).toEqual({ text: "你好", engine: "model" });
+      const body = JSON.parse(sent[0] ?? "{}") as { messages: Array<{ content: string }> };
+      expect(body.messages[0]?.content).toContain('{"translation"');
+    }),
+  );
+
+  it.effect("reports why an unusable model reply failed", () =>
+    Effect.gen(function* () {
+      // A generator that ignores the envelope, as a bare-prose answer would.
+      const upstream = vi.fn<typeof fetch>(async () =>
+        Response.json({
+          choices: [{ finish_reason: "stop", message: { content: "这是译文" } }],
+        }),
+      );
+      const failure = yield* Effect.flip(
+        translate(openAICompatibleSettings, "Some prose here.", upstream),
+      );
+      expect(String(failure)).toContain("invalid structured output");
     }),
   );
 });
