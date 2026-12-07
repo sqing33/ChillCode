@@ -27,6 +27,7 @@ import {
   type RunId,
   type RuntimeRequestId,
   type ThreadId,
+  type TurnTokenUsage,
 } from "@t3tools/contracts";
 
 import type {
@@ -67,6 +68,11 @@ import {
   decodeMiniMaxPermissionRequests,
   type MiniMaxEvent,
 } from "./protocol.ts";
+import {
+  decodeMiniMaxSessionUsage,
+  miniMaxLedgerTurnTotals,
+  toMiniMaxLedgerTurnTokenUsage,
+} from "./sessionUsage.ts";
 import { minimaxModelRoute } from "./status.ts";
 import {
   accumulateMiniMaxUsage,
@@ -492,6 +498,39 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
       });
 
+      /** The app-server's own ledger for this turn: every model call summed, plus
+       * cache writes, reasoning tokens and model ids the stream never reports. Rows
+       * land when the turn ends, so a turn that reported work is read again briefly. */
+      const readLedgerTurnTokenUsage = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        streamTotals: TurnTokenUsage | null,
+      ) {
+        const startedAt = turn.providerTurn.startedAt;
+        if (startedAt === null) return null;
+        const sinceMs = DateTime.toEpochMillis(startedAt);
+        const attempts = streamTotals === null ? 1 : 3;
+        for (let attempt = 0; attempt < attempts; attempt += 1) {
+          const rows = yield* connection
+            .call((value) => Option.getOrUndefined(decodeMiniMaxSessionUsage(value))?.rows ?? [], {
+              method: "GET",
+              path: `/session/${turn.nativeSessionId}/usage`,
+            })
+            .pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("minimax.session-usage-failed", {
+                  nativeSessionId: turn.nativeSessionId,
+                  cause,
+                }).pipe(Effect.as(null)),
+              ),
+            );
+          if (rows === null) return null;
+          const totals = miniMaxLedgerTurnTotals(rows, sinceMs);
+          if (totals !== null) return toMiniMaxLedgerTurnTokenUsage(totals, streamTotals);
+          if (attempt + 1 < attempts) yield* Effect.sleep("200 millis");
+        }
+        return null;
+      });
+
       const settleTurn = Effect.fnUntraced(function* (
         turn: ActiveTurn,
         status: "completed" | "interrupted" | "cancelled",
@@ -518,7 +557,11 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: settled });
         }
         const tokenUsage = toMiniMaxTurnTokenUsage(turn.usage);
-        const turnTokenUsage = toMiniMaxTurnTokenUsageTotals(turn.usage);
+        const streamTotals = toMiniMaxTurnTokenUsageTotals(turn.usage);
+        // The ledger owns the totals rows; the context row keeps the stream's
+        // anchored context window, which the ledger does not report.
+        const turnTokenUsage =
+          (yield* readLedgerTurnTokenUsage(turn, streamTotals)) ?? streamTotals;
         yield* emit({
           type: "provider_turn.updated",
           driver: MINIMAX_PROVIDER,
