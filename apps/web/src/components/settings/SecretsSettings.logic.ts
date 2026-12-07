@@ -103,7 +103,7 @@ export function secretProviderUses(
       uses(
         { settingsSchema: TextGeneratorConfig },
         `text-generator:${id}`,
-        generator.label ?? generator.baseUrl,
+        generator.label ?? generator.baseUrl ?? id,
         generator,
       ),
     ),

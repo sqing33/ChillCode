@@ -6,6 +6,7 @@ import {
   isChannelSecretReference,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import { channelEndpoint } from "@t3tools/shared/channel";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -169,39 +170,13 @@ const sendJson = Effect.fn("Channels.sendJson")(function* <S extends Schema.Top>
   );
 });
 
-/** The version segment a protocol's endpoints live under, or none when the base URL carries it. */
-const versionSegment = (protocol: Channel["protocol"], baseUrl: string) => {
-  const path = (() => {
-    try {
-      return new URL(baseUrl).pathname.replace(/\/+$/, "");
-    } catch {
-      return baseUrl.replace(/^https?:\/\/[^/]+/i, "").replace(/\/+$/, "");
-    }
-  })();
-  // OpenAI-compatible bases are written with the version already in them (`.../v1`), so they are
-  // used as given; Anthropic and Gemini bases are conventionally the host, which the agent CLI and
-  // the SDK append their own version to, so the model list needs it added.
-  if (path.endsWith("/v1") || path.endsWith("/v1beta")) return "";
-  switch (protocol) {
-    case "anthropic":
-      return "/v1";
-    case "gemini-native":
-      return "/v1beta";
-    default:
-      return "";
-  }
-};
-
-const endpoint = (channel: Channel, path: string) =>
-  `${channel.baseUrl.replace(/\/+$/, "")}${versionSegment(channel.protocol, channel.baseUrl)}${path}`;
-
 /** The request a protocol's model-list endpoint expects, carrying the channel's credential. */
 const modelsRequest = (
   channel: Channel,
   apiKey: string,
   path: string,
 ): HttpClientRequest.HttpClientRequest => {
-  const base = HttpClientRequest.get(endpoint(channel, path));
+  const base = HttpClientRequest.get(channelEndpoint(channel, path));
   const withHeaders = Object.entries(channel.headers ?? {}).reduce(
     (request, [name, value]) => HttpClientRequest.setHeader(request, name, value),
     base,

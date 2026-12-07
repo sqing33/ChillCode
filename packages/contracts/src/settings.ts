@@ -32,6 +32,7 @@ import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
+  type ModelCapabilities,
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
@@ -981,6 +982,60 @@ export type UsageLimitSourceConfig = typeof UsageLimitSourceConfig.Type;
 export const TextGeneratorKind = Schema.Literals(["openaiCompatible", "anthropic"]);
 export type TextGeneratorKind = typeof TextGeneratorKind.Type;
 
+/**
+ * The reasoning control a direct-URL model API offers. Agents name their own effort options, so this
+ * id is deliberately separate: an option picked for an agent never reaches a model API by accident.
+ */
+export const TEXT_GENERATOR_THINKING_OPTION_ID = "thinkingLevel";
+
+export const TextGeneratorThinkingLevel = Schema.Literals([
+  "none",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
+export type TextGeneratorThinkingLevel = typeof TextGeneratorThinkingLevel.Type;
+
+/** English, like the agents' own catalogs: this control is shown as its API names it. */
+const TEXT_GENERATOR_THINKING_LEVEL_LABELS: Readonly<Record<TextGeneratorThinkingLevel, string>> = {
+  none: "None",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+};
+
+/** The levels each API shape takes; `none` sends no reasoning parameter at all. */
+export const TEXT_GENERATOR_THINKING_LEVELS: Readonly<
+  Record<TextGeneratorKind, ReadonlyArray<TextGeneratorThinkingLevel>>
+> = {
+  openaiCompatible: ["none", "low", "medium", "high"],
+  anthropic: ["none", "low", "medium", "high", "xhigh", "max"],
+};
+
+/**
+ * The reasoning control a direct-URL model API offers, as its own catalog names it. It stays English
+ * like the agents' catalogs, and `none` is the default: it sends no reasoning parameter at all.
+ */
+export const textGeneratorThinkingCapabilities = (kind: TextGeneratorKind): ModelCapabilities => ({
+  optionDescriptors: [
+    {
+      id: TEXT_GENERATOR_THINKING_OPTION_ID,
+      label: "Reasoning",
+      type: "select",
+      role: "reasoning",
+      options: TEXT_GENERATOR_THINKING_LEVELS[kind].map((level) => ({
+        id: level,
+        label: TEXT_GENERATOR_THINKING_LEVEL_LABELS[level],
+        ...(level === "none" ? { isDefault: true } : {}),
+      })),
+    },
+  ],
+});
+
 const TextGeneratorBaseUrl = TrimmedNonEmptyString.check(
   Schema.isMaxLength(2048),
   Schema.makeFilter((value) => {
@@ -999,11 +1054,17 @@ const TextGeneratorBaseUrl = TrimmedNonEmptyString.check(
   }),
 );
 
-/** A model API that only generates text. Its key shares the id namespace with provider instances. */
+/**
+ * A model API that only generates text. Its key shares the id namespace with provider instances.
+ * A generator either names its own endpoint and key, or names a channel that serves it: the
+ * channel's endpoint, credential, and headers are read at request time, so editing the channel
+ * moves the generator with it and no second copy of the key exists.
+ */
 export const TextGeneratorConfig = Schema.Struct({
-  kind: TextGeneratorKind,
+  channelId: Schema.optional(ChannelId),
+  kind: Schema.optional(TextGeneratorKind),
   label: Schema.optional(TrimmedNonEmptyString),
-  baseUrl: TextGeneratorBaseUrl,
+  baseUrl: Schema.optional(TextGeneratorBaseUrl),
   apiKey: SettingsSecretValue.pipe(Schema.withDecodingDefault(Effect.succeed("")), secretSetting),
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });

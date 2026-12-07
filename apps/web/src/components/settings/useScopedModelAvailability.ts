@@ -47,8 +47,9 @@ export function useScopedModelDisabledReason(
         // Only the shown environment's model list is loaded; elsewhere it must reach the same API.
         if (
           !generator?.enabled ||
+          generator.channelId !== shownGenerator?.channelId ||
           generator.kind !== shownGenerator?.kind ||
-          generator.baseUrl !== shownGenerator.baseUrl
+          generator.baseUrl !== shownGenerator?.baseUrl
         ) {
           return unavailable;
         }

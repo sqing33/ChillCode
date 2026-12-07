@@ -2,7 +2,9 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import {
+  type Channel,
   type EnvironmentId,
+  type ModelCapabilities,
   type ModelSelection,
   type ProjectId,
   ProviderDriverKind,
@@ -13,6 +15,7 @@ import {
   type TextGeneratorConfig,
   type TextGeneratorKind,
   type TextGeneratorModel,
+  textGeneratorThinkingCapabilities,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { msg, useMessages } from "gt-react";
@@ -29,12 +32,15 @@ import { appAtomRegistry } from "./rpc/atomRegistry";
 import { formatEnvironmentQueryError } from "./state/query";
 import { serverEnvironment } from "./state/server";
 
+export type TextGeneratorService = "openai" | "openrouter" | "anthropic" | "custom" | "channel";
+
 export interface TextGeneratorPreset {
-  readonly id: "openai" | "openrouter" | "anthropic" | "custom";
+  readonly id: TextGeneratorService;
   readonly label: string;
-  readonly kind: TextGeneratorKind;
+  /** Absent for a channel, whose protocol names the API shape. */
+  readonly kind?: TextGeneratorKind;
   /** Empty for a custom server, whose URL the user enters. */
-  readonly baseUrl: string;
+  readonly baseUrl?: string;
 }
 
 export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
@@ -57,17 +63,40 @@ export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
     kind: "openaiCompatible",
     baseUrl: "",
   },
+  { id: "channel", label: msg("Channel") },
 ];
+
+/**
+ * The API shape a generator speaks: its own, or the one its channel's protocol speaks. Undefined
+ * for a protocol only a coding agent can drive.
+ */
+export function textGeneratorKind(
+  config: Pick<TextGeneratorConfig, "kind" | "channelId">,
+  channels?: Readonly<Record<string, Channel>> | undefined,
+): TextGeneratorKind | undefined {
+  if (config.channelId === undefined) return config.kind;
+  const protocol = channels?.[config.channelId]?.protocol;
+  return protocol === "anthropic"
+    ? "anthropic"
+    : protocol === "openai-chat"
+      ? "openaiCompatible"
+      : undefined;
+}
 
 export function textGeneratorDisplayName(
   config: TextGeneratorConfig,
   resolve: MessageResolver = m,
+  channels?: Readonly<Record<string, Channel>> | undefined,
 ): string {
   if (config.label) return config.label;
+  if (config.channelId !== undefined) {
+    return channels?.[config.channelId]?.displayName ?? config.channelId;
+  }
   const preset = TEXT_GENERATOR_PRESETS.find(
     (candidate) => candidate.baseUrl === config.baseUrl && candidate.kind === config.kind,
   );
   if (preset) return resolve(preset.label);
+  if (config.baseUrl === undefined) return resolve(msg("Text generator"));
   try {
     return new URL(config.baseUrl).host;
   } catch {
@@ -79,11 +108,18 @@ export function textGeneratorDisplayName(
  * The service a text generator reaches, which picks its picker icon. It stands in for the driver
  * kind in picker entries only, so generators of one service share an icon and get instance badges.
  */
-export function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "baseUrl">) {
-  if (config.kind === "anthropic") return ProviderDriverKind.make("anthropic");
+export function textGeneratorBrand(
+  config: Pick<TextGeneratorConfig, "kind" | "baseUrl" | "channelId">,
+  channels?: Readonly<Record<string, Channel>> | undefined,
+) {
+  if (textGeneratorKind(config, channels) === "anthropic") {
+    return ProviderDriverKind.make("anthropic");
+  }
+  const baseUrl =
+    config.channelId === undefined ? config.baseUrl : channels?.[config.channelId]?.baseUrl;
   let url: URL | null = null;
   try {
-    url = new URL(config.baseUrl);
+    url = baseUrl === undefined ? null : new URL(baseUrl);
   } catch {}
   const host = url?.hostname ?? "";
   if (host === "openrouter.ai" || host.endsWith(".openrouter.ai")) {
@@ -121,10 +157,31 @@ type ModelsKey = readonly [
   environmentId: EnvironmentId,
   id: ProviderInstanceId,
   // The connection settings, so editing them asks again instead of reusing a stale list.
-  kind: TextGeneratorKind,
-  baseUrl: string,
+  kind: TextGeneratorKind | null,
+  baseUrl: string | null,
   apiKey: TextGeneratorConfig["apiKey"],
+  // A channel's endpoint and key live outside the config; clients see their redacted marker.
+  channel: ReadonlyArray<unknown> | null,
 ];
+
+const modelsKey = (
+  environmentId: EnvironmentId,
+  id: ProviderInstanceId,
+  config: TextGeneratorConfig,
+  channels: Readonly<Record<string, Channel>> | undefined,
+): string => {
+  const channel = config.channelId === undefined ? undefined : channels?.[config.channelId];
+  return JSON.stringify([
+    environmentId,
+    id,
+    config.kind ?? null,
+    config.baseUrl ?? null,
+    config.apiKey,
+    channel === undefined
+      ? null
+      : [channel.protocol, channel.baseUrl, channel.apiKey, channel.headers ?? null],
+  ] satisfies ModelsKey);
+};
 
 const refreshCountAtom = Atom.family((key: string) =>
   Atom.make(0).pipe(Atom.keepAlive, Atom.withLabel(`text-generator-refresh:${key}`)),
@@ -219,22 +276,26 @@ export function useTextGeneratorModels(
   environmentId: EnvironmentId,
   id: ProviderInstanceId,
   config: TextGeneratorConfig,
+  channels?: Readonly<Record<string, Channel>> | undefined,
 ): AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string> {
-  return useAtomValue(
-    textGeneratorModelsAtom(
-      JSON.stringify([
-        environmentId,
-        id,
-        config.kind,
-        config.baseUrl,
-        config.apiKey,
-      ] satisfies ModelsKey),
-    ),
-  );
+  return useAtomValue(textGeneratorModelsAtom(modelsKey(environmentId, id, config, channels)));
 }
 
-function toProviderModel(model: TextGeneratorModel): ServerProviderModel {
-  return { slug: model.id, name: model.name, isCustom: false, capabilities: null };
+/** A generator whose API shape is unknown shows no reasoning control. */
+function thinkingCapabilities(kind: TextGeneratorKind | undefined): ModelCapabilities | null {
+  return kind === undefined ? null : textGeneratorThinkingCapabilities(kind);
+}
+
+function toProviderModel(
+  model: TextGeneratorModel,
+  kind: TextGeneratorKind | undefined,
+): ServerProviderModel {
+  return {
+    slug: model.id,
+    name: model.name,
+    isCustom: false,
+    capabilities: thinkingCapabilities(kind),
+  };
 }
 
 /** Picker stand-in for a text generator. It never leaves the settings pickers. */
@@ -244,21 +305,25 @@ function textGeneratorSnapshot(
   result: AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string>,
   selectedModels: ReadonlyArray<string>,
   resolve: MessageResolver,
+  channels: Readonly<Record<string, Channel>> | undefined,
 ): ServerProvider {
-  const discovered = AsyncResult.isSuccess(result) ? result.value.map(toProviderModel) : [];
+  const kind = textGeneratorKind(config, channels);
+  const discovered = AsyncResult.isSuccess(result)
+    ? result.value.map((model) => toProviderModel(model, kind))
+    : [];
   const missing = [...new Set(selectedModels)]
     .filter((slug) => !discovered.some((model) => model.slug === slug))
     .map((slug): ServerProviderModel => ({
       slug,
       name: slug,
       isCustom: false,
-      capabilities: null,
+      capabilities: thinkingCapabilities(kind),
     }));
   const failure = Option.getOrUndefined(AsyncResult.error(result));
   return {
     instanceId: id,
-    driver: textGeneratorBrand(config),
-    displayName: textGeneratorDisplayName(config, resolve),
+    driver: textGeneratorBrand(config, channels),
+    displayName: textGeneratorDisplayName(config, resolve, channels),
     supportsTextGeneration: true,
     enabled: config.enabled,
     installed: true,
@@ -282,7 +347,7 @@ export function useTextGenerationTargets(input: {
   readonly environmentId: EnvironmentId | null;
   readonly settings: Pick<
     ServerSettings,
-    "providerInstances" | "projectSettingsOverrides" | "textGenerators"
+    "providerInstances" | "projectSettingsOverrides" | "textGenerators" | "channels"
   >;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly projectId: ProjectId | null;
@@ -305,13 +370,7 @@ export function useTextGenerationTargets(input: {
           .map(([id, config]) => ({
             id,
             config,
-            key: JSON.stringify([
-              environmentId,
-              id,
-              config.kind,
-              config.baseUrl,
-              config.apiKey,
-            ] satisfies ModelsKey),
+            key: modelsKey(environmentId, id, config, settings.channels),
           }));
   const results = useAtomValue(
     textGeneratorCatalogAtom(JSON.stringify(generators.map((generator) => generator.key))),
@@ -325,6 +384,7 @@ export function useTextGenerationTargets(input: {
         selection?.instanceId === id && selection.model ? [selection.model] : [],
       ),
       resolve,
+      settings.channels,
     ),
   );
   const providers = input.providers.filter(

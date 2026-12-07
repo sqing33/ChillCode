@@ -1,5 +1,7 @@
 import { it } from "@effect/vitest";
 import {
+  type Channel,
+  ChannelId,
   type ManagedPolicySummary,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -41,6 +43,36 @@ const request = {
   outputSchema: Schema.Struct({ title: Schema.String }),
   modelSelection: { instanceId: ID, model: "some/model" },
 } as const;
+
+const CHANNEL_ID = ChannelId.make("nas33");
+
+/** A generator that names a channel instead of an endpoint and key of its own. */
+const channelLayer = (channel: Partial<Channel>, generator: Partial<TextGeneratorConfig> = {}) =>
+  Layer.effect(TextGenerators.TextGenerators, TextGenerators.make).pipe(
+    Layer.provideMerge(
+      ServerSettings.layerTest({
+        channels: {
+          [CHANNEL_ID]: {
+            id: CHANNEL_ID,
+            displayName: "nas33",
+            protocol: "openai-chat",
+            baseUrl: "http://192.168.1.100:16487/v1",
+            apiKey: "channel-key",
+            enabled: true,
+            ...channel,
+          },
+        },
+        textGenerators: { [ID]: { channelId: CHANNEL_ID, enabled: true, ...generator } },
+      }),
+    ),
+    Layer.provide(FetchHttpClient.layer),
+    Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+  );
+
+const withThinking = (value: string) => ({
+  ...request,
+  modelSelection: { ...request.modelSelection, options: [{ id: "thinkingLevel", value }] },
+});
 
 it.effect.each([
   {
@@ -234,5 +266,121 @@ it.effect("checks unsaved settings, keeping the saved key behind a redaction mar
       .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream), Effect.flip);
     expect(refused.detail).toContain("policy");
     expect(seen).toHaveLength(requestsBefore);
+  }),
+);
+
+it.effect(
+  "a channel-backed generator reaches the channel's endpoint with its key and headers",
+  () =>
+    Effect.gen(function* () {
+      const upstream = vi.fn<typeof fetch>(async (url, init) => {
+        expect(String(url)).toBe("http://192.168.1.100:16487/v1/chat/completions");
+        const headers = new Headers(init?.headers);
+        expect(headers.get("authorization")).toBe("Bearer channel-key");
+        expect(headers.get("x-team")).toBe("nas");
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content: '{"title":"Fix login"}' } }],
+        });
+      });
+      const generators = yield* TextGenerators.TextGenerators.pipe(
+        Effect.provide(channelLayer({ headers: { "x-team": "nas" } })),
+      );
+      const run = yield* generators.runner(ID);
+      expect(
+        yield* run!(request).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+      ).toEqual({ title: "Fix login" });
+    }),
+);
+
+it.effect(
+  "a channel's protocol picks the API shape, adding the version an Anthropic base lacks",
+  () =>
+    Effect.gen(function* () {
+      const upstream = vi.fn<typeof fetch>(async (url, init) => {
+        expect(new URL(String(url)).pathname).toBe("/v1/messages");
+        expect(new Headers(init?.headers).get("x-api-key")).toBe("channel-key");
+        return Response.json({
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: '{"title":"Fix login"}' }],
+        });
+      });
+      const generators = yield* TextGenerators.TextGenerators.pipe(
+        Effect.provide(
+          channelLayer({ protocol: "anthropic", baseUrl: "http://192.168.1.100:16487" }),
+        ),
+      );
+      const run = yield* generators.runner(ID);
+      expect(
+        yield* run!(request).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+      ).toEqual({ title: "Fix login" });
+    }),
+);
+
+it.effect("a channel only a coding agent can drive fails with a readable reason", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>();
+    const generators = yield* TextGenerators.TextGenerators.pipe(
+      Effect.provide(channelLayer({ protocol: "openai-responses" })),
+    );
+    const run = yield* generators.runner(ID);
+    const failure = yield* Effect.flip(
+      run!(request).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+    );
+    expect(failure.detail).toContain("openai-responses");
+    expect(upstream).not.toHaveBeenCalled();
+  }),
+);
+
+it.effect(
+  "sends an OpenAI-compatible thinking level as reasoning_effort, and nothing for none",
+  () =>
+    Effect.gen(function* () {
+      const bodies: Array<Record<string, unknown>> = [];
+      const upstream = vi.fn<typeof fetch>(async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content: '{"title":"Fix login"}' } }],
+        });
+      });
+      const generators = yield* TextGenerators.TextGenerators.pipe(
+        Effect.provide(layer({ kind: "openaiCompatible", apiKey: "secret" })),
+      );
+      const run = yield* generators.runner(ID);
+      const send = (value: string) =>
+        run!(withThinking(value)).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+
+      yield* send("high");
+      yield* send("none");
+      // A level only another API shape takes must not reach this API.
+      yield* send("max");
+      expect(bodies[0]?.reasoning_effort).toBe("high");
+      expect(bodies[1]).not.toHaveProperty("reasoning_effort");
+      expect(bodies[2]).not.toHaveProperty("reasoning_effort");
+    }),
+);
+
+it.effect("gives Anthropic a thinking budget with room for the reply above it", () =>
+  Effect.gen(function* () {
+    const bodies: Array<Record<string, unknown>> = [];
+    const upstream = vi.fn<typeof fetch>(async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: '{"title":"Fix login"}' }],
+      });
+    });
+    const generators = yield* TextGenerators.TextGenerators.pipe(
+      Effect.provide(layer({ kind: "anthropic", apiKey: "secret" })),
+    );
+    const run = yield* generators.runner(ID);
+    const send = (value: string) =>
+      run!(withThinking(value)).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+
+    yield* send("medium");
+    yield* send("none");
+    expect(bodies[0]?.thinking).toEqual({ type: "enabled", budget_tokens: 8_192 });
+    expect(bodies[0]?.max_tokens).toBe(16_384);
+    expect(bodies[1]).not.toHaveProperty("thinking");
+    expect(bodies[1]?.max_tokens).toBe(8_192);
   }),
 );

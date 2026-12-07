@@ -1,4 +1,8 @@
-import type { TextGeneratorKind, TextGeneratorModel } from "@t3tools/contracts";
+import type {
+  TextGeneratorKind,
+  TextGeneratorModel,
+  TextGeneratorThinkingLevel,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -14,6 +18,8 @@ export interface TextGeneratorConnection {
   readonly apiKey: string;
   /** Names the generator in errors, such as its label or host. */
   readonly label: string;
+  /** Extra headers a channel adds to every request; the credential headers still win. */
+  readonly headers?: Readonly<Record<string, string>> | undefined;
 }
 
 /** Why a model API call failed, worded for the person who configured it. */
@@ -28,6 +34,7 @@ export interface TextGeneratorDriver {
     connection: TextGeneratorConnection,
     model: string,
     prompt: string,
+    thinking?: TextGeneratorThinkingLevel | undefined,
   ) => Effect.Effect<string, TextGeneratorRequestError, HttpClient.HttpClient>;
   readonly listModels: (
     connection: TextGeneratorConnection,
@@ -41,6 +48,29 @@ export interface TextGeneratorDriver {
 const GENERATE_TIMEOUT = "2 minutes";
 const LIST_MODELS_TIMEOUT = "25 seconds";
 const MAX_MODEL_PAGES = 10;
+const ANTHROPIC_MAX_TOKENS = 8_192;
+/** The largest output cap Anthropic models take today; a request above it is refused outright. */
+const ANTHROPIC_MAX_OUTPUT_TOKENS = 64_000;
+
+/** Anthropic reasons inside a token budget; `none` sends no thinking block at all. */
+const ANTHROPIC_THINKING_BUDGETS: Readonly<
+  Record<Exclude<TextGeneratorThinkingLevel, "none">, number>
+> = {
+  low: 2_048,
+  medium: 8_192,
+  high: 16_384,
+  xhigh: 32_768,
+  max: 56_000,
+};
+
+const withChannelHeaders = (
+  request: HttpClientRequest.HttpClientRequest,
+  headers: TextGeneratorConnection["headers"],
+) =>
+  Object.entries(headers ?? {}).reduce(
+    (next, [name, value]) => HttpClientRequest.setHeader(next, name, value),
+    request,
+  );
 
 const ApiErrorBody = Schema.Struct({
   error: Schema.Struct({ message: Schema.String }),
@@ -137,11 +167,17 @@ const OpenAIModelList = Schema.Struct({
 
 const openAICompatible: TextGeneratorDriver = {
   kind: "openaiCompatible",
-  generate: (connection, model, prompt) => {
+  generate: (connection, model, prompt, thinking) => {
     const { label } = connection;
     let request = HttpClientRequest.post(endpoint(connection, "/chat/completions")).pipe(
-      HttpClientRequest.bodyJsonUnsafe({ model, messages: [{ role: "user", content: prompt }] }),
+      HttpClientRequest.bodyJsonUnsafe({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        // `none` leaves the model to its own default rather than asking it not to reason.
+        ...(thinking === undefined || thinking === "none" ? {} : { reasoning_effort: thinking }),
+      }),
     );
+    request = withChannelHeaders(request, connection.headers);
     if (connection.apiKey) request = HttpClientRequest.bearerToken(request, connection.apiKey);
     return sendJson(label, request, ChatCompletion).pipe(
       Effect.flatMap((completion) => {
@@ -161,7 +197,10 @@ const openAICompatible: TextGeneratorDriver = {
   },
   listModels: (connection) => {
     const { label } = connection;
-    let request = HttpClientRequest.get(endpoint(connection, "/models"));
+    let request = withChannelHeaders(
+      HttpClientRequest.get(endpoint(connection, "/models")),
+      connection.headers,
+    );
     if (connection.apiKey) request = HttpClientRequest.bearerToken(request, connection.apiKey);
     return sendJson(label, request, OpenAIModelList).pipe(
       Effect.map((list) => sortModels(list.data.flatMap((entry) => readModel(entry) ?? []))),
@@ -193,15 +232,29 @@ const anthropicRequest = (request: HttpClientRequest.HttpClientRequest, apiKey: 
 
 const anthropic: TextGeneratorDriver = {
   kind: "anthropic",
-  generate: (connection, model, prompt) => {
+  generate: (connection, model, prompt, thinking) => {
     const { label } = connection;
+    const budget =
+      thinking === undefined || thinking === "none"
+        ? undefined
+        : ANTHROPIC_THINKING_BUDGETS[thinking];
     const request = anthropicRequest(
-      HttpClientRequest.post(endpoint(connection, "/messages")).pipe(
-        HttpClientRequest.bodyJsonUnsafe({
-          model,
-          max_tokens: 8192,
-          messages: [{ role: "user", content: prompt }],
-        }),
+      withChannelHeaders(
+        HttpClientRequest.post(endpoint(connection, "/messages")).pipe(
+          HttpClientRequest.bodyJsonUnsafe({
+            model,
+            // Thinking tokens count toward the reply, so the budget needs room above it.
+            max_tokens:
+              budget === undefined
+                ? ANTHROPIC_MAX_TOKENS
+                : Math.min(budget + ANTHROPIC_MAX_TOKENS, ANTHROPIC_MAX_OUTPUT_TOKENS),
+            messages: [{ role: "user", content: prompt }],
+            ...(budget === undefined
+              ? {}
+              : { thinking: { type: "enabled", budget_tokens: budget } }),
+          }),
+        ),
+        connection.headers,
       ),
       connection.apiKey,
     );
@@ -229,8 +282,11 @@ const anthropic: TextGeneratorDriver = {
       const models = new Map<string, TextGeneratorModel>();
       let after: string | undefined;
       for (let page = 0; page < MAX_MODEL_PAGES; page++) {
-        let request = HttpClientRequest.get(endpoint(connection, "/models")).pipe(
-          HttpClientRequest.setUrlParam("limit", "1000"),
+        let request = withChannelHeaders(
+          HttpClientRequest.get(endpoint(connection, "/models")).pipe(
+            HttpClientRequest.setUrlParam("limit", "1000"),
+          ),
+          connection.headers,
         );
         if (after) request = HttpClientRequest.setUrlParam(request, "after_id", after);
         const result = yield* sendJson(

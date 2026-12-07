@@ -69,6 +69,33 @@ export const channelEnvironment = (channel: Channel): Record<string, string> => 
 export const channelApiKeyLiteral = (channel: Channel): string | undefined =>
   typeof channel.apiKey === "string" && channel.apiKey.length > 0 ? channel.apiKey : undefined;
 
+/** The version segment a protocol's endpoints live under, or none when the base URL carries it. */
+export const channelVersionSegment = (protocol: ChannelProtocol, baseUrl: string) => {
+  const path = (() => {
+    try {
+      return new URL(baseUrl).pathname.replace(/\/+$/, "");
+    } catch {
+      return baseUrl.replace(/^https?:\/\/[^/]+/i, "").replace(/\/+$/, "");
+    }
+  })();
+  // OpenAI-compatible bases are written with the version already in them (`.../v1`), so they are
+  // used as given; Anthropic and Gemini bases are conventionally the host, which the agent CLI and
+  // the SDK append their own version to, so their endpoints need it added.
+  if (path.endsWith("/v1") || path.endsWith("/v1beta")) return "";
+  switch (protocol) {
+    case "anthropic":
+      return "/v1";
+    case "gemini-native":
+      return "/v1beta";
+    default:
+      return "";
+  }
+};
+
+/** The URL one of a channel's API paths is reached at. */
+export const channelEndpoint = (channel: Channel, path: string): string =>
+  `${channel.baseUrl.replace(/\/+$/, "")}${channelVersionSegment(channel.protocol, channel.baseUrl)}${path}`;
+
 export interface ChannelBoundModel {
   readonly slug: string;
   readonly channelId: ChannelId | undefined;
