@@ -340,10 +340,8 @@ const MINIMAX_SUBAGENT_SESSION_KIND = "task";
 const MINIMAX_SUBAGENT_ORDINAL_BASE = 1_000_000;
 
 /**
- * The official models resolve their bearer from the Desktop app's credential
- * authority, which serves only the profile at `~/.minimax`. An instance with
- * channel models runs its own data directory, whose turns answer this until that
- * profile has a sign-in of its own.
+ * Official models resolve their bearer from the Desktop app's profile, which is
+ * `~/.minimax`; an instance that runs its own data directory has no sign-in there.
  */
 const MINIMAX_OFFICIAL_SIGN_IN_FAILURE =
   /managed OAuth [Bb]earer is not synced|login required; no OAuth credentials/i;
@@ -351,9 +349,11 @@ const MINIMAX_OFFICIAL_SIGN_IN_FAILURE =
 const miniMaxFailureMessage = (message: string, dataDir: string | undefined): string =>
   MINIMAX_OFFICIAL_SIGN_IN_FAILURE.test(message)
     ? "MiniMax's official models are not signed in for this profile" +
-      (dataDir === undefined ? " " : ` (${dataDir}) `) +
-      "- its sign-in belongs to the Desktop app's own profile. Sign this profile in with " +
-      `MINIMAX_DATA_DIR=${dataDir ?? "~/.minimax"} mcode login, or use a channel model for this turn.`
+      (dataDir === undefined ? "" : ` (${dataDir})`) +
+      ". Set the provider's MINIMAX_DATA_DIR path to ~/.minimax to share the desktop app's " +
+      "sign-in, or run " +
+      `\`MINIMAX_DATA_DIR=${dataDir ?? "~/.minimax"} mcode login\` for this profile. ` +
+      "Channel models work either way."
     : message;
 
 /**
