@@ -902,6 +902,45 @@ describe("MiniMaxAdapterV2 prompt suggestions", () => {
   );
 });
 
+describe("MiniMaxAdapterV2 session failures", () => {
+  const globalEvent = (type: string, payload: Record<string, unknown>): MiniMaxEvent => ({
+    kind: "event",
+    type,
+    payload_json: JSON.stringify(payload),
+  });
+
+  it.effect("reports the app-server's own reason for a failed turn", () =>
+    Effect.gen(function* () {
+      const events = yield* Queue.unbounded<MiniMaxEvent>();
+      const { runtime, takeEvent } = yield* openRuntime(defaultResponses(), {
+        events: Stream.fromQueue(events),
+      });
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      yield* Queue.offer(
+        events,
+        globalEvent("session.start", { sessionId: NATIVE_SESSION_ID, turnId: "turn-1" }),
+      );
+      yield* Queue.offer(
+        events,
+        globalEvent("session.error", {
+          sessionId: NATIVE_SESSION_ID,
+          turnId: "turn-1",
+          status: "error",
+          error: 'LocalModelResolver: managed OAuth bearer is not synced for provider "minimax".',
+        }),
+      );
+      const terminal = yield* takeEvent("turn.terminal");
+      expect(terminal.status).toBe("failed");
+      // The host redacts the word after "bearer", so the claim is the resolver's.
+      expect(terminal.failure?.message).toContain("LocalModelResolver");
+      expect(terminal.failure?.message).not.toBe(
+        "MiniMax Code stopped this turn because of an error.",
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
 describe("MiniMaxAdapterV2 subagents", () => {
   const CHILD_SESSION_ID = "child-session-1";
   const TREE_PATH = "GET /agent/mavis/session/tree?limit=200";

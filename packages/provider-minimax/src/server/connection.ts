@@ -9,6 +9,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import type * as Cause from "effect/Cause";
 import { ChildProcessSpawner } from "effect/process";
 
 import {
@@ -41,6 +42,46 @@ const asFrameRecord = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
+
+/** A frame entry whose SSE body is split into whole `data:` lines as they arrive. */
+interface SseFrameEntry {
+  readonly queue: Queue.Queue<MiniMaxResponseFrame, MiniMaxConnectionError | Cause.Done>;
+  status: number | undefined;
+  /** Whether the reader consumes `data:` lines; `call` reads the whole body instead. */
+  readonly sse: boolean;
+  /** The whole response body, for `call`. */
+  body: string;
+  /** The body's tail that no terminator has closed yet. */
+  carry: string;
+  /** The `data:` payloads decoded since the reader last drained them. */
+  pending: Array<unknown>;
+}
+
+/**
+ * Decodes every complete `data:` line in `carry` and moves the unterminated tail
+ * into `entry.carry`. The app-server cuts a transport chunk wherever its byte
+ * budget runs out, so a payload can straddle two chunks; splitting the whole
+ * body per chunk dropped those payloads.
+ */
+const decodeSseLines = (entry: SseFrameEntry): void => {
+  const lines = entry.carry.split("\n");
+  entry.carry = lines.pop() ?? "";
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) continue;
+    const payload = trimmed.slice(5).trim();
+    if (payload.length === 0 || payload === "[DONE]") continue;
+    const parsed = Option.getOrUndefined(decodeUnknownJson(payload));
+    if (parsed !== undefined) entry.pending.push(parsed);
+  }
+};
+
+/** The events decoded since the last drain; the caller takes them once. */
+const drainSseEvents = (entry: SseFrameEntry): ReadonlyArray<unknown> => {
+  const events = entry.pending;
+  entry.pending = [];
+  return events;
+};
 
 /**
  * The runtime wraps each event as `{ cursor, data_json }`, where `data_json` is
@@ -224,19 +265,7 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
 
   const nextFrameId = yield* Ref.make(1);
   /** Per-request accumulators for the streamed response frames. */
-  const inflight = new Map<
-    string,
-    {
-      readonly queue: Queue.Queue<MiniMaxResponseFrame, MiniMaxConnectionError>;
-      status: number | undefined;
-      body: string;
-    }
-  >();
-
-  const _frameQueue = yield* Queue.unbounded<
-    { readonly id: string; readonly frame: MiniMaxResponseFrame },
-    MiniMaxConnectionError
-  >();
+  const inflight = new Map<string, SseFrameEntry>();
 
   yield* Effect.forkIn(
     rpc.notifications.pipe(
@@ -272,16 +301,36 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
                   : payload === undefined
                     ? ""
                     : encodeJson(payload);
-            if (entry.body.length + chunk.length <= MAX_RESPONSE_BYTES) {
-              entry.body += chunk;
+            // `call` answers with one JSON body; the SSE readers never look at it.
+            if (!entry.sse) {
+              if (entry.body.length + chunk.length <= MAX_RESPONSE_BYTES) entry.body += chunk;
+              return;
             }
-            // An SSE endpoint stays open, so its chunks are forwarded live.
-            if (entry.status === 200 && chunk.includes("data: ")) {
+            // An SSE response stays open, so every chunk that completed a line
+            // wakes the reader; a payload straddling two chunks is joined by the
+            // reader's own line buffer, which is the only lossless way to decode it.
+            entry.carry += chunk;
+            // A line the server never terminates would grow without bound; it is
+            // undecodable either way, so it is dropped rather than kept.
+            if (entry.carry.length > MAX_RESPONSE_BYTES) entry.carry = "";
+            if (entry.status !== 200) return;
+            decodeSseLines(entry);
+            if (entry.pending.length > 0) {
               yield* Queue.offer(entry.queue, frame).pipe(Effect.ignore);
             }
             return;
           }
+          if (entry.sse && entry.status === 200) {
+            // A terminal frame can cut the last line short of its terminator, and
+            // that tail is still a whole payload: decode it before the reader is
+            // woken for the last time.
+            entry.carry += "\n";
+            decodeSseLines(entry);
+          }
+          // The terminal frame ends the reader's stream once the frames it already
+          // queued are drained, so a lost tail is not left open forever.
           yield* Queue.offer(entry.queue, frame).pipe(Effect.ignore);
+          yield* Queue.end(entry.queue).pipe(Effect.ignore);
         }),
       ),
       Effect.ignore,
@@ -292,8 +341,18 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
   const openFrame = Effect.fn("MiniMaxConnection.openFrame")(function* (
     frame: MiniMaxRequestFrame,
   ) {
-    const queue = yield* Queue.unbounded<MiniMaxResponseFrame, MiniMaxConnectionError>();
-    inflight.set(frame.id, { queue, status: undefined, body: "" });
+    const queue = yield* Queue.unbounded<
+      MiniMaxResponseFrame,
+      MiniMaxConnectionError | Cause.Done
+    >();
+    inflight.set(frame.id, {
+      queue,
+      status: undefined,
+      sse: frame.headers["accept"] === "text/event-stream",
+      body: "",
+      carry: "",
+      pending: [],
+    });
     yield* rpc
       .notify(MINIMAX_TRANSPORT_METHOD, { frame })
       .pipe(
@@ -398,22 +457,15 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
           },
           ...(request.body === undefined ? {} : { body: encodeJson(request.body) }),
         });
-        // Each SSE line is decoded on its own so a partial line at a chunk
-        // boundary is held until its terminator arrives.
-        let emitted = 0;
+        // Each chunk wakes the reader once; the payloads it completed are taken
+        // here, so a line cut between two chunks is never decoded half-way.
         return Stream.fromQueue(queue).pipe(
           Stream.mapEffect(() =>
             Effect.sync(() => {
               const entry = inflight.get(id);
-              const body = entry?.body ?? "";
-              const lines = body.split("\n").filter((line) => line.trim().startsWith("data:"));
-              const fresh = lines.slice(emitted);
-              emitted = lines.length;
-              return fresh.flatMap((line) => {
-                const payload = line.trim().slice(5).trim();
-                if (payload.length === 0 || payload === "[DONE]") return [];
-                const parsed = Option.getOrUndefined(decodeUnknownJson(payload));
-                const record = parsed === undefined ? undefined : asFrameRecord(parsed);
+              if (entry === undefined) return [];
+              return drainSseEvents(entry).flatMap((parsed) => {
+                const record = asFrameRecord(parsed);
                 return record === undefined ? [] : [unwrapRuntimeEvent(record)];
               });
             }),
@@ -434,29 +486,17 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
         url: `${MINIMAX_API_PREFIX}/events`,
         headers: { accept: "text/event-stream" },
       });
-      // The SSE body accumulates in the frame entry; each chunk is re-parsed so a
-      // partial line at a chunk boundary does not produce a truncated event.
+      // A terminal frame ends the reader after the frames already queued, so a
+      // lost tail cannot leave the stream open forever.
       return Stream.fromQueue(queue).pipe(
         Stream.mapEffect(() =>
-          Effect.gen(function* () {
+          Effect.sync(() => {
             const entry = inflight.get(id);
-            const body = entry?.body ?? "";
-            const events: Array<MiniMaxEvent> = [];
-            for (const line of body.split("\n")) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith("data:")) continue;
-              const payload = trimmed.slice(5).trim();
-              if (payload.length === 0) continue;
-              const parsed = Option.getOrUndefined(decodeUnknownJson(payload));
-              const event =
-                parsed === undefined
-                  ? undefined
-                  : Option.getOrUndefined(decodeMiniMaxEvent(parsed));
-              if (event !== undefined) events.push(event);
-            }
-            // Only the newest complete lines are reported; the caller drains once.
-            if (entry !== undefined) entry.body = "";
-            return events;
+            if (entry === undefined) return [];
+            return drainSseEvents(entry).flatMap((parsed) => {
+              const event = Option.getOrUndefined(decodeMiniMaxEvent(parsed));
+              return event === undefined ? [] : [event];
+            });
           }),
         ),
         Stream.flatMap((batch) => Stream.fromIterable(batch)),

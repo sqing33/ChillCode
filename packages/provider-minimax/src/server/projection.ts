@@ -572,16 +572,24 @@ export const decodeMiniMaxEventPayload = (
 /** The `/events` lifecycle frame, whose payload is a JSON string. */
 export const decodeMiniMaxLifecycle = (
   frame: Record<string, unknown>,
-): { readonly sessionId?: string; readonly status?: string; readonly turnId?: string } => {
+): {
+  readonly sessionId?: string;
+  readonly status?: string;
+  readonly turnId?: string;
+  /** The app-server's own words for a failure; `session.error` carries it here. */
+  readonly error?: string;
+} => {
   const payload = decodeMiniMaxEventPayload(frame);
   if (payload === undefined) return {};
   const sessionId = asString(payload["sessionId"]);
   const status = asString(payload["status"]);
   const turnId = asString(payload["turnId"]);
+  const error = asString(payload["error"]) ?? asString(payload["message"]);
   return {
     ...(sessionId === undefined ? {} : { sessionId }),
     ...(status === undefined ? {} : { status }),
     ...(turnId === undefined ? {} : { turnId }),
+    ...(error === undefined ? {} : { error }),
   };
 };
 

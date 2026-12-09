@@ -1432,7 +1432,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             turn,
             "cancelled",
             makeProviderFailure({
-              message: "MiniMax Code stopped this turn because of an error.",
+              // `session.error` carries the reason; without it the turn only
+              // reports that something failed, which is all the reader would see.
+              message: lifecycle.error ?? "MiniMax Code stopped this turn because of an error.",
               class: "provider_error",
             }),
           );
