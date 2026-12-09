@@ -145,8 +145,6 @@ export interface MakeMiniMaxConnectionInput {
   readonly cwd: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly region: "cn" | "global";
-  /** Omitted keeps the app-server's own default (`remote-oauth`). */
-  readonly authMode?: "remote-oauth" | "desktop" | undefined;
   readonly workspace?: string | undefined;
   /**
    * The data directory the app-server reads its config and sessions from. T3
@@ -193,8 +191,10 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     });
 
   const makeWire = input.makeWire ?? makeStdioJsonRpc;
-  // Both flags are only forwarded when set: the app-server rejects an empty
-  // `--auth-mode`, and `--region` without a value would fall back to its own.
+  // `--region` is always forwarded; `--auth-mode` never is: the only mode this
+  // transport can drive is the app-server's own default, `remote-oauth`. Its
+  // `desktop` mode expects the Desktop app to push `runtime/authContext` over the
+  // tunnel, and an app-server waiting for that answers every send with 503.
   const args = [
     "app-server",
     "--stdio",
@@ -202,7 +202,6 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     ...(input.dataDir === undefined ? [] : ["--data-dir", input.dataDir]),
     "--region",
     input.region,
-    ...(input.authMode === undefined ? [] : ["--auth-mode", input.authMode]),
   ];
   const spawnCommand = yield* resolveMiniMaxSpawnCommand(input.binaryPath, args, {
     env: input.environment,
@@ -301,11 +300,12 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
                   : payload === undefined
                     ? ""
                     : encodeJson(payload);
-            // `call` answers with one JSON body; the SSE readers never look at it.
-            if (!entry.sse) {
+            // A rejected SSE request answers with a plain body, and its status is
+            // the only thing that says so; the prompt stream itself needs no copy.
+            if (!entry.sse || entry.status !== 200) {
               if (entry.body.length + chunk.length <= MAX_RESPONSE_BYTES) entry.body += chunk;
-              return;
             }
+            if (!entry.sse) return;
             // An SSE response stays open, so every chunk that completed a line
             // wakes the reader; a payload straddling two chunks is joined by the
             // reader's own line buffer, which is the only lossless way to decode it.
@@ -459,9 +459,38 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
         });
         // Each chunk wakes the reader once; the payloads it completed are taken
         // here, so a line cut between two chunks is never decoded half-way.
+        /**
+         * A rejected request carries no `data:` line, and an open SSE queue never
+         * ends, so the status has to be read off the frames themselves. Without
+         * this a 503 is indistinguishable from a stream that has not spoken yet.
+         */
+        const rejectionOf = (frame: MiniMaxResponseFrame): MiniMaxConnectionError | undefined => {
+          const entry = inflight.get(id);
+          const status = entry?.status;
+          if (frame.type === "stream-error") {
+            return new MiniMaxConnectionError({
+              detail: `The MiniMax app-server failed ${request.method} ${url}.`,
+              ...(status === undefined ? {} : { status }),
+              cause: frame.error,
+            });
+          }
+          if (
+            frame.type === "stream-done" &&
+            status !== undefined &&
+            (status < 200 || status >= 300)
+          ) {
+            return new MiniMaxConnectionError({
+              detail: `MiniMax request ${request.method} ${url} failed: ${(entry?.body ?? "").slice(0, 400)}`,
+              status,
+            });
+          }
+          return undefined;
+        };
         return Stream.fromQueue(queue).pipe(
-          Stream.mapEffect(() =>
-            Effect.sync(() => {
+          Stream.mapEffect((frame) =>
+            Effect.gen(function* () {
+              const rejection = rejectionOf(frame);
+              if (rejection !== undefined) return yield* rejection;
               const entry = inflight.get(id);
               if (entry === undefined) return [];
               return drainSseEvents(entry).flatMap((parsed) => {

@@ -41,6 +41,8 @@ const MINIMAX_PRESENTATION = {
   displayName: "MiniMax Code",
   showInteractionModeToggle: false,
   reportsContextWindow: true,
+  // A rollback opens a fresh native session and replays the kept turns.
+  supportsConversationRollback: true,
 } as const;
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({ optionDescriptors: [] });
@@ -352,7 +354,6 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
     cwd: launchEnvironment["HOME"] ?? ".",
     environment: probeEnvironment,
     region: settings.region,
-    authMode: settings.authMode,
     ...(launch?.dataDir === undefined ? {} : { dataDir: launch.dataDir }),
   }).pipe(
     Effect.flatMap((connection) =>

@@ -6,6 +6,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { makeMiniMaxConnection, type StdioJsonRpcConnection } from "./connection.ts";
+import { MINIMAX_TRANSPORT_METHOD } from "./protocol.ts";
 
 /**
  * A wire that answers only the handshake and records how the process was
@@ -13,7 +14,6 @@ import { makeMiniMaxConnection, type StdioJsonRpcConnection } from "./connection
  */
 const launch = Effect.fnUntraced(function* (input: {
   readonly region: "cn" | "global";
-  readonly authMode?: "remote-oauth" | "desktop";
   readonly workspace?: string;
 }) {
   let args: ReadonlyArray<string> = [];
@@ -22,7 +22,6 @@ const launch = Effect.fnUntraced(function* (input: {
     cwd: "/tmp/project",
     environment: {},
     region: input.region,
-    ...(input.authMode === undefined ? {} : { authMode: input.authMode }),
     ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
     makeWire: (wire) => {
       args = wire.args;
@@ -72,7 +71,7 @@ const tunnel = Effect.fnUntraced(function* (
           ),
         notify: (method, params) =>
           Effect.gen(function* () {
-            if (method !== "desktopService/transport") return;
+            if (method !== MINIMAX_TRANSPORT_METHOD) return;
             const id = (params as { readonly frame: { readonly id: string } }).frame.id;
             for (const frame of respond(id)) {
               yield* Queue.offer(notifications, { method, params: { frame: { ...frame, id } } });
@@ -96,6 +95,21 @@ const runtimeEvent = (inner: Record<string, unknown>, cursor: number) => ({
   data_json: JSON.stringify(inner),
 });
 
+describe("makeMiniMaxConnection stream responses", () => {
+  it.effect("fails with the status a rejected request never streams over", () =>
+    Effect.gen(function* () {
+      const connection = yield* tunnel(() => [
+        { type: "response-start", status: 503 },
+        { type: "stream-chunk", payload: '{"code":"SESSION_SEND_UNAVAILABLE"}' },
+        { type: "stream-done" },
+      ]);
+      const error = yield* connection
+        .stream({ method: "POST", path: "/session/native-1/message", body: { content: "hi" } })
+        .pipe(Stream.runDrain, Effect.flip);
+      expect(error.status).toBe(503);
+    }).pipe(Effect.scoped),
+  );
+});
 describe("makeMiniMaxConnection launch arguments", () => {
   it.effect("always forwards the configured region", () =>
     Effect.gen(function* () {
@@ -105,20 +119,11 @@ describe("makeMiniMaxConnection launch arguments", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("omits --auth-mode when the setting is unset", () =>
+  // `desktop` mode waits for the Desktop app to push credentials over the
+  // tunnel, which this transport cannot do, so the flag is never forwarded.
+  it.effect("never asks for a sign-in mode and still forwards --workspace", () =>
     Effect.gen(function* () {
-      const { args } = yield* launch({ region: "cn" });
-      expect(args).not.toContain("--auth-mode");
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("forwards --auth-mode and --workspace when both are set", () =>
-    Effect.gen(function* () {
-      const { args } = yield* launch({
-        region: "cn",
-        authMode: "desktop",
-        workspace: "/tmp/project",
-      });
+      const { args } = yield* launch({ region: "cn", workspace: "/tmp/project" });
       expect(args).toEqual([
         "app-server",
         "--stdio",
@@ -126,8 +131,6 @@ describe("makeMiniMaxConnection launch arguments", () => {
         "/tmp/project",
         "--region",
         "cn",
-        "--auth-mode",
-        "desktop",
       ]);
     }).pipe(Effect.scoped),
   );
