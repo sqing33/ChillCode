@@ -31,7 +31,6 @@ import {
 import type { MiniMaxSettings } from "../settings.ts";
 import { isMiniMaxChannelProviderId, minimaxChannelRoute } from "./channels.ts";
 import { makeMiniMaxConnection } from "./connection.ts";
-import { asRecord, asString } from "./projection.ts";
 import { decodeMiniMaxModels, type MiniMaxModel } from "./protocol.ts";
 import { resolveMiniMaxSpawnCommand } from "./spawn.ts";
 
@@ -350,7 +349,7 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
   const reportedVersion = parseCliVersionResult(version.success);
   // The catalog needs the app-server, which is heavier than a version probe; a
   // failure here keeps the version and leaves the model list to the session.
-  const probed = yield* makeMiniMaxConnection({
+  const listed = yield* makeMiniMaxConnection({
     binaryPath: settings.binaryPath,
     cwd: launchEnvironment["HOME"] ?? ".",
     environment: probeEnvironment,
@@ -358,27 +357,18 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
     ...(launch?.dataDir === undefined ? {} : { dataDir: launch.dataDir }),
   }).pipe(
     Effect.flatMap((connection) =>
-      Effect.gen(function* () {
-        // A signed-out data directory lists models but refuses every turn, so the
-        // account state is part of the status rather than an assumption.
-        const account = yield* connection.invoke("account/read").pipe(
-          Effect.map((value) => asString(asRecord(value)?.["state"])),
-          Effect.orElseSucceed(() => undefined),
-        );
-        const models = yield* connection
-          .call((value) => Option.getOrUndefined(decodeMiniMaxModels(value))?.models, {
-            method: "GET",
-            path: "/models/list",
-          })
-          .pipe(
-            Effect.map((listed) => listed as ReadonlyArray<MiniMaxModel>),
-            Effect.orElseSucceed((): ReadonlyArray<MiniMaxModel> => []),
-          );
-        return { account, models };
-      }).pipe(Effect.ensuring(connection.close)),
+      connection
+        .call((value) => Option.getOrUndefined(decodeMiniMaxModels(value))?.models, {
+          method: "GET",
+          path: "/models/list",
+        })
+        .pipe(
+          Effect.map((models) => models as ReadonlyArray<MiniMaxModel>),
+          Effect.ensuring(connection.close),
+        ),
     ),
     Effect.scoped,
-    Effect.orElseSucceed(() => ({ account: undefined, models: [] as ReadonlyArray<MiniMaxModel> })),
+    Effect.orElseSucceed((): ReadonlyArray<MiniMaxModel> => []),
   );
 
   return snapshot(
@@ -388,17 +378,9 @@ export const checkMiniMaxProviderStatus = Effect.fn("checkMiniMaxProviderStatus"
       installed: true,
       version: reportedVersion,
       status: "ready",
-      auth:
-        probed.account === "authenticated"
-          ? { status: "authenticated" }
-          : probed.account === undefined
-            ? { status: "unknown" }
-            : {
-                status: "unauthenticated",
-                label: "Sign in with MiniMax Code, then refresh this provider.",
-              },
+      auth: { status: "authenticated" },
     },
-    probed.models,
+    listed,
     launch?.channelModels,
   );
 });

@@ -91,15 +91,6 @@ const rejectStream = Effect.fnUntraced(function* (frames: ReadonlyArray<unknown>
   return connection;
 });
 
-describe("makeMiniMaxConnection raw methods", () => {
-  it.effect("answers protocol methods that are not tunneled routes", () =>
-    Effect.gen(function* () {
-      const { connection } = yield* launch({ region: "cn" });
-      expect(yield* connection.invoke("account/read")).toEqual({});
-    }).pipe(Effect.scoped),
-  );
-});
-
 describe("makeMiniMaxConnection stream responses", () => {
   it.effect("fails with the status a rejected request never streams over", () =>
     Effect.gen(function* () {

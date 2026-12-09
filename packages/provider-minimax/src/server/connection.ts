@@ -73,14 +73,6 @@ export class MiniMaxConnectionError extends Schema.TaggedError<MiniMaxConnection
 
 export interface MiniMaxConnection {
   readonly initialize: MiniMaxInitializeResult;
-  /**
-   * A JSON-RPC method of the app-server protocol itself, as opposed to the
-   * HTTP-shaped routes `call` and `stream` tunnel. Used for `account/read`.
-   */
-  readonly invoke: (
-    method: string,
-    params?: unknown,
-  ) => Effect.Effect<unknown, MiniMaxConnectionError>;
   readonly version: string;
   /** One tunneled HTTP call; the body is decoded JSON. */
   readonly call: <A>(
@@ -503,12 +495,6 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
 
   const connection: MiniMaxConnection = {
     initialize,
-    invoke: (method, params) =>
-      rpc
-        .request(method, params)
-        .pipe(
-          Effect.mapError((cause) => new MiniMaxConnectionError({ detail: cause.message, cause })),
-        ),
     version: initialize.serverInfo?.version ?? "unknown",
     call,
     events,

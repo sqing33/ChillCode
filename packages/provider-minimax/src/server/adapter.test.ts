@@ -86,7 +86,6 @@ const makeFakeConnection = (
       }
       return decoded;
     }),
-  invoke: () => Effect.void,
   events,
   stream: (request) => {
     calls.push({ method: request.method, path: request.path, body: request.body });
