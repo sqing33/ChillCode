@@ -67,6 +67,11 @@ const makeFakeConnection = (
   respond: (method: string, path: string) => unknown,
   calls: Array<RecordedCall>,
   events: Stream.Stream<MiniMaxEvent> = Stream.empty,
+  send: (request: {
+    readonly method: string;
+    readonly path: string;
+    readonly body?: unknown;
+  }) => Stream.Stream<Record<string, unknown>, MiniMaxConnectionError> = () => Stream.empty,
 ): MiniMaxConnection => ({
   initialize: { protocolVersion: 1 },
   version: "0.7.4",
@@ -84,7 +89,7 @@ const makeFakeConnection = (
   events,
   stream: (request) => {
     calls.push({ method: request.method, path: request.path, body: request.body });
-    return Stream.empty;
+    return send(request);
   },
   close: Effect.void,
 });
@@ -110,6 +115,11 @@ const openRuntime = Effect.fnUntraced(function* (
   options: {
     readonly events?: Stream.Stream<MiniMaxEvent>;
     readonly promptSuggestions?: boolean;
+    readonly send?: (request: {
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }) => Stream.Stream<Record<string, unknown>, MiniMaxConnectionError>;
   } = {},
 ) {
   const calls: Array<RecordedCall> = [];
@@ -118,7 +128,14 @@ const openRuntime = Effect.fnUntraced(function* (
     settings: SETTINGS,
     environment: {},
     makeConnection: (() =>
-      Effect.succeed(makeFakeConnection(respond, calls, options.events ?? Stream.empty))) as never,
+      Effect.succeed(
+        makeFakeConnection(
+          respond,
+          calls,
+          options.events ?? Stream.empty,
+          options.send ?? (() => Stream.empty),
+        ),
+      )) as never,
   });
   const runtime = yield* adapter.openSession({
     threadId: THREAD_ID,
@@ -306,6 +323,49 @@ describe("MiniMaxAdapterV2 model routing", () => {
         thinking: { effort: "low" },
         context_limit: 1000000,
       });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("MiniMaxAdapterV2 rejected sends", () => {
+  // `Stream.fromEffect` re-runs on every retry, so the attempts are the effect's,
+  // not the one `stream(...)` construction.
+  const refuseWith = (status: number, attempts: Array<number>) => () =>
+    Stream.fromEffect(
+      Effect.sync(() => attempts.push(status)).pipe(
+        Effect.andThen(
+          Effect.fail(new MiniMaxConnectionError({ detail: "conversation-unavailable", status })),
+        ),
+      ),
+    );
+
+  it.effect("settles the turn as failed when the app-server refuses the prompt", () =>
+    Effect.gen(function* () {
+      const attempts: Array<number> = [];
+      const { runtime, takeEvent } = yield* openRuntime(defaultResponses(), {
+        send: refuseWith(500, attempts),
+      });
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const terminal = yield* takeEvent("turn.terminal");
+      expect(terminal.status).toBe("failed");
+      expect(terminal.failure?.message).toContain("conversation-unavailable");
+      expect(attempts).toHaveLength(1);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  // Real time: the 503 retry sleeps, and `it.live` runs that clock.
+  it.live("retries the 503 a starting runtime answers, then reports the failure", () =>
+    Effect.gen(function* () {
+      const attempts: Array<number> = [];
+      const { runtime, takeEvent } = yield* openRuntime(defaultResponses(), {
+        send: refuseWith(503, attempts),
+      });
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const terminal = yield* takeEvent("turn.terminal");
+      expect(terminal.status).toBe("failed");
+      expect(attempts).toHaveLength(4);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });

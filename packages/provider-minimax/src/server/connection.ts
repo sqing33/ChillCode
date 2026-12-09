@@ -401,9 +401,38 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
         // Each SSE line is decoded on its own so a partial line at a chunk
         // boundary is held until its terminator arrives.
         let emitted = 0;
+        /**
+         * A rejected request carries no `data:` line, and an open SSE queue never
+         * ends, so the status has to be read off the frames themselves. Without
+         * this a 503 is indistinguishable from a stream that has not spoken yet.
+         */
+        const rejectionOf = (frame: MiniMaxResponseFrame): MiniMaxConnectionError | undefined => {
+          const entry = inflight.get(id);
+          const status = entry?.status;
+          if (frame.type === "stream-error") {
+            return new MiniMaxConnectionError({
+              detail: `The MiniMax app-server failed ${request.method} ${url}.`,
+              ...(status === undefined ? {} : { status }),
+              cause: frame.error,
+            });
+          }
+          if (
+            frame.type === "stream-done" &&
+            status !== undefined &&
+            (status < 200 || status >= 300)
+          ) {
+            return new MiniMaxConnectionError({
+              detail: `MiniMax request ${request.method} ${url} failed: ${(entry?.body ?? "").slice(0, 400)}`,
+              status,
+            });
+          }
+          return undefined;
+        };
         return Stream.fromQueue(queue).pipe(
-          Stream.mapEffect(() =>
-            Effect.sync(() => {
+          Stream.mapEffect((frame) =>
+            Effect.gen(function* () {
+              const rejection = rejectionOf(frame);
+              if (rejection !== undefined) return yield* rejection;
               const entry = inflight.get(id);
               const body = entry?.body ?? "";
               const lines = body.split("\n").filter((line) => line.trim().startsWith("data:"));

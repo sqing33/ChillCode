@@ -6,6 +6,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -62,7 +63,11 @@ import {
 
 import { MiniMaxSettings } from "../settings.ts";
 import type { MiniMaxChannelSetupError } from "./channels.ts";
-import { makeMiniMaxConnection, type MiniMaxConnection } from "./connection.ts";
+import {
+  makeMiniMaxConnection,
+  type MiniMaxConnection,
+  type MiniMaxConnectionError,
+} from "./connection.ts";
 import {
   asRecord,
   asString,
@@ -331,6 +336,14 @@ const MINIMAX_CHILD_MESSAGE_LIMIT = 200;
 const MINIMAX_SUBAGENT_SESSION_KIND = "task";
 /** A child's row in the parent thread takes an ordinal no turn row can reach. */
 const MINIMAX_SUBAGENT_ORDINAL_BASE = 1_000_000;
+
+/**
+ * `POST /session/:id/message` answers 503 until the app-server's runtime
+ * Conversation is up, which is a moment after the handshake. A rejected send
+ * never started a turn, so re-sending the prompt is safe.
+ */
+const MINIMAX_SEND_RETRY_SCHEDULE = Schedule.exponential("250 millis");
+const MINIMAX_SEND_RETRY_TIMES = 3;
 
 /** The turn a child was found under: its rows name the parent's thread, run and turn. */
 interface MiniMaxSubagentOwner {
@@ -1120,6 +1133,26 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         }
       });
 
+      /**
+       * A prompt the app-server refused never starts a turn, so nothing arrives on
+       * the lifecycle stream to settle it. Without this the run reads as running
+       * forever.
+       */
+      const settleRejectedSend = Effect.fnUntraced(function* (
+        turn: ActiveTurn | undefined,
+        cause: MiniMaxConnectionError | ProviderAdapter.ProviderAdapterProtocolError,
+      ) {
+        if (turn === undefined) return;
+        yield* settleTurn(
+          turn,
+          "cancelled",
+          makeProviderFailure({
+            message: cause.message,
+            class: "provider_error",
+          }),
+        );
+      });
+
       /** MiniMax's pending permissions are polled; each id is shown once. */
       const pollPermissions = Effect.fnUntraced(function* (turn: ActiveTurn) {
         const result = yield* connection
@@ -1650,7 +1683,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           startedAt: at,
           completedAt: null,
         };
-        active = {
+        const turn: ActiveTurn = {
           input: args,
           providerTurn,
           nativeSessionId,
@@ -1664,6 +1697,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           minimaxTurnId: undefined,
           usage: emptyMiniMaxUsageAccumulator(),
         };
+        active = turn;
         yield* emit({
           type: "provider_turn.updated",
           driver: MINIMAX_PROVIDER,
@@ -1685,6 +1719,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         const modelRoute = minimaxModelRoute(args.modelSelection, channelModels);
         const streamId = `${nativeSessionId}:${args.runId}`;
         promptStreams.add(streamId);
+        // A retry may only repeat a send that produced nothing: once a frame has
+        // been projected, the prompt already ran and re-sending would duplicate it.
+        let framesSeen = 0;
         yield* Effect.forkIn(
           connection
             .stream({
@@ -1704,11 +1741,25 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
               },
             })
             .pipe(
+              Stream.tap(() => Effect.sync(() => (framesSeen += 1))),
               Stream.runForEach(handleFrame),
+              // The app-server's runtime answers 503 for a moment after the
+              // handshake, before the session's Conversation exists.
+              Effect.retry({
+                schedule: MINIMAX_SEND_RETRY_SCHEDULE,
+                times: MINIMAX_SEND_RETRY_TIMES,
+                while: (
+                  error: MiniMaxConnectionError | ProviderAdapter.ProviderAdapterProtocolError,
+                ) =>
+                  framesSeen === 0 &&
+                  error._tag === "MiniMaxConnectionError" &&
+                  error.status === 503,
+              }),
               Effect.ensuring(Effect.sync(() => promptStreams.delete(streamId))),
               // A stream that ends without a terminal frame leaves the turn to
-              // the lifecycle stream, which settles it.
-              Effect.ignore,
+              // the lifecycle stream, which settles it. A send that failed never
+              // reached that stream, so it settles the turn here.
+              Effect.catch((cause) => settleRejectedSend(turn, cause)),
             ),
           scope,
         );
