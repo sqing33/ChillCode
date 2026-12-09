@@ -73,6 +73,14 @@ export class MiniMaxConnectionError extends Schema.TaggedError<MiniMaxConnection
 
 export interface MiniMaxConnection {
   readonly initialize: MiniMaxInitializeResult;
+  /**
+   * A JSON-RPC method of the app-server protocol itself, as opposed to the
+   * HTTP-shaped routes `call` and `stream` tunnel. Used for `account/read`.
+   */
+  readonly invoke: (
+    method: string,
+    params?: unknown,
+  ) => Effect.Effect<unknown, MiniMaxConnectionError>;
   readonly version: string;
   /** One tunneled HTTP call; the body is decoded JSON. */
   readonly call: <A>(
@@ -104,8 +112,6 @@ export interface MakeMiniMaxConnectionInput {
   readonly cwd: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly region: "cn" | "global";
-  /** Omitted keeps the app-server's own default (`remote-oauth`). */
-  readonly authMode?: "remote-oauth" | "desktop" | undefined;
   readonly workspace?: string | undefined;
   /**
    * The data directory the app-server reads its config and sessions from. T3
@@ -152,8 +158,10 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     });
 
   const makeWire = input.makeWire ?? makeStdioJsonRpc;
-  // Both flags are only forwarded when set: the app-server rejects an empty
-  // `--auth-mode`, and `--region` without a value would fall back to its own.
+  // `--region` is always forwarded; `--auth-mode` never is: the only mode this
+  // transport can drive is the app-server's own default, `remote-oauth`. Its
+  // `desktop` mode expects the Desktop app to push `runtime/authContext` over the
+  // tunnel, and an app-server waiting for that answers every send with 503.
   const args = [
     "app-server",
     "--stdio",
@@ -161,7 +169,6 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     ...(input.dataDir === undefined ? [] : ["--data-dir", input.dataDir]),
     "--region",
     input.region,
-    ...(input.authMode === undefined ? [] : ["--auth-mode", input.authMode]),
   ];
   const spawnCommand = yield* resolveMiniMaxSpawnCommand(input.binaryPath, args, {
     env: input.environment,
@@ -496,6 +503,12 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
 
   const connection: MiniMaxConnection = {
     initialize,
+    invoke: (method, params) =>
+      rpc
+        .request(method, params)
+        .pipe(
+          Effect.mapError((cause) => new MiniMaxConnectionError({ detail: cause.message, cause })),
+        ),
     version: initialize.serverInfo?.version ?? "unknown",
     call,
     events,

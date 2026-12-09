@@ -135,7 +135,9 @@ export const MiniMaxProviderCapabilitiesV2 = {
   threads: {
     canCreateEmptyThread: true,
     canReadThreadSnapshot: true,
-    canRollbackThread: false,
+    // MiniMax cannot truncate a session, so a rollback opens a fresh native
+    // session and the kept turns replay into it as a handoff.
+    canRollbackThread: true,
     canForkThread: true,
     canForkFromTurn: false,
     canForkFromSubagentThread: false,
@@ -477,7 +479,6 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         cwd,
         environment,
         region: options.settings.region,
-        authMode: options.settings.authMode,
         workspace: cwd,
         ...(dataDir === undefined ? {} : { dataDir }),
       }).pipe(
@@ -1507,7 +1508,6 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           cwd,
           environment: options.environment,
           region: options.settings.region,
-          authMode: options.settings.authMode,
           workspace: cwd,
         }).pipe(
           Effect.mapError((cause) =>
@@ -1552,6 +1552,22 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         }).pipe(Effect.ignore),
       );
 
+      // `agents[0]` is only the right answer by luck: the app-server may list
+      // several agents, and a session created under the wrong one runs in that
+      // agent's context. The orchestrator is the one T3 talks to.
+      const orchestratorAgentName = Effect.fnUntraced(function* () {
+        const listed = yield* connection
+          .call((value) => Option.getOrUndefined(decodeMiniMaxAgents(value)), {
+            method: "GET",
+            path: "/agent",
+          })
+          .pipe(Effect.orElseSucceed(() => ({ agents: [] })));
+        return (
+          listed.agents.find((agent) => agent.agent_role === "orchestrator")?.name ??
+          listed.agents[0]?.name
+        );
+      });
+
       const openSession = Effect.fnUntraced(function* (
         args: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
       ) {
@@ -1566,22 +1582,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             ? undefined
             : agentBySession.get(nativeSessionId)) ??
           agentByThread.get(args.threadId) ??
-          // `agents[0]` is only the right answer by luck: the app-server may list
-          // several agents, and a session created under the wrong one runs in that
-          // agent's context. The orchestrator is the one T3 talks to.
-          (yield* connection
-            .call((value) => Option.getOrUndefined(decodeMiniMaxAgents(value)), {
-              method: "GET",
-              path: "/agent",
-            })
-            .pipe(
-              Effect.map(
-                (result) =>
-                  result.agents.find((agent) => agent.agent_role === "orchestrator")?.name ??
-                  result.agents[0]?.name,
-              ),
-              Effect.orElseSucceed(() => undefined),
-            )) ??
+          (yield* orchestratorAgentName()) ??
           DEFAULT_MINIMAX_AGENT;
         const resolvedSessionId =
           nativeSessionId === null || nativeSessionId === undefined
@@ -2074,14 +2075,56 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                 }),
             ),
           ),
+        // oxlint-disable-next-line t3code/prefer-effect-fn -- inline runtime field, not a reusable function
         rollbackThread: (args) =>
-          Effect.fail(
-            new ProviderAdapter.ProviderAdapterRollbackThreadError({
-              driver: MINIMAX_PROVIDER,
-              providerThreadId: args.providerThread.id,
-              checkpointId: args.target.checkpointId,
-              cause: "MiniMax Code conversation rollback is not wired in T3 Code yet.",
-            }),
+          Effect.gen(function* () {
+            if (active !== undefined) {
+              return yield* protocolError(
+                `MiniMax Code cannot roll back thread ${args.providerThread.id} while a turn is running`,
+              );
+            }
+            // MiniMax has no way to truncate a session, so the rollback opens a
+            // fresh one; the turns that survive replay into it as a handoff.
+            const agentName = (yield* orchestratorAgentName()) ?? DEFAULT_MINIMAX_AGENT;
+            const nativeSessionId = yield* connection
+              .call((value) => asString(asRecord(value)?.["session_id"]), {
+                method: "POST",
+                path: `/agent/${agentName}/session`,
+                body: { workspace_dir: cwd },
+              })
+              .pipe(
+                Effect.mapError((cause) =>
+                  protocolError("MiniMax Code could not open the rolled-back session", cause),
+                ),
+              );
+            if (nativeSessionId === undefined) {
+              return yield* protocolError("MiniMax Code returned no session id");
+            }
+            agentBySession.set(nativeSessionId, agentName);
+            knownSessions.add(nativeSessionId);
+            const at = yield* DateTime.now;
+            return {
+              providerThread: {
+                ...args.providerThread,
+                nativeThreadRef: minimaxNativeRef(nativeSessionId),
+                nativeConversationHeadRef: null,
+                status: "idle" as const,
+                updatedAt: at,
+              },
+              messages: [],
+              runtimeRequests: [...pending.values()].map((entry) => entry.request),
+            };
+          }).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterRollbackThreadError({
+                  driver: MINIMAX_PROVIDER,
+                  providerThreadId: args.providerThread.id,
+                  checkpointId: args.target.checkpointId,
+                  cause,
+                }),
+            ),
           ),
         // oxlint-disable-next-line t3code/prefer-effect-fn -- inline runtime field, not a reusable function
         forkThread: (args) =>

@@ -158,12 +158,16 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
       if (plan.dataDir === undefined || providers.length === 0) {
         return { dataDir: plan.dataDir };
       }
-      const copyFrom = plan.copyDefaultConfig
-        ? path.join(homeDirectory, ".minimax", "config.yaml")
+      const desktopDataDir = plan.copyDefaultConfig
+        ? path.join(homeDirectory, ".minimax")
         : undefined;
       yield* prepareMiniMaxDataDir({
         dataDir: plan.dataDir,
-        copyFrom,
+        copyFrom:
+          desktopDataDir === undefined ? undefined : path.join(desktopDataDir, "config.yaml"),
+        // The app-server signs in from the directory it runs with, so a directory
+        // T3 owns shares the desktop app's store instead of starting logged out.
+        shareAuthFrom: desktopDataDir === undefined ? undefined : path.join(desktopDataDir, "auth"),
         providers,
         fileSystem,
         path,

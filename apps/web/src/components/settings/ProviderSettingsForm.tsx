@@ -218,11 +218,8 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Path to the Pi coding agent binary.", msg("Path to the Pi coding agent binary.")],
   ["MINIMAX_DATA_DIR path", msg("MINIMAX_DATA_DIR path")],
   ["Account region", msg("Account region")],
-  ["Sign-in mode", msg("Sign-in mode")],
   ["China (agent.minimax.cn)", msg("China (agent.minimax.cn)")],
   ["Global (agent.minimax.io)", msg("Global (agent.minimax.io)")],
-  ["Default (remote-oauth)", msg("Default (remote-oauth)")],
-  ["Desktop", msg("Desktop")],
   [
     "Path to the mcode binary. The CLI and MiniMax Code Desktop share ~/.minimax; T3 Code shares it too unless this instance uses channel models.",
     msg(

@@ -165,11 +165,9 @@ describe("MiniMax Code settings text", () => {
       { key: "binaryPath", label: "OK", description: "OK" },
       { key: "homePath", label: "OK", description: "OK" },
       { key: "region", label: "OK", description: "OK" },
-      { key: "authMode", label: "OK", description: "OK" },
     ]);
     const optionsFor = (key: string) =>
       fields.find((field) => field.key === key)?.options?.map((option) => option.label);
     expect(optionsFor("region")).toEqual(["OK", "OK"]);
-    expect(optionsFor("authMode")).toEqual(["OK", "OK"]);
   });
 });

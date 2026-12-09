@@ -248,13 +248,14 @@ export const minimaxDataDirPlan = (input: {
 };
 
 /**
- * Write the channel providers into the data directory's `config.yaml`, copying
- * the desktop app's config first when this is T3's own directory. The file is
- * replaced atomically because two sessions of one instance can prepare at once.
+ * Write the channel providers into `config.yaml` and link the desktop app's
+ * `auth` store: the app-server signs in from the directory it runs with, so a
+ * T3-owned directory without that link starts logged out.
  */
 export const prepareMiniMaxDataDir = Effect.fn("MiniMax.prepareDataDir")(function* (input: {
   readonly dataDir: string;
   readonly copyFrom: string | undefined;
+  readonly shareAuthFrom: string | undefined;
   readonly providers: ReadonlyArray<MiniMaxChannelProvider>;
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
@@ -273,5 +274,47 @@ export const prepareMiniMaxDataDir = Effect.fn("MiniMax.prepareDataDir")(functio
   const temporaryPath = `${configPath}.${temporaryConfigWrite++}.tmp`;
   yield* input.fileSystem.writeFileString(temporaryPath, stringifyYaml(config));
   yield* input.fileSystem.rename(temporaryPath, configPath);
+  yield* shareDesktopAuthStore(input);
   return configPath;
+});
+
+/** Where the app-server keeps a signed-in record inside its `auth` directory. */
+const AUTH_STORE_PATHS = ["prod", "staging"].flatMap((buildEnv) =>
+  ["cn", "global"].map((region) => [buildEnv, region, "mcode-public", "auth-state.json"] as const),
+);
+
+/**
+ * Replace an `auth` directory that holds no sign-in record with a link to the
+ * desktop app's store. A store that already has one is left alone: it is either
+ * the desktop's own directory or a chain T3 itself refreshes.
+ */
+const shareDesktopAuthStore = Effect.fnUntraced(function* (input: {
+  readonly dataDir: string;
+  readonly shareAuthFrom: string | undefined;
+  readonly fileSystem: FileSystem.FileSystem;
+  readonly path: Path.Path;
+}) {
+  if (input.shareAuthFrom === undefined) return;
+  const present = yield* input.fileSystem
+    .exists(input.shareAuthFrom)
+    .pipe(Effect.orElseSucceed(() => false));
+  if (!present) return;
+  const linkPath = input.path.join(input.dataDir, "auth");
+  const linkExists = yield* input.fileSystem
+    .exists(linkPath)
+    .pipe(Effect.orElseSucceed(() => true));
+  if (linkExists) {
+    const signedIn = yield* Effect.forEach(AUTH_STORE_PATHS, (segments) =>
+      input.fileSystem
+        .exists(input.path.join(linkPath, ...segments))
+        .pipe(Effect.orElseSucceed(() => false)),
+    ).pipe(Effect.map((found) => found.some(Boolean)));
+    if (signedIn) return;
+    yield* input.fileSystem
+      .remove(linkPath, { recursive: true, force: true })
+      .pipe(Effect.orElseSucceed(() => undefined));
+  }
+  yield* input.fileSystem
+    .symlink(input.shareAuthFrom, linkPath)
+    .pipe(Effect.orElseSucceed(() => undefined));
 });

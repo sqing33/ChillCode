@@ -86,6 +86,7 @@ const makeFakeConnection = (
       }
       return decoded;
     }),
+  invoke: () => Effect.void,
   events,
   stream: (request) => {
     calls.push({ method: request.method, path: request.path, body: request.body });
@@ -267,6 +268,41 @@ describe("MiniMaxAdapterV2 session creation", () => {
       const body = create?.body as Record<string, unknown> | undefined;
       expect(body).toEqual({ workspace_dir: PROJECT_CWD });
       expect(body?.["workspace"]).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  // MiniMax cannot truncate a session, so a rollback replaces it and the kept
+  // turns replay into the replacement as a handoff.
+  it.effect("rolls back into a fresh native session", () =>
+    Effect.gen(function* () {
+      const { runtime, calls } = yield* openRuntime(
+        defaultResponses({ "POST /agent/mavis/session": { session_id: "native-session-2" } }),
+      );
+      const providerThread = yield* ensureThread(runtime);
+      const snapshot = yield* runtime.rollbackThread({
+        providerThread,
+        target: {
+          type: "provider_turn",
+          providerTurn: {
+            id: "provider-turn:rollback" as never,
+            providerThreadId: providerThread.id,
+            nodeId: NodeId.make("node:minimax:rollback"),
+            runAttemptId: null,
+            nativeTurnRef: null,
+            ordinal: 1,
+            status: "completed",
+            startedAt: yield* DateTime.now,
+            completedAt: null,
+          },
+          checkpointId: "checkpoint:rollback" as never,
+          appRunOrdinal: 1,
+        },
+        providerThreadTurns: [],
+      });
+      expect(snapshot.providerThread.nativeThreadRef?.nativeId).toBe("native-session-2");
+      expect(snapshot.providerThread.status).toBe("idle");
+      expect(snapshot.messages).toEqual([]);
+      expect(callFor(calls, "POST", "/agent/mavis/session")).toBeDefined();
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
