@@ -89,6 +89,26 @@ export function assertPiSimpleOutput(
   assertPiSettledTokenUsage(result, transcript);
   const [turn] = projection.providerTurns;
 
+  // Pi reports usage per assistant message, so the turn's totals are their sum.
+  const messageUsages = transcript.entries.flatMap((entry) =>
+    entry.type === "emit_inbound" &&
+    field(entry.frame, "type") === "message_end" &&
+    field(field(entry.frame, "message"), "role") === "assistant"
+      ? [field(field(entry.frame, "message"), "usage")]
+      : [],
+  );
+  const sum = (key: string) =>
+    messageUsages.reduce((total, usage) => total + Number(field(usage, key) ?? 0), 0);
+  assert.deepInclude(turn?.turnTokenUsage, {
+    usageStatus: "complete",
+    inputTokens: sum("input") + sum("cacheRead") + sum("cacheWrite"),
+    cachedInputTokens: sum("cacheRead"),
+    cacheCreationTokens: sum("cacheWrite"),
+    outputTokens: sum("output"),
+    reasoningTokens: sum("reasoning"),
+  });
+  assert.isDefined(turn?.turnTokenUsage?.timing, "a streamed turn reports generation timing");
+
   // Pi streams cumulative usage, initially zeros until the provider reports.
   const streamedTotals = transcript.entries.flatMap((entry) =>
     entry.type === "emit_inbound" && field(entry.frame, "type") === "message_update"

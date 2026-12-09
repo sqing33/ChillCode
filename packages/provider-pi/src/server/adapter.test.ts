@@ -4569,6 +4569,59 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect("sums the turn's assistant messages into turnTokenUsage with generation timing", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      fake.queueState({
+        sessionFile: FAKE_SESSION_FILE,
+        model: { provider: "anthropic", id: "large", contextWindow: 1_000_000 },
+      });
+      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      fake.queueStats({
+        tokens: { input: 14, cacheRead: 300, cacheWrite: 10, output: 60, total: 384 },
+        contextUsage: { tokens: 384, contextWindow: 1_000_000 },
+      });
+      yield* fake.emit({ type: "response", command: "prompt", success: true });
+      yield* fake.emit({ type: "agent_start" });
+      for (const usage of [
+        { input: 6, cacheRead: 100, cacheWrite: 10, output: 40, reasoning: 7 },
+        { input: 8, cacheRead: 200, cacheWrite: 0, output: 20 },
+      ]) {
+        yield* fake.emit({ type: "message_start", message: { role: "assistant" } });
+        yield* fake.emit({
+          type: "message_end",
+          message: { role: "assistant", content: [], usage, stopReason: "stop" },
+        });
+      }
+      yield* fake.emit({ type: "agent_settled" });
+      const completed = yield* takeEvent(
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+      );
+      const turnTokenUsage =
+        completed.type === "provider_turn.updated"
+          ? completed.providerTurn.turnTokenUsage
+          : undefined;
+      assert.deepInclude(turnTokenUsage, {
+        usageStatus: "complete",
+        inputTokens: 6 + 100 + 10 + 8 + 200,
+        cachedInputTokens: 300,
+        cacheCreationTokens: 10,
+        outputTokens: 60,
+        reasoningTokens: 7,
+      });
+      assert.isDefined(turnTokenUsage?.timing?.firstTokenMs);
+      assert.isDefined(turnTokenUsage?.timing?.generationMs);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect.each(["turn window", "full tree"] as const)(
     "finishes a turn whose %s has a parentId cycle",
     (cycleIn) =>

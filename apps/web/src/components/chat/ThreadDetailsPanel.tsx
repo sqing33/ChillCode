@@ -329,7 +329,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
 
               {visible.usage ? <ThreadDetailsUsage {...props.usage} /> : null}
 
-              {visible.context && props.usage.contextWindow ? (
+              {visible.context && (props.usage.contextWindow !== null || props.usage.totals) ? (
                 <ThreadDetailsContext
                   usage={props.usage.contextWindow}
                   totals={props.usage.totals}

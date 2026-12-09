@@ -25,6 +25,7 @@ import {
   type ProviderInstanceId,
   type MessageId,
   type OrchestrationV2ProviderTurnTokenUsage,
+  type TurnTokenUsage,
 } from "@t3tools/contracts";
 import { PiSettings, resolvePiCommand } from "../settings.ts";
 import * as Cause from "effect/Cause";
@@ -365,6 +366,18 @@ type PiMessageTokenUsage = Pick<
   "inputTokens" | "cachedInputTokens" | "outputTokens"
 >;
 
+/** Sums every assistant message Pi reported inside one turn, which is what the details panel reads. */
+interface PiTurnUsageTotals {
+  inputTokens: number | undefined;
+  cachedInputTokens: number | undefined;
+  cacheCreationTokens: number | undefined;
+  outputTokens: number | undefined;
+  reasoningTokens: number | undefined;
+  sawUsage: boolean;
+  /** A message without input or output makes the sum a lower bound, so the turn reads as partial. */
+  complete: boolean;
+}
+
 interface ActivePiTurn {
   readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
@@ -384,6 +397,9 @@ interface ActivePiTurn {
   latestCompactionAfterTokens: number | null;
   lastLiveUsedTokens: number | null;
   lastMessageUsage: PiMessageTokenUsage | undefined;
+  readonly turnUsageTotals: PiTurnUsageTotals;
+  /** First model output this turn streamed, so speed skips the wait for it. */
+  firstOutputAt: DateTime.Utc | undefined;
   settleProbeGeneration: number;
   /** An extension may start compaction immediately after Pi emits agent_settled. */
   settleWhenIdle: boolean;
@@ -2100,6 +2116,54 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         const treeRefs =
           turn.stopTreeRefs !== undefined ? turn.stopTreeRefs : yield* captureTurnTreeRefs();
         const tokenUsage = readUsage ? yield* readTokenUsage(turn, completedAt) : undefined;
+        // The details panel's input / cache / output / speed rows read `turnTokenUsage`, summed
+        // from the turn's messages; only the context row reads the session's `tokenUsage`.
+        const totals = turn.turnUsageTotals;
+        const firstTokenMs =
+          turn.firstOutputAt === undefined
+            ? undefined
+            : Math.max(
+                0,
+                DateTime.toEpochMillis(turn.firstOutputAt) - DateTime.toEpochMillis(turn.startedAt),
+              );
+        const generationMs =
+          turn.firstOutputAt === undefined
+            ? undefined
+            : Math.max(
+                0,
+                DateTime.toEpochMillis(completedAt) - DateTime.toEpochMillis(turn.firstOutputAt),
+              );
+        const totalFields = {
+          usageScope: "main_agent",
+          hasSubagents: false,
+          ...(totals.cachedInputTokens === undefined
+            ? {}
+            : { cachedInputTokens: totals.cachedInputTokens }),
+          ...(totals.cacheCreationTokens === undefined
+            ? {}
+            : { cacheCreationTokens: totals.cacheCreationTokens }),
+          ...(totals.reasoningTokens === undefined
+            ? {}
+            : { reasoningTokens: totals.reasoningTokens }),
+          ...(firstTokenMs === undefined || generationMs === undefined
+            ? {}
+            : { timing: { firstTokenMs, generationMs } }),
+        } as const;
+        const turnTokenUsage: TurnTokenUsage | undefined = !totals.sawUsage
+          ? undefined
+          : totals.complete && totals.inputTokens !== undefined && totals.outputTokens !== undefined
+            ? {
+                ...totalFields,
+                usageStatus: "complete",
+                inputTokens: totals.inputTokens,
+                outputTokens: totals.outputTokens,
+              }
+            : {
+                ...totalFields,
+                usageStatus: "partial",
+                ...(totals.inputTokens === undefined ? {} : { inputTokens: totals.inputTokens }),
+                ...(totals.outputTokens === undefined ? {} : { outputTokens: totals.outputTokens }),
+              };
         const failure = interrupted ? null : (turn.rejectedPromptFailure ?? turn.failure);
         yield* emit({
           type: "provider_turn.updated",
@@ -2116,6 +2180,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             status: interrupted ? "interrupted" : failure !== null ? "failed" : "completed",
             completedAt,
             ...(tokenUsage === undefined ? {} : { tokenUsage }),
+            ...(turnTokenUsage === undefined ? {} : { turnTokenUsage }),
             ...(turn.reportedModel === undefined ? {} : { model: turn.reportedModel }),
           },
         });
@@ -2339,6 +2404,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             if (turn !== null && role === "assistant") {
               turn.sawAgentActivity = true;
               turn.messageOrdinal += 1;
+              // The assistant message opens with its first output, which starts the generation clock.
+              turn.firstOutputAt ??= yield* DateTime.now;
             }
             const readSteer = role === "user" ? turn?.unreadSteers.shift() : undefined;
             if (turn !== null && readSteer !== undefined) {
@@ -2394,6 +2461,37 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             if (turn === null) return;
             const message = event["message"];
             if (recordString(message, "role") !== "assistant") return;
+            // Each message carries only its own counters, so the turn's totals are their sum.
+            const usage = recordField(message, "usage");
+            const uncachedInputTokens = nonNegativeInteger(usage, "input");
+            const cachedInputTokens = nonNegativeInteger(usage, "cacheRead");
+            const cacheCreationTokens = nonNegativeInteger(usage, "cacheWrite");
+            const outputTokens = nonNegativeInteger(usage, "output");
+            const reasoningTokens = nonNegativeInteger(usage, "reasoning");
+            const inputTokens =
+              uncachedInputTokens === undefined &&
+              cachedInputTokens === undefined &&
+              cacheCreationTokens === undefined
+                ? undefined
+                : (uncachedInputTokens ?? 0) +
+                  (cachedInputTokens ?? 0) +
+                  (cacheCreationTokens ?? 0);
+            if (inputTokens !== undefined || outputTokens !== undefined) {
+              const totals = turn.turnUsageTotals;
+              totals.sawUsage = true;
+              if (inputTokens === undefined || outputTokens === undefined) totals.complete = false;
+              if (inputTokens !== undefined)
+                totals.inputTokens = (totals.inputTokens ?? 0) + inputTokens;
+              if (cachedInputTokens !== undefined)
+                totals.cachedInputTokens = (totals.cachedInputTokens ?? 0) + cachedInputTokens;
+              if (cacheCreationTokens !== undefined)
+                totals.cacheCreationTokens =
+                  (totals.cacheCreationTokens ?? 0) + cacheCreationTokens;
+              if (outputTokens !== undefined)
+                totals.outputTokens = (totals.outputTokens ?? 0) + outputTokens;
+              if (reasoningTokens !== undefined)
+                totals.reasoningTokens = (totals.reasoningTokens ?? 0) + reasoningTokens;
+            }
             yield* completeOpenStreamItems(turn);
             const reportedProvider = recordString(message, "provider");
             const reportedModelId = recordString(message, "model");
@@ -3580,6 +3678,16 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               latestCompactionAfterTokens: null,
               lastLiveUsedTokens: null,
               lastMessageUsage: undefined,
+              turnUsageTotals: {
+                inputTokens: undefined,
+                cachedInputTokens: undefined,
+                cacheCreationTokens: undefined,
+                outputTokens: undefined,
+                reasoningTokens: undefined,
+                sawUsage: false,
+                complete: true,
+              },
+              firstOutputAt: undefined,
               settleProbeGeneration: 0,
               settleWhenIdle: false,
               compactionCancelled: false,

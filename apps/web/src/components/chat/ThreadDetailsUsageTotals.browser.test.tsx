@@ -133,3 +133,19 @@ it("shows no speed when the provider reported no generation timing", async () =>
   )!;
   expect(cells(speedRow).at(-1)!.textContent).toBe("—");
 });
+
+it("shows the totals without a context row when the provider reports no context window", async () => {
+  await using screen = await render(
+    <div className="w-[280px]">
+      <ThreadDetailsContext usage={null} totals={totals} />
+    </div>,
+    { router: false },
+  );
+
+  const labels = [...screen.container.querySelectorAll<HTMLElement>("[aria-label]")].map(
+    (row) => row.getAttribute("aria-label")?.split(":")[0],
+  );
+  expect(labels).not.toContain("Context");
+  expect(labels).toContain("Input");
+  expect(labels).toContain("Output");
+});
