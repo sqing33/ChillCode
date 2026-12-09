@@ -389,6 +389,31 @@ describe("MiniMaxAdapterV2 rejected sends", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  // The official models resolve their bearer from the Desktop app's profile, so
+  // an instance with its own data directory gets this instead of a bare
+  // resolver message.
+  it.effect("explains a managed sign-in the profile does not have", () =>
+    Effect.gen(function* () {
+      const { runtime, takeEvent } = yield* openRuntime(defaultResponses(), {
+        send: () =>
+          Stream.make({
+            type: "session_status",
+            session_status: {
+              type: "error",
+              message:
+                'LocalModelResolver: managed OAuth bearer is not synced for provider "minimax".',
+            },
+          }),
+      });
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const terminal = yield* takeEvent("turn.terminal");
+      expect(terminal.status).toBe("failed");
+      expect(terminal.failure?.message).toContain("mcode login");
+      expect(terminal.failure?.message).not.toContain("LocalModelResolver");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   // Real time: the 503 retry sleeps, and `it.live` runs that clock.
   it.live("retries the 503 a starting runtime answers, then reports the failure", () =>
     Effect.gen(function* () {

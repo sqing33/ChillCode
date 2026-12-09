@@ -289,7 +289,6 @@ describe("prepareMiniMaxDataDir", () => {
       yield* prepareMiniMaxDataDir({
         dataDir,
         copyFrom: source,
-        shareAuthFrom: undefined,
         providers: [provider],
         fileSystem,
         path,
@@ -303,33 +302,6 @@ describe("prepareMiniMaxDataDir", () => {
       expect(Object.keys(custom).sort()).toEqual(["mine", "t3-nas"]);
       // The source is only read, never written.
       expect(yield* fileSystem.readFileString(source)).toContain("mine");
-    }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeFileSystem.layer, NodePath.layer))),
-  );
-
-  // The app-server signs in from the directory it runs with, so a T3-owned one
-  // shares the desktop store instead of starting every send with a 503.
-  it.effect("links the desktop auth store into the directory it owns", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "minimax-auth-" });
-      const source = path.join(root, "desktop-config.yaml");
-      const authFrom = path.join(root, "desktop-auth");
-      const dataDir = path.join(root, "instance");
-      yield* fileSystem.makeDirectory(authFrom, { recursive: true });
-      yield* fileSystem.writeFileString(source, "custom_provider:\n  mine:\n    name: mine\n");
-
-      yield* prepareMiniMaxDataDir({
-        dataDir,
-        copyFrom: source,
-        shareAuthFrom: authFrom,
-        providers: [],
-        fileSystem,
-        path,
-      });
-
-      const linked = yield* fileSystem.readLink(path.join(dataDir, "auth"));
-      expect(path.resolve(dataDir, linked)).toBe(authFrom);
     }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeFileSystem.layer, NodePath.layer))),
   );
 });

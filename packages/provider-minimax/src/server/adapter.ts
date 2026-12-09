@@ -340,6 +340,23 @@ const MINIMAX_SUBAGENT_SESSION_KIND = "task";
 const MINIMAX_SUBAGENT_ORDINAL_BASE = 1_000_000;
 
 /**
+ * The official models resolve their bearer from the Desktop app's credential
+ * authority, which serves only the profile at `~/.minimax`. An instance with
+ * channel models runs its own data directory, whose turns answer this until that
+ * profile has a sign-in of its own.
+ */
+const MINIMAX_OFFICIAL_SIGN_IN_FAILURE =
+  /managed OAuth [Bb]earer is not synced|login required; no OAuth credentials/i;
+
+const miniMaxFailureMessage = (message: string, dataDir: string | undefined): string =>
+  MINIMAX_OFFICIAL_SIGN_IN_FAILURE.test(message)
+    ? "MiniMax's official models are not signed in for this profile" +
+      (dataDir === undefined ? " " : ` (${dataDir}) `) +
+      "- its sign-in belongs to the Desktop app's own profile. Sign this profile in with " +
+      `MINIMAX_DATA_DIR=${dataDir ?? "~/.minimax"} mcode login, or use a channel model for this turn.`
+    : message;
+
+/**
  * `POST /session/:id/message` answers 503 until the app-server's runtime
  * Conversation is up, which is a moment after the handshake. A rejected send
  * never started a turn, so re-sending the prompt is safe.
@@ -1148,7 +1165,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           turn,
           "cancelled",
           makeProviderFailure({
-            message: cause.message,
+            message: miniMaxFailureMessage(cause.message, dataDir),
             class: "provider_error",
           }),
         );
@@ -1393,7 +1410,10 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             turn,
             "cancelled",
             makeProviderFailure({
-              message: asString(status?.["message"]) ?? "MiniMax Code stopped this turn.",
+              message: miniMaxFailureMessage(
+                asString(status?.["message"]) ?? "MiniMax Code stopped this turn.",
+                dataDir,
+              ),
               class: "provider_error",
             }),
           );
