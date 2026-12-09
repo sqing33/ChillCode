@@ -131,6 +131,21 @@ export const VcsPullInput = Schema.Struct({
 });
 export type VcsPullInput = typeof VcsPullInput.Type;
 
+/**
+ * `fast-forward` refuses unless the base already contains the branch; `squash` lands one commit
+ * with the merged tree and no second parent.
+ */
+export const GitMergeBranchMethod = Schema.Literals(["merge", "squash", "fast-forward"]);
+export type GitMergeBranchMethod = typeof GitMergeBranchMethod.Type;
+
+export const GitMergeBranchInput = Schema.Struct({
+  cwd: TrimmedNonEmptyStringSchema,
+  method: Schema.optional(GitMergeBranchMethod),
+  /** Refuses the merge when the branch is no longer at this commit. */
+  expectedHeadSha: Schema.optional(TrimmedNonEmptyStringSchema),
+});
+export type GitMergeBranchInput = typeof GitMergeBranchInput.Type;
+
 export const GitRunStackedActionInput = Schema.Struct({
   actionId: TrimmedNonEmptyStringSchema,
   cwd: TrimmedNonEmptyStringSchema,
@@ -361,6 +376,21 @@ export const VcsPullResult = Schema.Struct({
   upstreamRef: GitRefName.pipe(Schema.NullOr),
 });
 export type VcsPullResult = typeof VcsPullResult.Type;
+
+export const GitMergeBranchResult = Schema.Struct({
+  status: Schema.Literals(["merged", "already_merged", "conflict"]),
+  baseBranch: GitRefName,
+  headBranch: GitRefName,
+  headSha: TrimmedNonEmptyStringSchema,
+  baseSha: TrimmedNonEmptyStringSchema,
+  /** Where the base points after a `merged`; absent when nothing moved. */
+  mergeSha: Schema.optional(TrimmedNonEmptyStringSchema),
+  /** The checkout that holds the base branch, when one does. */
+  baseWorktreePath: Schema.optional(TrimmedNonEmptyStringSchema),
+  /** Repository-relative paths; only for `conflict`, where nothing was changed. */
+  conflictedFiles: Schema.optional(Schema.Array(GitFilePath)),
+});
+export type GitMergeBranchResult = typeof GitMergeBranchResult.Type;
 
 // Git stderr can echo credentials from argv and remote URLs. Only a fixed
 // reason reaches the error and its diagnostic suffix; newer, unknown reasons

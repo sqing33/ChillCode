@@ -12030,3 +12030,208 @@ it.layer(layerTest)("branch change totals after a failed read", (it) => {
     }),
   );
 });
+
+describe("mergeBranchIntoBase", () => {
+  /** A repository whose `main` holds the base commit and `feature` a branch cut from it. */
+  const makeBranchRepo = Effect.fn("mergeBranchIntoBase.repo")(function* () {
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const repository = yield* makeTmpDir("git-merge-branch-");
+    yield* initRepoWithCommit(repository);
+    const mainBranch = (yield* git(repository, ["symbolic-ref", "--short", "HEAD"])).trim();
+    yield* git(repository, ["branch", "feature", mainBranch]);
+    return { driver, repository, mainBranch };
+  });
+
+  const commitOn = (cwd: string, file: string, contents: string, message: string) =>
+    Effect.gen(function* () {
+      yield* writeTextFile(cwd, file, contents);
+      yield* git(cwd, ["add", "."]);
+      yield* git(cwd, ["commit", "-m", message]);
+    });
+
+  it.effect("merges a clean branch into its base and leaves the branch untouched", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        // Both sides move, so the merge needs a real merge commit.
+        yield* commitOn(repository, "base.txt", "base\n", "base side");
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.baseBranch, mainBranch);
+        assert.equal(result.headBranch, "feature");
+        assert.equal(result.headSha, featureHead);
+        assert.equal(result.baseWorktreePath, NodeFS.realpathSync.native(repository));
+        // The base moved onto the merge commit, and the branch still points where it did.
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
+        assert.equal(yield* git(worktreePath, ["rev-parse", "HEAD"]), featureHead);
+        assert.equal((yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ").length, 2);
+        assert.isTrue((yield* git(repository, ["cat-file", "-e", `${result.mergeSha}:feature.txt`])) === "");
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("fast-forwards the base when only the branch moved", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "merged");
+        // No merge commit: the base simply lands on the branch's head.
+        assert.equal(result.mergeSha, featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), featureHead);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("squash lands one parent and leaves the branch's commits out of the base", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(repository, "base.txt", "base\n", "base side");
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath, method: "squash" });
+
+        assert.equal(result.status, "merged");
+        assert.notEqual(result.mergeSha, featureHead);
+        const parents = (yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ");
+        assert.equal(parents.length, 1);
+        assert.isFalse(parents.includes(featureHead));
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("reports a conflict and changes nothing", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(repository, "shared.txt", "base side\n", "base side");
+        yield* commitOn(worktreePath, "shared.txt", "feature side\n", "feature side");
+        const baseBefore = yield* git(repository, ["rev-parse", mainBranch]);
+        const featureBefore = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "conflict");
+        assert.deepStrictEqual(result.conflictedFiles, ["shared.txt"]);
+        // Nothing moved, and no merge is left in progress in either checkout.
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), baseBefore);
+        assert.equal(yield* git(worktreePath, ["rev-parse", "HEAD"]), featureBefore);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+        assert.isEmpty(yield* git(worktreePath, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("reports already_merged when the base contains the branch", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+        const baseAfter = yield* git(repository, ["rev-parse", "HEAD"]);
+
+        const again = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(again.status, "already_merged");
+        assert.isUndefined(again.mergeSha);
+        assert.equal(yield* git(repository, ["rev-parse", "HEAD"]), baseAfter);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("refuses when the branch moved since the merge was prepared", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const staleHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+        yield* commitOn(worktreePath, "more.txt", "more\n", "more");
+        const baseBefore = yield* git(repository, ["rev-parse", "HEAD"]);
+
+        const error = yield* Effect.flip(
+          driver.mergeBranchIntoBase({ cwd: worktreePath, expectedHeadSha: staleHead }),
+        );
+
+        assert.equal(error.operation, "GitVcsDriver.mergeBranchIntoBase");
+        assert.equal(yield* git(repository, ["rev-parse", "HEAD"]), baseBefore);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("refuses a fast-forward that both branches moved past", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(repository, "base.txt", "base\n", "base side");
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const baseBefore = yield* git(repository, ["rev-parse", "HEAD"]);
+
+        const error = yield* Effect.flip(
+          driver.mergeBranchIntoBase({ cwd: worktreePath, method: "fast-forward" }),
+        );
+
+        assert.equal(error.operation, "GitVcsDriver.mergeBranchIntoBase");
+        assert.equal(yield* git(repository, ["rev-parse", "HEAD"]), baseBefore);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("refuses when the base checkout holds uncommitted changes", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        yield* writeTextFile(repository, "README.md", "# edited\n");
+        const baseBefore = yield* git(repository, ["rev-parse", mainBranch]);
+
+        const error = yield* Effect.flip(driver.mergeBranchIntoBase({ cwd: worktreePath }));
+
+        // `merge --ff-only` would move the ref anyway and fold the edit into the branch's history.
+        assert.equal(error.operation, "GitVcsDriver.mergeBranchIntoBase.baseClean");
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), baseBefore);
+        assert.equal(yield* git(repository, ["status", "--porcelain"]), "M README.md");
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("refuses from a detached HEAD", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", "--detach", worktreePath, "feature"]);
+
+        const error = yield* Effect.flip(driver.mergeBranchIntoBase({ cwd: worktreePath }));
+
+        assert.equal(error.operation, "GitVcsDriver.mergeBranchIntoBase");
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+});

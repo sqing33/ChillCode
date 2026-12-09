@@ -37,6 +37,7 @@ export const VcsActionOperation = Schema.Literals([
   "refresh_status",
   "run_change_request",
   "pull",
+  "merge_branch",
   "switch_ref",
   "create_ref",
   "create_worktree",

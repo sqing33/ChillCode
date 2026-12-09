@@ -18,6 +18,8 @@ import {
   type GitPreparePullRequestThreadInput,
   type GitPreparePullRequestThreadResult,
   type GitPullRequestRefInput,
+  type GitMergeBranchInput,
+  type GitMergeBranchResult,
   type VcsPullResult,
   type VcsRemoveWorktreeInput,
   type GitResolvePullRequestResult,
@@ -140,6 +142,9 @@ export class GitWorkflowService extends Context.Service<
     readonly deleteLocalBranch: (
       input: GitVcsDriver.GitDeleteLocalBranchInput,
     ) => Effect.Effect<void, GitCommandError>;
+    readonly mergeBranchIntoBase: (
+      input: GitMergeBranchInput,
+    ) => Effect.Effect<GitMergeBranchResult, GitCommandError>;
     readonly createRef: (
       input: VcsCreateRefInput,
     ) => Effect.Effect<VcsCreateRefResult, GitCommandError>;
@@ -533,6 +538,13 @@ export const make = Effect.gen(function* () {
     deleteLocalBranch: Effect.fn("GitWorkflowService.deleteLocalBranch")(function (input) {
       return ensureGitCommand("GitWorkflowService.deleteLocalBranch", input.cwd).pipe(
         Effect.andThen(git.deleteLocalBranch(input)),
+      );
+    }),
+    mergeBranchIntoBase: Effect.fn("GitWorkflowService.mergeBranchIntoBase")(function (input) {
+      return ensureGitCommand("GitWorkflowService.mergeBranchIntoBase", input.cwd).pipe(
+        Effect.flatMap((handle) =>
+          withCheckoutLease(handle.repository.rootPath, git.mergeBranchIntoBase(input)),
+        ),
       );
     }),
     createRef: Effect.fn("GitWorkflowService.createRef")(function (input) {

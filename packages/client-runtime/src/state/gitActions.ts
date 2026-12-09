@@ -7,12 +7,12 @@ import { type ChangeRequestTerminology, sourceControlClients } from "../sourceCo
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-export type GitActionIconName = "commit" | "push" | "pr";
+export type GitActionIconName = "commit" | "push" | "pr" | "merge";
 
-export type GitDialogAction = "commit" | "push" | "create_pr";
+export type GitDialogAction = "commit" | "push" | "create_pr" | "merge";
 
 export interface GitActionMenuItem {
-  id: "commit" | "push" | "pr";
+  id: "commit" | "push" | "pr" | "merge";
   label: string;
   disabled: boolean;
   icon: GitActionIconName;
@@ -81,6 +81,11 @@ export function buildMenuItems(
     !isBehind &&
     (gitStatus.hasUpstream || canPushWithoutUpstream);
   const canOpenPr = !isBusy && hasOpenPr;
+  const hasDefaultBranchDelta = (gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) > 0;
+  // Merging needs committed work on a branch that is not the base itself, and a clean worktree:
+  // the merge lands on the base, so uncommitted edits here would be left behind.
+  const canMerge =
+    !isBusy && hasBranch && !gitStatus.isDefaultRef && !hasChanges && hasDefaultBranchDelta;
 
   return [
     {
@@ -115,6 +120,14 @@ export function buildMenuItems(
           kind: "open_dialog",
           dialogAction: "create_pr",
         },
+    {
+      id: "merge",
+      label: resolve(msg("Merge into base branch")),
+      disabled: !canMerge,
+      icon: "merge",
+      kind: "open_dialog",
+      dialogAction: "merge",
+    },
   ];
 }
 
@@ -327,6 +340,7 @@ export function getGitActionDisabledReason(
   const hasOpenPr = gitStatus.pr?.state === "open";
   const isAhead = gitStatus.aheadCount > 0;
   const isBehind = gitStatus.behindCount > 0;
+  const hasDefaultBranchDelta = (gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) > 0;
   const terminology = changeRequestTerminologyFor(gitStatus);
 
   if (item.id === "commit") {
@@ -353,6 +367,22 @@ export function getGitActionDisabledReason(
       return resolve(msg("No local commits to push."));
     }
     return resolve(msg("Push is currently unavailable."));
+  }
+
+  if (item.id === "merge") {
+    if (!hasBranch) {
+      return resolve(msg("Detached HEAD: checkout a branch before merging."));
+    }
+    if (gitStatus.isDefaultRef) {
+      return resolve(msg("This is the base branch. Merge from a branch cut from it."));
+    }
+    if (hasChanges) {
+      return resolve(msg("Commit or stash local changes before merging."));
+    }
+    if (!hasDefaultBranchDelta) {
+      return resolve(msg("Nothing to merge: the base branch already contains this branch."));
+    }
+    return resolve(msg("Merge is currently unavailable."));
   }
 
   if (hasOpenPr) {

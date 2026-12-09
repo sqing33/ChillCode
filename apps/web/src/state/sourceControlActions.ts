@@ -37,6 +37,7 @@ import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessT
 export type SourceControlActionKind =
   | "init"
   | "pull"
+  | "mergeBranch"
   | "publishRepository"
   | "runStackedAction"
   | "preparePullRequestThread";
@@ -67,6 +68,7 @@ interface SourceControlActionState<
 const ACTION_OPERATION = {
   init: "init",
   pull: "pull",
+  mergeBranch: "merge_branch",
   publishRepository: "publish_repository",
   runStackedAction: "run_change_request",
   preparePullRequestThread: "prepare_pull_request_thread",
@@ -213,6 +215,52 @@ export function useVcsPullAction(scope: SourceControlActionScope) {
   return useAction({
     kind: "pull",
     label: msg("Pulling latest changes..."),
+    scope,
+    action,
+    onSuccess: status.refresh,
+  });
+}
+
+export function useVcsMergeBranchAction(scope: SourceControlActionScope) {
+  const mergeBranch = useAtomCommand(vcsEnvironment.mergeBranch, { reportFailure: false });
+  const status = useEnvironmentQuery(
+    scope.environmentId !== null && scope.cwd !== null
+      ? vcsEnvironment.status({
+          environmentId: scope.environmentId,
+          input: { cwd: scope.cwd },
+        })
+      : null,
+  );
+  const action = async (input: {
+    readonly method?: "merge" | "squash" | "fast-forward";
+    readonly expectedHeadSha?: string;
+  }) => {
+    const target = resolveScope(scope);
+    if (target === null) {
+      return AsyncResult.failure<never, VcsActionUnavailableError>(
+        Cause.fail(
+          new VcsActionUnavailableError({
+            operation: "merge_branch",
+            environmentId: scope.environmentId,
+            cwd: scope.cwd,
+          }),
+        ),
+      );
+    }
+    return mergeBranch({
+      environmentId: target.environmentId,
+      input: {
+        cwd: target.cwd,
+        ...(input.method !== undefined ? { method: input.method } : {}),
+        ...(input.expectedHeadSha !== undefined
+          ? { expectedHeadSha: input.expectedHeadSha }
+          : {}),
+      },
+    });
+  };
+  return useAction({
+    kind: "mergeBranch",
+    label: msg("Merging into the base branch..."),
     scope,
     action,
     onSuccess: status.refresh,

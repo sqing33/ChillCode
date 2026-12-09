@@ -13,6 +13,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
+  type GitMergeBranchResult,
   type GitRunStackedActionResult,
 } from "@t3tools/contracts";
 import {
@@ -74,6 +75,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
   const createRef = useAtomCommand(vcsEnvironment.createRef, { reportFailure: false });
   const createWorktree = useAtomCommand(vcsEnvironment.createWorktree, { reportFailure: false });
   const pull = useAtomCommand(vcsEnvironment.pull, { reportFailure: false });
+  const mergeBranch = useAtomCommand(vcsEnvironment.mergeBranch, { reportFailure: false });
   const { selectedThread, selectedThreadProject } = useThreadSelection();
   const threadRef = selectedThread
     ? { environmentId: selectedThread.environmentId, threadId: selectedThread.id }
@@ -399,6 +401,56 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
     );
   };
 
+  const onMergeSelectedThreadBranchIntoBase = async (
+    method: "merge" | "squash" | "fast-forward",
+  ): Promise<GitMergeBranchResult | null> => {
+    return await runSelectedThreadGitMutation(
+      "merge_branch",
+      m(msg("Merging into the base branch")),
+      async ({ thread, cwd }) => {
+        const result = await mergeBranch({
+          environmentId: thread.environmentId,
+          input: { cwd, method },
+        });
+        if (AsyncResult.isFailure(result)) {
+          return result;
+        }
+        await refreshSelectedThreadGitStatus({ quiet: true, cwd });
+        if (result.value.status === "conflict") {
+          reportGitActionResult({
+            type: "error",
+            title: m(msg("Merge conflicts")),
+            description: m(
+              msg(
+                "{count, plural, one {{count} file conflicts} other {{count} files conflict}} with {branch}. Nothing was merged.",
+                { count: result.value.conflictedFiles?.length ?? 0, branch: result.value.baseBranch },
+              ),
+            ),
+          });
+        } else if (result.value.status === "already_merged") {
+          reportGitActionResult({
+            type: "success",
+            title: m(msg("Already merged")),
+            description: m(
+              msg("{branch} already contains this branch.", { branch: result.value.baseBranch }),
+            ),
+          });
+        } else {
+          reportGitActionResult({
+            type: "success",
+            title: m(msg("Merged into {branch}", { branch: result.value.baseBranch })),
+            description: m(
+              msg("{branch} now contains this branch's commits.", {
+                branch: result.value.baseBranch,
+              }),
+            ),
+          });
+        }
+        return result;
+      },
+    );
+  };
+
   const onRunSelectedThreadGitAction = async (
     input: GitActionRequestInput,
   ): Promise<GitRunStackedActionResult | null> => {
@@ -456,6 +508,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
     onCreateSelectedThreadBranch,
     onCreateSelectedThreadWorktree,
     onPullSelectedThreadBranch,
+    onMergeSelectedThreadBranchIntoBase,
     onRunSelectedThreadGitAction,
   };
 }

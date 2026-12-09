@@ -121,3 +121,81 @@ describe("git action copy", () => {
     ).toBe("Commit, push & create MR");
   });
 });
+
+describe("merge into base branch", () => {
+  const mergeItem = (overrides: Partial<VcsStatusResult> = {}) =>
+    buildMenuItems(status({ aheadOfDefaultCount: 2, ...overrides }), false).find(
+      (item) => item.id === "merge",
+    )!;
+
+  it("offers a merge on a clean branch that leads its base", () => {
+    const item = mergeItem();
+    expect(item.label).toBe("Merge into base branch");
+    expect(item.disabled).toBe(false);
+    expect(item.dialogAction).toBe("merge");
+  });
+
+  it("does not offer a merge on the base branch itself", () => {
+    const item = mergeItem({ isDefaultRef: true, refName: "main" });
+    expect(item.disabled).toBe(true);
+    expect(
+      getGitActionDisabledReason({
+        item,
+        gitStatus: status({ isDefaultRef: true, refName: "main", aheadOfDefaultCount: 2 }),
+        isBusy: false,
+        hasOriginRemote: true,
+      }),
+    ).toBe("This is the base branch. Merge from a branch cut from it.");
+  });
+
+  it("does not offer a merge while the worktree has uncommitted changes", () => {
+    const overrides = { hasWorkingTreeChanges: true, aheadOfDefaultCount: 2 };
+    const item = mergeItem(overrides);
+    expect(item.disabled).toBe(true);
+    expect(
+      getGitActionDisabledReason({
+        item,
+        gitStatus: status(overrides),
+        isBusy: false,
+        hasOriginRemote: true,
+      }),
+    ).toBe("Commit or stash local changes before merging.");
+  });
+
+  it("does not offer a merge when the base already contains the branch", () => {
+    const overrides = { aheadCount: 0, aheadOfDefaultCount: 0 };
+    const item = mergeItem(overrides);
+    expect(item.disabled).toBe(true);
+    expect(
+      getGitActionDisabledReason({
+        item,
+        gitStatus: status(overrides),
+        isBusy: false,
+        hasOriginRemote: true,
+      }),
+    ).toBe("Nothing to merge: the base branch already contains this branch.");
+  });
+
+  it("does not offer a merge from a detached HEAD", () => {
+    const overrides = { refName: null, aheadOfDefaultCount: 2 };
+    const item = mergeItem(overrides);
+    expect(item.disabled).toBe(true);
+    expect(
+      getGitActionDisabledReason({
+        item,
+        gitStatus: status(overrides),
+        isBusy: false,
+        hasOriginRemote: true,
+      }),
+    ).toBe("Detached HEAD: checkout a branch before merging.");
+  });
+
+  it("offers a merge without a remote, since the merge is local", () => {
+    const item = buildMenuItems(
+      status({ hasPrimaryRemote: false, hasUpstream: false, aheadOfDefaultCount: 1 }),
+      false,
+      false,
+    ).find((entry) => entry.id === "merge")!;
+    expect(item.disabled).toBe(false);
+  });
+});

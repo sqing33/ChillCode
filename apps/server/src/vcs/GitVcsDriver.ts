@@ -35,6 +35,8 @@ import {
   type VcsListRefsInput,
   type VcsListRefsResult,
   type VcsPullResult,
+  type GitMergeBranchInput,
+  type GitMergeBranchResult,
   type VcsRemoveWorktreeInput,
   type VcsStatusInput,
   type VcsStatusResult,
@@ -556,6 +558,10 @@ export class GitVcsDriver extends Context.Service<
     readonly deleteLocalBranch: (
       input: GitDeleteLocalBranchInput,
     ) => Effect.Effect<void, GitCommandError>;
+    /** Merges the branch checked out in `cwd` into the base T3 recorded for it. */
+    readonly mergeBranchIntoBase: (
+      input: GitMergeBranchInput,
+    ) => Effect.Effect<GitMergeBranchResult, GitCommandError>;
     readonly renameBranch: (
       input: GitRenameBranchInput,
     ) => Effect.Effect<GitRenameBranchResult, GitCommandError>;

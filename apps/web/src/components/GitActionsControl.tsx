@@ -47,6 +47,7 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup } from "~/components/ui/radio-group";
 import { Spinner } from "~/components/ui/spinner";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { PullRequestGlyph } from "./pullRequest/pullRequestIcons";
 import { cn } from "~/lib/utils";
 import {
   buildMenuItems,
@@ -97,6 +98,7 @@ import {
   useSourceControlActionRunning,
   useSourceControlPublishRepositoryAction,
   useVcsInitAction,
+  useVcsMergeBranchAction,
   useVcsPullAction,
 } from "../state/sourceControlActions";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
@@ -224,7 +226,12 @@ function requestVcsStatusRefresh(
   }
   void refresh({ environmentId, input: { cwd } });
 }
-const RUNNING_SOURCE_CONTROL_ACTIONS = ["runStackedAction", "pull", "publishRepository"] as const;
+const RUNNING_SOURCE_CONTROL_ACTIONS = [
+  "runStackedAction",
+  "pull",
+  "mergeBranch",
+  "publishRepository",
+] as const;
 
 const PUBLISH_PROVIDER_OPTIONS = sourceControlClients.definitions.map((definition) => ({
   value: definition.kind,
@@ -295,6 +302,7 @@ function GitActionItemIcon({
 }) {
   if (icon === "commit") return <GitCommitIcon />;
   if (icon === "push") return <CloudUploadIcon />;
+  if (icon === "merge") return <PullRequestGlyph.merged className="size-4" />;
   return <SourceControlIcon />;
 }
 
@@ -1030,6 +1038,8 @@ function CheckoutGitActionsControl({
   const [excludedFiles, setExcludedFiles] = useState<ReadonlySet<string>>(new Set());
   const [isEditingFiles, setIsEditingFiles] = useState(false);
   const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false);
+  const [isMergeDialogOpen, setIsMergeDialogOpen] = useState(false);
+  const [mergeMethod, setMergeMethod] = useState<"merge" | "squash" | "fast-forward">("merge");
   const [inlineSuccess, setInlineSuccess] = useState<InlineGitActionSuccess | null>(null);
   const [pendingDefaultBranchAction, setPendingDefaultBranchAction] =
     useState<PendingDefaultBranchAction | null>(null);
@@ -1125,6 +1135,7 @@ function CheckoutGitActionsControl({
   const initAction = useVcsInitAction(sourceControlScope);
   const runImmediateGitAction = useGitStackedAction(sourceControlScope);
   const pullAction = useVcsPullAction(sourceControlScope);
+  const mergeAction = useVcsMergeBranchAction(sourceControlScope);
   const isGitActionRunning = useSourceControlActionRunning(
     sourceControlScope,
     RUNNING_SOURCE_CONTROL_ACTIONS,
@@ -1396,8 +1407,62 @@ function CheckoutGitActionsControl({
       void runGitActionWithToast({ action: "create_pr" });
       return;
     }
+    if (item.dialogAction === "merge") {
+      setIsMergeDialogOpen(true);
+      return;
+    }
     setIsEditingFiles(false);
     setIsCommitDialogOpen(true);
+  };
+
+  const runMergeIntoBase = async () => {
+    // Merges the branch as it is now: whatever was committed while the dialog was open goes in too.
+    const result = await mergeAction.run({ method: mergeMethod });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
+      const merged = result._tag === "Success" ? result.value : null;
+      if (merged?.status === "conflict") {
+        setIsMergeDialogOpen(false);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt("Merge conflicts"),
+            description: gt(
+              "{count, plural, one {{count} file conflicts} other {{count} files conflict}} with {branch}. Nothing was merged.",
+              { count: merged.conflictedFiles?.length ?? 0, branch: merged.baseBranch },
+            ),
+            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
+          }),
+        );
+        return;
+      }
+      setIsMergeDialogOpen(false);
+      toastManager.add(
+        stackedThreadToast({
+          type: "success",
+          title:
+            merged?.status === "already_merged"
+              ? gt("Already merged")
+              : gt("Merged into {branch}", { branch: merged?.baseBranch ?? "" }),
+          description:
+            merged?.status === "already_merged"
+              ? gt("{branch} already contains this branch.", { branch: merged.baseBranch })
+              : gt("{branch} now contains this branch's commits.", {
+                  branch: merged?.baseBranch ?? "",
+                }),
+          ...(threadToastData !== undefined ? { data: threadToastData } : {}),
+        }),
+      );
+      return;
+    }
+    const error = squashAtomCommandFailure(result);
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt("Merge failed"),
+        description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
+        ...(threadToastData !== undefined ? { data: threadToastData } : {}),
+      }),
+    );
   };
 
   const openChangedFileInEditor = (filePath: string) => {
@@ -1974,6 +2039,71 @@ function CheckoutGitActionsControl({
           offeredProviders={serverConfig?.settings.offeredSourceControlProviders}
         />
       ) : null}
+
+      <Dialog
+        open={isMergeDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setIsMergeDialogOpen(false);
+        }}
+      >
+        <DialogPopup className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              <T>Merge into the base branch?</T>
+            </DialogTitle>
+            <DialogDescription>
+              <T>
+                This merges this branch's commits into its base branch on this machine. The branch
+                and its thread are kept.
+              </T>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="space-y-1">
+              <p className="text-sm font-medium">
+                <T>Method</T>
+              </p>
+              <ToggleGroup
+                value={[mergeMethod]}
+                onValueChange={(values) => {
+                  const next = values[0];
+                  if (next === "merge" || next === "squash" || next === "fast-forward") {
+                    setMergeMethod(next);
+                  }
+                }}
+                className="flex-wrap"
+              >
+                <Toggle value="merge">
+                  <T>Merge commit</T>
+                </Toggle>
+                <Toggle value="squash">
+                  <T>Squash</T>
+                </Toggle>
+                <Toggle value="fast-forward">
+                  <T>Fast-forward</T>
+                </Toggle>
+              </ToggleGroup>
+            </div>
+            {mergeMethod === "fast-forward" ? (
+              <p className="text-xs text-muted-foreground">
+                <T>Fast-forward only works when the base branch has not moved since this branch was cut.</T>
+              </p>
+            ) : null}
+          </DialogPanel>
+          <DialogFooter variant="bare">
+            <Button variant="outline" size="sm" onClick={() => setIsMergeDialogOpen(false)}>
+              <T>Cancel</T>
+            </Button>
+            <Button
+              size="sm"
+              disabled={!canWriteSourceControl || mergeAction.isPending}
+              onClick={() => void runMergeIntoBase()}
+            >
+              <T>Merge</T>
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
 
       <Dialog
         open={pendingDefaultBranchAction !== null}

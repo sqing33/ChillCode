@@ -281,6 +281,23 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     }
     if (item.dialogAction === "create_pr") {
       await runActionWithPrompt({ action: "create_pr" });
+      return;
+    }
+    if (item.dialogAction === "merge") {
+      if (!canWriteSourceControl) return;
+      Dialog.confirm({
+        title: gt("Merge into the base branch?"),
+        message: gt(
+          "This merges this branch's commits into its base branch on this machine. The branch and its thread are kept.",
+        ),
+        confirmText: gt("Merge"),
+        onConfirm: () => {
+          // Close a sheet so the thread shows the action's progress.
+          if (!isInspector) navigation.goBack();
+          else closeInspectorSheet?.();
+          void gitActions.onMergeSelectedThreadBranchIntoBase("merge");
+        },
+      });
     }
   };
 

@@ -118,7 +118,7 @@ export function ChannelFormDialog({
                 id="channel-display-name"
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
-                placeholder={gt("NAS · MiniMax", { $context: "example channel name" })}
+                placeholder={gt("e.g. MiniMax", { $context: "example channel name" })}
                 autoFocus
                 spellCheck={false}
               />
@@ -191,7 +191,7 @@ export function ChannelFormDialog({
                 id="channel-base-url"
                 value={baseUrl}
                 onChange={(event) => setBaseUrl(event.target.value)}
-                placeholder="https://nas.home:8787/v1"
+                placeholder="https://api.example.com/v1"
                 spellCheck={false}
               />
             </div>
