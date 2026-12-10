@@ -14,6 +14,10 @@ export interface PiSubagentProjection {
   readonly status: OrchestrationV2Subagent["status"];
   readonly progress?: string | undefined;
   readonly result: string | null;
+  /** The child session's messages, when the subagent tool returned them. */
+  readonly messages?: ReadonlyArray<unknown> | undefined;
+  /** The runtime's child session name, when its transcript lives on disk rather than in the result. */
+  readonly childSessionId?: string | undefined;
 }
 
 export interface PiRuntimeProfile {
@@ -110,6 +114,7 @@ function piProfile(): PiRuntimeProfile {
             !interrupted &&
             ((piRecordNumber(result, "exitCode") ?? 0) !== 0 || stopReason === "error");
           const outputText = piSubagentOutput(result);
+          const messages = recordArray(result, "messages");
           projections.push({
             key: `${piRecordNumber(result, "step") ?? index}`,
             agent,
@@ -124,6 +129,7 @@ function piProfile(): PiRuntimeProfile {
                   : "running",
             progress: !finished && outputText.length > 0 ? outputText.slice(0, 200) : undefined,
             result: finished && outputText.length > 0 ? outputText.slice(0, 10_000) : null,
+            ...(messages.length === 0 ? {} : { messages }),
           });
         }
         return projections;
@@ -194,19 +200,23 @@ function ompProfile(): PiRuntimeProfile {
           if (agent === undefined) continue;
           const status = ompTaskStatus(piRecordString(entry, "status"));
           const finished = status !== "running" && status !== "pending" && status !== "waiting";
+          const id = piRecordString(entry, "id");
           const recent = recordArray(entry, "recentOutput").flatMap((line) => {
             const text = typeof line === "string" ? line.trim() : "";
             return text.length === 0 ? [] : [text];
           });
           const output = recent.at(-1) ?? piRecordString(entry, "resultText") ?? "";
+          const messages = recordArray(entry, "messages");
           projections.push({
-            key: piRecordString(entry, "id") ?? `${index}`,
+            key: id ?? `${index}`,
             agent,
             task: piRecordString(entry, "assignment") ?? piRecordString(entry, "task") ?? "",
             model: piRecordString(entry, "resolvedModel") ?? null,
             status,
             ...(finished ? {} : { progress: output.slice(0, 200) }),
             result: finished && output.length > 0 ? output.slice(0, 10_000) : null,
+            ...(messages.length === 0 ? {} : { messages }),
+            ...(id === undefined ? {} : { childSessionId: id }),
           });
         }
         return projections;

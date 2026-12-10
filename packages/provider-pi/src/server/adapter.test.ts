@@ -30,6 +30,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -929,6 +930,55 @@ describe("PiAdapterV2", () => {
   it.effect("projects omp task progress as subagents with a friendly tool title", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const sessionDirectory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-omp-subagent-",
+      });
+      const parentSessionFile = path.join(sessionDirectory, "parent.jsonl");
+      const childSessionDirectory = path.join(sessionDirectory, "parent");
+      yield* fileSystem.makeDirectory(childSessionDirectory);
+      yield* fileSystem.writeFileString(
+        path.join(childSessionDirectory, "PongReply.jsonl"),
+        [
+          {
+            type: "message",
+            message: {
+              role: "user",
+              content: [{ type: "text", text: "reply pong" }],
+            },
+          },
+          {
+            type: "message",
+            message: {
+              role: "assistant",
+              content: [
+                { type: "thinking", thinking: "thinking" },
+                {
+                  type: "toolCall",
+                  id: "call_read",
+                  name: "read",
+                  arguments: { path: "README.md" },
+                },
+                { type: "text", text: "pong" },
+              ],
+            },
+          },
+          {
+            type: "message",
+            message: {
+              role: "toolResult",
+              toolCallId: "call_read",
+              toolName: "read",
+              content: [{ type: "text", text: "README.md has one file" }],
+              isError: false,
+            },
+          },
+        ]
+          .map((entry) => JSON.stringify(entry))
+          .join("\n") + "\n",
+      );
+      fake.queueState({ sessionFile: parentSessionFile });
       const { runtime, takeEvent } = yield* openRuntime(
         fake,
         "default",
@@ -944,6 +994,7 @@ describe("PiAdapterV2", () => {
         modelSelection: modelSelection("default"),
         runtimePolicy,
       });
+      assert.equal(providerThread.nativeThreadRef?.nativeId, parentSessionFile);
       yield* startTurn(runtime, providerThread);
       yield* fake.takeRequest("prompt");
       yield* fake.emit({ type: "agent_start" });
@@ -977,6 +1028,38 @@ describe("PiAdapterV2", () => {
           toolItem.turnItem.type === "dynamic_tool" &&
           toolItem.turnItem.title === "Task: PongReply",
       );
+      const childThread = yield* takeEvent((event) => event.type === "app_thread.created");
+      if (childThread.type !== "app_thread.created") {
+        return yield* Effect.die("Expected an omp subagent child thread");
+      }
+      const childThreadId = childThread.appThread.id;
+      const promptMessage = yield* takeEvent(
+        (event) => event.type === "message.updated" && event.message.role === "user",
+      );
+      assert.isTrue(
+        promptMessage.type === "message.updated" &&
+          promptMessage.message.text === "reply pong" &&
+          promptMessage.message.threadId === childThreadId,
+      );
+      const childToolItem = yield* takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "dynamic_tool" &&
+          event.turnItem.toolName === "read",
+      );
+      assert.isTrue(
+        childToolItem.type === "turn_item.updated" &&
+          childToolItem.turnItem.type === "dynamic_tool" &&
+          childToolItem.turnItem.output === "README.md has one file",
+      );
+      const assistantMessage = yield* takeEvent(
+        (event) => event.type === "message.updated" && event.message.role === "assistant",
+      );
+      assert.isTrue(
+        assistantMessage.type === "message.updated" &&
+          assistantMessage.message.text === "pong" &&
+          assistantMessage.message.threadId === childThreadId,
+      );
       const running = yield* takeEvent(
         (event) => event.type === "subagent.updated" && event.subagent.status === "running",
       );
@@ -985,7 +1068,8 @@ describe("PiAdapterV2", () => {
           running.subagent.title === "scout" &&
           running.subagent.prompt === "reply pong" &&
           running.subagent.progress === "thinking" &&
-          running.subagent.model === "nas/MiniMax-M3-Pro:medium",
+          running.subagent.model === "nas/MiniMax-M3-Pro:medium" &&
+          running.subagent.childThreadId === childThreadId,
       );
 
       yield* fake.emit({
@@ -1013,7 +1097,11 @@ describe("PiAdapterV2", () => {
       const done = yield* takeEvent(
         (event) => event.type === "subagent.updated" && event.subagent.status === "completed",
       );
-      assert.isTrue(done.type === "subagent.updated" && done.subagent.result === "pong");
+      assert.isTrue(
+        done.type === "subagent.updated" &&
+          done.subagent.result === "pong" &&
+          done.subagent.childThreadId === childThreadId,
+      );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
@@ -3946,7 +4034,7 @@ describe("PiAdapterV2", () => {
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.effect("observes official subagent results without inventing child threads", () =>
+  it.effect("projects official subagent results as child threads with transcripts", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
       const { runtime, takeEvent } = yield* openRuntime(fake);
@@ -3981,6 +4069,26 @@ describe("PiAdapterV2", () => {
           },
         },
       });
+      const childThread = yield* takeEvent((event) => event.type === "app_thread.created");
+      if (childThread.type !== "app_thread.created") {
+        return yield* Effect.die("Expected a subagent child thread");
+      }
+      const childThreadId = childThread.appThread.id;
+      assert.equal(childThread.appThread.lineage.relationshipToParent, "subagent");
+      assert.equal(childThread.appThread.creationSource, "provider");
+      const promptMessage = yield* takeEvent(
+        (event) => event.type === "message.updated" && event.message.role === "user",
+      );
+      assert.isTrue(
+        promptMessage.type === "message.updated" && promptMessage.message.text === "map the repo",
+      );
+      const progressMessage = yield* takeEvent(
+        (event) => event.type === "message.updated" && event.message.role === "assistant",
+      );
+      assert.isTrue(
+        progressMessage.type === "message.updated" &&
+          progressMessage.message.text === "scanning files",
+      );
       const running = yield* takeEvent(
         (event) => event.type === "subagent.updated" && event.subagent.status === "running",
       );
@@ -3989,7 +4097,7 @@ describe("PiAdapterV2", () => {
           running.subagent.title === "scout" &&
           running.subagent.prompt === "map the repo" &&
           running.subagent.progress === "scanning files" &&
-          running.subagent.childThreadId === null,
+          running.subagent.childThreadId === childThreadId,
       );
 
       yield* fake.emit({
@@ -4009,20 +4117,58 @@ describe("PiAdapterV2", () => {
                 stopReason: "stop",
                 stderr: "",
                 messages: [
-                  { role: "assistant", content: [{ type: "text", text: "repo has one file" }] },
+                  {
+                    role: "assistant",
+                    content: [
+                      {
+                        type: "toolCall",
+                        id: "call_read",
+                        name: "read",
+                        arguments: { path: "README.md" },
+                      },
+                      { type: "text", text: "repo has one file" },
+                    ],
+                  },
+                  {
+                    role: "toolResult",
+                    toolCallId: "call_read",
+                    toolName: "read",
+                    content: [{ type: "text", text: "README.md has one file" }],
+                    isError: false,
+                  },
                 ],
               },
             ],
           },
         },
       });
+      const toolItem = yield* takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "dynamic_tool" &&
+          event.turnItem.toolName === "read",
+      );
+      assert.isTrue(
+        toolItem.type === "turn_item.updated" &&
+          toolItem.turnItem.type === "dynamic_tool" &&
+          toolItem.turnItem.output === "README.md has one file",
+      );
+      const transcript = yield* takeEvent(
+        (event) =>
+          event.type === "message.updated" &&
+          event.message.role === "assistant" &&
+          event.message.text === "repo has one file",
+      );
+      assert.isTrue(
+        transcript.type === "message.updated" && transcript.message.threadId === childThreadId,
+      );
       const doneCard = yield* takeEvent(
         (event) => event.type === "subagent.updated" && event.subagent.status === "completed",
       );
       assert.isTrue(
         doneCard.type === "subagent.updated" &&
           doneCard.subagent.result === "repo has one file" &&
-          doneCard.subagent.childThreadId === null,
+          doneCard.subagent.childThreadId === childThreadId,
       );
       const subagentItem = yield* takeEvent(
         (event) =>
@@ -4033,7 +4179,7 @@ describe("PiAdapterV2", () => {
       assert.isTrue(
         subagentItem.type === "turn_item.updated" &&
           subagentItem.turnItem.type === "subagent" &&
-          subagentItem.turnItem.childThreadId === null,
+          subagentItem.turnItem.childThreadId === childThreadId,
       );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
@@ -4212,7 +4358,11 @@ describe("PiAdapterV2", () => {
         },
       });
       const running = yield* takeEvent((event) => event.type === "subagent.updated");
-      assert.isTrue(running.type === "subagent.updated" && running.subagent.status === "running");
+      assert.isTrue(
+        running.type === "subagent.updated" &&
+          running.subagent.status === "running" &&
+          running.subagent.childThreadId === null,
+      );
 
       yield* fake.emit({
         type: "message_end",

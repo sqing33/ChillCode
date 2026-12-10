@@ -24,7 +24,9 @@ import {
   type ProviderApprovalDecision,
   type ProviderInstanceId,
   type MessageId,
+  type NodeId,
   type OrchestrationV2ProviderTurnTokenUsage,
+  type ThreadId,
   type TurnTokenUsage,
 } from "@t3tools/contracts";
 import { PiSettings, resolvePiCommand } from "../settings.ts";
@@ -63,6 +65,11 @@ import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
 } from "@t3tools/provider-core/server/failure";
+import {
+  makeSubagentChildThread,
+  makeSubagentConversationArtifacts,
+  subagentThreadTitle,
+} from "@t3tools/provider-core/server/subagentProjection";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
@@ -322,6 +329,14 @@ function providerRef(
   return { driver: PI_PROVIDER, nativeId, strength };
 }
 
+function piValueFingerprint(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return String(value);
+  }
+}
+
 const PI_THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 interface PiStreamItemState {
@@ -415,6 +430,26 @@ interface ActivePiTurn {
   stopTreeRefs?: PiTurnTreeRefs | null;
   /** The provider/model Pi reported on its latest assistant message. */
   reportedModel?: string;
+}
+
+/** One provider-native Pi subagent and the child thread that carries its transcript. */
+interface PiSubagentContext {
+  readonly nativeTaskId: string;
+  readonly nativeTaskRef: OrchestrationV2ProviderRef;
+  readonly subagentId: NodeId;
+  readonly childThreadId: ThreadId;
+  readonly childRootNodeId: NodeId;
+  readonly startedAt: DateTime.Utc;
+  readonly ordinals: Map<string, number>;
+  readonly seen: Map<string, string>;
+  nextOrdinal: number;
+  prompt: string;
+  title: string;
+  status: OrchestrationV2Subagent["status"];
+  result: string | null;
+  completedAt: DateTime.Utc | null;
+  promptPinned: boolean;
+  userPromptMatched: boolean;
 }
 
 interface PiTurnTreeRefs {
@@ -659,6 +694,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           readonly emitted: Map<string, string>;
         }
       >();
+      // Provider-native subagents this session has seen, keyed by tool call and task.
+      const piSubagents = new Map<string, PiSubagentContext>();
       // The launch snapshot arrives before the tool result that names its run.
       let latestAsyncSnapshotRuns: ReadonlyArray<unknown> = [];
       // Pi can settle immediately after dialog response; serialize so terminal cannot overtake request resolution.
@@ -1573,6 +1610,280 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         }
       });
 
+      const piMessageBlocks = (content: unknown): ReadonlyArray<unknown> =>
+        Array.isArray(content)
+          ? content
+          : typeof content === "string" && content.length > 0
+            ? [{ type: "text", text: content }]
+            : [];
+
+      const piSubagentToolResults = (messages: ReadonlyArray<unknown>) => {
+        const results = new Map<string, { readonly text: string; readonly failed: boolean }>();
+        for (const message of messages) {
+          if (recordString(message, "role") !== "toolResult") continue;
+          const toolCallId = recordString(message, "toolCallId");
+          if (toolCallId === undefined) continue;
+          results.set(toolCallId, {
+            text: contentText(recordField(message, "content")),
+            failed: recordField(message, "isError") === true,
+          });
+        }
+        return results;
+      };
+
+      /**
+       * omp stores each child agent's session beside its parent session. The task
+       * result names the child but not its messages, so read that session file.
+       */
+      const readOmpSubagentMessages = Effect.fnUntraced(function* (
+        turn: ActivePiTurn,
+        childSessionId: string,
+      ) {
+        if (
+          childSessionId.length === 0 ||
+          childSessionId === "." ||
+          childSessionId === ".." ||
+          path.basename(childSessionId) !== childSessionId
+        ) {
+          return [];
+        }
+        const parentSessionFile = turn.turnInput.providerThread.nativeThreadRef?.nativeId;
+        if (parentSessionFile == null) return [];
+        const parentSessionStem = parentSessionFile.endsWith(".jsonl")
+          ? parentSessionFile.slice(0, -".jsonl".length)
+          : parentSessionFile;
+        const childSessionFile = path.join(parentSessionStem, `${childSessionId}.jsonl`);
+        const contents = yield* fileSystem
+          .readFileString(childSessionFile)
+          .pipe(Effect.orElseSucceed(() => ""));
+        const messages: Array<unknown> = [];
+        for (const line of contents.split("\n")) {
+          const trimmed = line.trim();
+          if (trimmed.length === 0) continue;
+          const entry = Option.getOrUndefined(decodeSessionLine(trimmed));
+          if (recordString(entry, "type") !== "message") continue;
+          const message = recordField(entry, "message");
+          if (message !== undefined) messages.push(message);
+        }
+        return messages;
+      });
+
+      /** Projects the child session's messages into the child thread that its card opens. */
+      const projectPiSubagentTranscript = Effect.fnUntraced(function* (
+        turn: ActivePiTurn,
+        context: PiSubagentContext,
+        messages: ReadonlyArray<unknown>,
+        at: DateTime.Utc,
+      ) {
+        if (messages.length === 0 && context.prompt.trim().length === 0) return;
+        const ordinalFor = (key: string) => {
+          const existing = context.ordinals.get(key);
+          if (existing !== undefined) return existing;
+          const next = context.nextOrdinal++;
+          context.ordinals.set(key, next);
+          return next;
+        };
+        const changed = (key: string, fingerprint: string) => {
+          if (context.seen.get(key) === fingerprint) return false;
+          context.seen.set(key, fingerprint);
+          return true;
+        };
+        const conversation = (key: string, role: "user" | "assistant", text: string) =>
+          makeSubagentConversationArtifacts({
+            messageId: idAllocator.derive.messageFromProviderItem({
+              driver: PI_PROVIDER,
+              nativeItemId: key,
+            }),
+            ...(role === "user" ? { senderThreadId: turn.turnInput.threadId } : {}),
+            turnItemId: idAllocator.derive.turnItemFromProviderItem({
+              driver: PI_PROVIDER,
+              nativeItemId: key,
+            }),
+            threadId: context.childThreadId,
+            rootNodeId: context.childRootNodeId,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: providerRef(key, "weak"),
+            role,
+            text,
+            ordinal: ordinalFor(key),
+            now: at,
+          });
+
+        const hasUserMessage = messages.some(
+          (message) =>
+            recordString(message, "role") === "user" &&
+            contentText(recordField(message, "content")).trim().length > 0,
+        );
+        if (!hasUserMessage && !context.promptPinned && context.prompt.trim().length > 0) {
+          const key = `${context.nativeTaskId}:prompt`;
+          const artifacts = conversation(key, "user", context.prompt);
+          yield* emit({ type: "message.updated", driver: PI_PROVIDER, message: artifacts.message });
+          yield* emit({
+            type: "turn_item.updated",
+            driver: PI_PROVIDER,
+            turnItem: artifacts.turnItem,
+          });
+          context.promptPinned = true;
+        }
+
+        const toolResults = piSubagentToolResults(messages);
+        for (const [messageIndex, message] of messages.entries()) {
+          const role = recordString(message, "role");
+          const content = recordField(message, "content");
+          if (role === "user") {
+            const text = contentText(content).trim();
+            if (text.length === 0) continue;
+            if (
+              !context.userPromptMatched &&
+              context.promptPinned &&
+              (text === context.prompt.trim() || messageIndex === 0)
+            ) {
+              context.userPromptMatched = true;
+              continue;
+            }
+            const key = `${context.nativeTaskId}:message:${messageIndex}:user`;
+            if (!changed(key, text)) continue;
+            const artifacts = conversation(key, "user", text);
+            yield* emit({
+              type: "message.updated",
+              driver: PI_PROVIDER,
+              message: artifacts.message,
+            });
+            yield* emit({
+              type: "turn_item.updated",
+              driver: PI_PROVIDER,
+              turnItem: artifacts.turnItem,
+            });
+            continue;
+          }
+          if (role !== "assistant") continue;
+          for (const [blockIndex, block] of piMessageBlocks(content).entries()) {
+            const blockType = recordString(block, "type");
+            if (blockType === "thinking") {
+              const text =
+                recordString(block, "thinking") ?? contentText(recordField(block, "content"));
+              if (text === undefined || text.trim().length === 0) continue;
+              const key = `${context.nativeTaskId}:message:${messageIndex}:thinking:${blockIndex}`;
+              if (!changed(key, text)) continue;
+              yield* emit({
+                type: "turn_item.updated",
+                driver: PI_PROVIDER,
+                turnItem: {
+                  id: idAllocator.derive.turnItemFromProviderItem({
+                    driver: PI_PROVIDER,
+                    nativeItemId: key,
+                  }),
+                  threadId: context.childThreadId,
+                  runId: null,
+                  nodeId: context.childRootNodeId,
+                  providerThreadId: null,
+                  providerTurnId: null,
+                  nativeItemRef: providerRef(key, "weak"),
+                  parentItemId: null,
+                  ordinal: ordinalFor(key),
+                  status: "completed",
+                  title: null,
+                  type: "reasoning",
+                  text,
+                  streaming: false,
+                  startedAt: at,
+                  completedAt: at,
+                  updatedAt: at,
+                },
+              });
+              continue;
+            }
+            if (blockType === "toolCall" || blockType === "tool_use") {
+              const toolCallId = recordString(block, "id") ?? recordString(block, "toolCallId");
+              const toolName = recordString(block, "name") ?? "tool";
+              const input = recordField(block, "arguments") ?? recordField(block, "input") ?? null;
+              const result = toolCallId === undefined ? undefined : toolResults.get(toolCallId);
+              const status =
+                result === undefined ? "running" : result.failed ? "failed" : "completed";
+              const key = `${context.nativeTaskId}:message:${messageIndex}:tool:${toolCallId ?? blockIndex}`;
+              const fingerprint = [
+                toolName,
+                piValueFingerprint(input),
+                result?.text ?? "",
+                status,
+              ].join("\u0000");
+              if (!changed(key, fingerprint)) continue;
+              const nodeId = idAllocator.derive.nodeFromProviderItem({
+                driver: PI_PROVIDER,
+                nativeItemId: key,
+              });
+              yield* emit({
+                type: "node.updated",
+                driver: PI_PROVIDER,
+                node: {
+                  id: nodeId,
+                  threadId: context.childThreadId,
+                  runId: null,
+                  parentNodeId: context.childRootNodeId,
+                  rootNodeId: context.childRootNodeId,
+                  kind: "tool_call",
+                  status,
+                  countsForRun: false,
+                  providerThreadId: null,
+                  providerTurnId: null,
+                  nativeItemRef: providerRef(key, "weak"),
+                  runtimeRequestId: null,
+                  checkpointScopeId: null,
+                  startedAt: at,
+                  completedAt: status === "running" ? null : at,
+                },
+              });
+              yield* emit({
+                type: "turn_item.updated",
+                driver: PI_PROVIDER,
+                turnItem: {
+                  id: idAllocator.derive.turnItemFromProviderItem({
+                    driver: PI_PROVIDER,
+                    nativeItemId: key,
+                  }),
+                  threadId: context.childThreadId,
+                  runId: null,
+                  nodeId,
+                  providerThreadId: null,
+                  providerTurnId: null,
+                  nativeItemRef: providerRef(key, "weak"),
+                  parentItemId: null,
+                  ordinal: ordinalFor(key),
+                  status,
+                  title: toolName,
+                  startedAt: at,
+                  completedAt: status === "running" ? null : at,
+                  updatedAt: at,
+                  type: "dynamic_tool",
+                  toolName,
+                  input,
+                  ...(result === undefined || result.text.length === 0
+                    ? {}
+                    : { output: result.text }),
+                },
+              });
+              continue;
+            }
+            const text = blockType === "text" ? recordString(block, "text") : contentText(block);
+            if (text === undefined || text.trim().length === 0) continue;
+            const key = `${context.nativeTaskId}:message:${messageIndex}:text:${blockIndex}`;
+            if (!changed(key, text)) continue;
+            const artifacts = conversation(key, "assistant", text);
+            yield* emit({
+              type: "message.updated",
+              driver: PI_PROVIDER,
+              message: artifacts.message,
+            });
+            yield* emit({
+              type: "turn_item.updated",
+              driver: PI_PROVIDER,
+              turnItem: artifacts.turnItem,
+            });
+          }
+        }
+      });
+
       const emitSubagent = Effect.fnUntraced(function* (
         turn: ActivePiTurn,
         toolCallId: string,
@@ -1584,6 +1895,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           readonly status: OrchestrationV2Subagent["status"];
           readonly progress?: string | undefined;
           readonly result: string | null;
+          readonly messages?: ReadonlyArray<unknown> | undefined;
+          readonly childSessionId?: string | undefined;
         },
       ) {
         const emittedAt = yield* DateTime.now;
@@ -1592,6 +1905,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           nativeItemId: toolCallId,
         });
         const nativeTaskId = `${toolCallId}:subagent:${taskKey}`;
+        const nativeTaskRef = providerRef(nativeTaskId);
         const subagentId = idAllocator.derive.nodeFromProviderItem({
           driver: PI_PROVIDER,
           nativeItemId: nativeTaskId,
@@ -1600,7 +1914,121 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         turn.toolStartedAt.set(nativeTaskId, startedAt);
         const finished =
           task.status !== "running" && task.status !== "pending" && task.status !== "waiting";
+
+        let context = piSubagents.get(nativeTaskId);
+        const messages =
+          task.messages ??
+          (task.childSessionId === undefined
+            ? undefined
+            : yield* readOmpSubagentMessages(turn, task.childSessionId));
+        // Async pi-subagents snapshots carry progress only, not the child session.
+        // Keep those cards non-clickable instead of opening an empty thread.
+        const hasTranscript = (messages?.length ?? 0) > 0;
+        if (context === undefined && hasTranscript) {
+          const childThreadId = idAllocator.derive.subagentThread({
+            driver: PI_PROVIDER,
+            providerInstanceId: options.instanceId,
+            nativeThreadId: nativeTaskId,
+          });
+          const childRootNodeId = idAllocator.derive.nodeFromProviderItem({
+            driver: PI_PROVIDER,
+            nativeItemId: `${nativeTaskId}:thread-root`,
+          });
+          const title = subagentThreadTitle({
+            parentTitle: turn.turnInput.appThread.title,
+            title: task.agent,
+            prompt: task.task,
+            ordinal: piSubagents.size + 1,
+          });
+          context = {
+            nativeTaskId,
+            nativeTaskRef,
+            subagentId,
+            childThreadId,
+            childRootNodeId,
+            startedAt,
+            ordinals: new Map(),
+            seen: new Map(),
+            nextOrdinal: 1,
+            prompt: task.task,
+            title: task.agent,
+            status: task.status,
+            result: task.result,
+            completedAt: finished ? emittedAt : null,
+            promptPinned: false,
+            userPromptMatched: false,
+          };
+          piSubagents.set(nativeTaskId, context);
+          yield* emit({
+            type: "app_thread.created",
+            driver: PI_PROVIDER,
+            appThread: makeSubagentChildThread({
+              parentThread: turn.turnInput.appThread,
+              childThreadId,
+              parentNodeId: subagentId,
+              activeProviderThreadId: null,
+              providerInstanceId: options.instanceId,
+              modelSelection: turn.turnInput.modelSelection,
+              title,
+              now: emittedAt,
+              createdBy: "agent",
+              creationSource: "provider",
+            }),
+          });
+        }
+
         const progress = task.progress === undefined ? {} : { progress: task.progress };
+        if (context !== undefined) {
+          context.prompt = task.task.length > 0 ? task.task : context.prompt;
+          context.title = task.agent.length > 0 ? task.agent : context.title;
+          context.status = task.status;
+          context.result = task.result;
+          context.completedAt = finished ? (context.completedAt ?? emittedAt) : null;
+          yield* emit({
+            type: "node.updated",
+            driver: PI_PROVIDER,
+            node: {
+              id: context.childRootNodeId,
+              threadId: context.childThreadId,
+              runId: null,
+              parentNodeId: null,
+              rootNodeId: context.childRootNodeId,
+              kind: "root_turn",
+              status: context.status,
+              countsForRun: false,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: context.nativeTaskRef,
+              runtimeRequestId: null,
+              checkpointScopeId: null,
+              startedAt: context.startedAt,
+              completedAt: context.completedAt,
+            },
+          });
+          yield* projectPiSubagentTranscript(turn, context, messages ?? [], emittedAt);
+        }
+        const completedAt = context?.completedAt ?? (finished ? emittedAt : null);
+        yield* emit({
+          type: "node.updated",
+          driver: PI_PROVIDER,
+          node: {
+            id: subagentId,
+            threadId: turn.turnInput.threadId,
+            runId: turn.turnInput.runId,
+            parentNodeId,
+            rootNodeId: turn.turnInput.rootNodeId,
+            kind: "subagent",
+            status: task.status,
+            countsForRun: false,
+            providerThreadId: turn.turnInput.providerThread.id,
+            providerTurnId: turn.providerTurn.id,
+            nativeItemRef: nativeTaskRef,
+            runtimeRequestId: null,
+            checkpointScopeId: null,
+            startedAt,
+            completedAt,
+          },
+        });
         yield* emit({
           type: "subagent.updated",
           driver: PI_PROVIDER,
@@ -1614,8 +2042,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             driver: PI_PROVIDER,
             providerInstanceId: options.instanceId,
             providerThreadId: turn.turnInput.providerThread.id,
-            childThreadId: null,
-            nativeTaskRef: providerRef(nativeTaskId),
+            childThreadId: context?.childThreadId ?? null,
+            nativeTaskRef,
             prompt: task.task,
             title: task.agent,
             model: task.model,
@@ -1623,7 +2051,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             ...progress,
             result: task.result,
             startedAt,
-            completedAt: finished ? emittedAt : null,
+            completedAt,
             updatedAt: emittedAt,
           },
         });
@@ -1634,13 +2062,13 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             ...baseItemFields(turn, nativeTaskId, startedAt, emittedAt),
             status: task.status,
             title: task.agent,
-            completedAt: finished ? emittedAt : null,
+            completedAt,
             type: "subagent",
             subagentId,
             origin: "provider_native",
             driver: PI_PROVIDER,
             providerInstanceId: options.instanceId,
-            childThreadId: null,
+            childThreadId: context?.childThreadId ?? null,
             prompt: task.task,
             ...progress,
             result: task.result,
