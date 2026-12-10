@@ -99,9 +99,11 @@ import {
   miniMaxChildResult,
   miniMaxSubagentSettled,
   miniMaxSubagentStatus,
+  parseMiniMaxTaskOutcome,
   projectMiniMaxChildMessages,
   type MiniMaxChildIdentity,
   type MiniMaxChildSession,
+  type MiniMaxTaskOutcome,
 } from "./subagents.ts";
 import {
   decodeMiniMaxPendingQuestionnaires,
@@ -551,6 +553,8 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       const settledTurnByNativeSession = new Map<string, SettledTurn>();
       /** Subagent sessions this runtime has published, keyed by their native session id. */
       const children = new Map<string, MiniMaxChildContext>();
+      /** What the `task` tool reported about each child it ran. */
+      const taskOutcomes = new Map<string, MiniMaxTaskOutcome>();
       /** The turn children are read under once the active turn settles. */
       let lastOwner: MiniMaxSubagentOwner | undefined;
       let subagentOrdinal = MINIMAX_SUBAGENT_ORDINAL_BASE;
@@ -641,6 +645,14 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           });
         }
         yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
+        // The `task` tool returns the child it ran and how that run ended.
+        if (item.type === "dynamic_tool" && item.toolName === "task" && item.status !== "running") {
+          const outcome = parseMiniMaxTaskOutcome(item.output);
+          if (outcome !== undefined) {
+            taskOutcomes.set(outcome.sessionId, outcome);
+            yield* settleTaskOutcome(turn, outcome);
+          }
+        }
       });
 
       /** The app-server's own ledger for this turn: every model call summed, plus
@@ -940,8 +952,12 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         owner: MiniMaxSubagentOwner,
         row: MiniMaxChildSession,
         at: DateTime.Utc,
+        outcome?: MiniMaxTaskOutcome | undefined,
       ) {
-        const status = miniMaxSubagentStatus(row.status);
+        // A finished task session parks as `idle`, so the tool's own report of
+        // the run is what says the child is done.
+        const status =
+          (outcome ?? taskOutcomes.get(row.sessionId))?.status ?? miniMaxSubagentStatus(row.status);
         const existing = children.get(row.sessionId);
         // A settled child's transcript is published; a child that settled without an
         // answer may still be flushing its last message, so it keeps being read.
@@ -979,7 +995,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         for (const item of rows.items) {
           yield* emit({ type: "turn_item.updated", driver: MINIMAX_PROVIDER, turnItem: item });
         }
-        const result = miniMaxChildResult(messages) ?? null;
+        const result = miniMaxChildResult(messages) ?? outcome?.result ?? null;
         const fingerprint = [status, prompt, result ?? ""].join("\u0000");
         context.prompt = prompt;
         context.result = result;
@@ -990,6 +1006,28 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           context.completedAt = at;
         }
         yield* publishChild(context, at);
+      });
+
+      /** The task tool's report settles the child it names, before the tree lists it. */
+      const settleTaskOutcome = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        outcome: MiniMaxTaskOutcome,
+      ) {
+        const owner = ownerOf(turn);
+        const at = yield* DateTime.now;
+        yield* syncChild(
+          owner,
+          {
+            sessionId: outcome.sessionId,
+            agentName: undefined,
+            title: undefined,
+            status: undefined,
+            sessionKind: "task",
+            purpose: undefined,
+          },
+          at,
+          outcome,
+        );
       });
 
       const reportBackgroundWork = Effect.fnUntraced(function* (owner: MiniMaxSubagentOwner) {

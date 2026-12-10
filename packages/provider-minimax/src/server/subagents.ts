@@ -65,6 +65,13 @@ export interface MiniMaxSessionTreeNode {
   readonly children: ReadonlyArray<MiniMaxChildSession>;
 }
 
+/** What the `task` tool reports about the child it ran. */
+export interface MiniMaxTaskOutcome {
+  readonly sessionId: string;
+  readonly status: OrchestrationV2Subagent["status"];
+  readonly result: string | null;
+}
+
 const childSessionOf = (value: unknown): MiniMaxChildSession | undefined => {
   const record = asRecord(value);
   const sessionId = asString(record?.["session_id"]) ?? asString(record?.["sessionId"]);
@@ -91,6 +98,42 @@ const MINIMAX_TASK_PURPOSE_PREFIXES = ["local-task:", "local-background-task:", 
 export const isMiniMaxTaskSession = (session: MiniMaxChildSession): boolean =>
   session.sessionKind === "task" ||
   MINIMAX_TASK_PURPOSE_PREFIXES.some((prefix) => session.purpose?.startsWith(prefix) === true);
+
+const miniMaxTaskRunStatus = (runStatus: string | undefined): OrchestrationV2Subagent["status"] => {
+  switch (runStatus) {
+    case "failed":
+    case "error":
+      return "failed";
+    case "cancelled":
+    case "canceled":
+    case "stopped":
+      return "cancelled";
+    case "interrupted":
+    case "aborted":
+      return "interrupted";
+    default:
+      // A result that names a session means the run ended.
+      return "completed";
+  }
+};
+
+/**
+ * The `task` tool returns the child session it ran and how that run ended. A
+ * finished task session parks as `idle`, so this is the only signal that says
+ * the child is done.
+ */
+export const parseMiniMaxTaskOutcome = (output: unknown): MiniMaxTaskOutcome | undefined => {
+  if (typeof output !== "string") return undefined;
+  const sessionId = /session_id="([^"]+)"/.exec(output)?.[1];
+  if (sessionId === undefined) return undefined;
+  const runStatus = /run_status:\s*([a-z_]+)/.exec(output)?.[1];
+  const finalText = /final_text:\s*([\s\S]*?)(?:\n\s*error_message:|$)/.exec(output)?.[1]?.trim();
+  return {
+    sessionId,
+    status: miniMaxTaskRunStatus(runStatus),
+    result: finalText === undefined || finalText.length === 0 ? null : finalText,
+  };
+};
 
 /**
  * `GetSessionTree` answers with roots that carry their children, so the caller

@@ -16,6 +16,7 @@ import {
   miniMaxChildResult,
   miniMaxSubagentSettled,
   miniMaxSubagentStatus,
+  parseMiniMaxTaskOutcome,
   projectMiniMaxChildMessages,
   type MiniMaxChildIdentity,
   type MiniMaxChildScope,
@@ -164,6 +165,27 @@ it("reads a child that is not a task as no task", () => {
   });
 
   expect(tree.nodes[0]?.children.map(isMiniMaxTaskSession)).toEqual([false, false, false]);
+});
+
+it("reads the task tool's report of the child it ran", () => {
+  expect(
+    parseMiniMaxTaskOutcome(
+      `<task_result task_id="bg_1" session_id="child-1">
+run_status: succeeded
+requested_agent_name: mavis
+final_text:
+42
+error_message: 
+</task_result>`,
+    ),
+  ).toEqual({ sessionId: "child-1", status: "completed", result: "42" });
+  expect(
+    parseMiniMaxTaskOutcome(
+      `<task_result task_id="bg_2" session_id="child-2">run_status: failed error_message: boom</task_result>`,
+    ),
+  ).toEqual({ sessionId: "child-2", status: "failed", result: null });
+  expect(parseMiniMaxTaskOutcome("done")).toBeUndefined();
+  expect(parseMiniMaxTaskOutcome(undefined)).toBeUndefined();
 });
 
 it("reads the message records the app-server lists", () => {

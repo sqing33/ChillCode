@@ -1244,6 +1244,62 @@ describe("MiniMaxAdapterV2 subagents", () => {
       expect(subagent.subagent.result).toBe("42");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.effect("settles a child when the task tool reports it finished", () =>
+    Effect.gen(function* () {
+      const taskResult = `<task_result task_id="bg_1" session_id="${CHILD_SESSION_ID}">
+run_status: succeeded
+requested_agent_name: mavis
+final_text:
+42
+error_message: 
+</task_result>`;
+      const { runtime, takeEvent } = yield* openRuntime(
+        defaultResponses({
+          [TREE_PATH]: sessionTree(taskChild("running")),
+          [CHILD_MESSAGES_PATH]: childMessages,
+        }),
+        {
+          send: () =>
+            Stream.make({
+              type: 2,
+              agent_message: {
+                role: "assistant",
+                msg_id: "m2",
+                msg_type: 2,
+                tool_calls: [
+                  {
+                    tool_name: "task",
+                    tool_call_id: "c1",
+                    tool_call_status: 2,
+                    tool_call_args: JSON.stringify({
+                      agent_name: "mavis",
+                      description: "Answer a number",
+                      prompt: "Answer a number",
+                    }),
+                    tool_call_result_data: JSON.stringify({
+                      content: [{ type: "text", text: taskResult }],
+                    }),
+                  },
+                ],
+              },
+            }),
+        },
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const completed = yield* Effect.gen(function* () {
+        while (true) {
+          const event = yield* takeEvent("subagent.updated");
+          if (event.subagent.status === "completed") return event;
+        }
+      });
+
+      expect(completed.subagent.childThreadId).not.toBeNull();
+      expect(completed.subagent.result).toBe("42");
+      expect(completed.subagent.completedAt).not.toBeNull();
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });
 
 describe("MiniMaxAdapterV2 questions", () => {
