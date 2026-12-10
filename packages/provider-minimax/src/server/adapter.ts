@@ -63,6 +63,7 @@ import {
 
 import { MiniMaxSettings } from "../settings.ts";
 import type { MiniMaxChannelSetupError } from "./channels.ts";
+import type { MiniMaxAuthContext } from "./auth.ts";
 import {
   makeMiniMaxConnection,
   type MiniMaxConnection,
@@ -419,6 +420,11 @@ export interface MiniMaxAdapterV2Options {
   >;
   /** The instance's channel rows, so a `<modelId>@<channelId>` selection routes to its provider. */
   readonly resolveChannelModels?: () => Effect.Effect<ReadonlyArray<ChannelModelEntry>>;
+  /**
+   * The credential the desktop app holds, handed to the app-server so it can
+   * call MiniMax's own models from a data directory of ours.
+   */
+  readonly resolveAuthContext?: () => Effect.Effect<MiniMaxAuthContext | undefined>;
 }
 
 export type MiniMaxAdapterV2DriverEnv =
@@ -499,6 +505,13 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       let activeDataDir = preparedDataDir;
       /** The channel rows the running app-server started from; undefined when it has none. */
       let launchStamp = launch?.stamp;
+      /**
+       * The desktop app's credential, handed to the app-server. A directory of
+       * ours holds no credential of its own, so without this the app-server
+       * calls MiniMax's own models as signed out.
+       */
+      const authContext =
+        options.resolveAuthContext === undefined ? undefined : yield* options.resolveAuthContext();
 
       const launchInput = (dataDir: string | undefined) => ({
         binaryPath: options.settings.binaryPath,
@@ -510,6 +523,9 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         region: options.settings.region,
         workspace: cwd,
         ...(dataDir === undefined ? {} : { dataDir }),
+        // The desktop app's own directory holds the credential the app-server
+        // reads by itself, so only a directory of ours needs the hand-over.
+        ...(dataDir === undefined || authContext === undefined ? {} : { authContext }),
       });
 
       let connection = yield* launchConnection(launchInput(activeDataDir)).pipe(

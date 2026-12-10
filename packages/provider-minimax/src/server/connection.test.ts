@@ -15,14 +15,21 @@ import { MINIMAX_TRANSPORT_METHOD } from "./protocol.ts";
 const launch = Effect.fnUntraced(function* (input: {
   readonly region: "cn" | "global";
   readonly workspace?: string;
+  readonly authContext?: {
+    readonly accessToken: string;
+    readonly realUserID: string;
+    readonly expiresAtMs: number | undefined;
+  };
 }) {
   let args: ReadonlyArray<string> = [];
+  const notified: Array<{ readonly method: string; readonly params: unknown }> = [];
   const connection = yield* makeMiniMaxConnection({
     binaryPath: "mcode",
     cwd: "/tmp/project",
     environment: {},
     region: input.region,
     ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+    ...(input.authContext === undefined ? {} : { authContext: input.authContext }),
     makeWire: (wire) => {
       args = wire.args;
       const rpc: StdioJsonRpcConnection = {
@@ -32,7 +39,10 @@ const launch = Effect.fnUntraced(function* (input: {
               ? { protocolVersion: 1, serverInfo: { name: "mcode", version: "0.7.4" } }
               : {},
           ),
-        notify: () => Effect.void,
+        notify: (method, params) =>
+          Effect.sync(() => {
+            notified.push({ method, params });
+          }),
         incomingRequests: Stream.empty,
         notifications: Stream.empty,
         stderrTail: Effect.succeed(""),
@@ -42,7 +52,7 @@ const launch = Effect.fnUntraced(function* (input: {
       return Effect.succeed(rpc);
     },
   }).pipe(Effect.provide(NodeServices.layer));
-  return { args, connection };
+  return { args, connection, notified };
 });
 
 /**
@@ -132,6 +142,32 @@ describe("makeMiniMaxConnection launch arguments", () => {
         "--region",
         "cn",
       ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("hands the desktop app's credential over when it has one", () =>
+    Effect.gen(function* () {
+      const { args, notified } = yield* launch({
+        region: "cn",
+        authContext: {
+          accessToken: "token-1",
+          realUserID: "491716676052140036",
+          expiresAtMs: 1_796_912_022_724,
+        },
+      });
+      // The app-server only accepts a credential in its `desktop` mode.
+      expect(args).toEqual(["app-server", "--stdio", "--region", "cn", "--auth-mode", "desktop"]);
+      expect(notified).toContainEqual({
+        method: "runtime/authContext",
+        params: {
+          context: {
+            authState: "authenticated",
+            accessToken: "token-1",
+            realUserID: "491716676052140036",
+            expiresAtMs: 1_796_912_022_724,
+          },
+        },
+      });
     }).pipe(Effect.scoped),
   );
 });

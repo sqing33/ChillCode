@@ -36,6 +36,7 @@ import {
   minimaxDataDirPlan,
   prepareMiniMaxDataDir,
 } from "./channels.ts";
+import { minimaxDesktopSupportDir, readMiniMaxAuthContext } from "./auth.ts";
 import {
   buildInitialMiniMaxProviderSnapshot,
   checkMiniMaxProviderStatus,
@@ -136,8 +137,8 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
       );
 
     /**
-     * A channel model only exists for the app-server once it is written into the
-     * data directory that process reads. A custom home is the user's own
+     * A channel model only exists for the app-server once it is written into
+     * the data directory that process reads. A custom home is the user's own
      * directory; without one, channels get a directory T3 owns, seeded from the
      * desktop config so native models keep working there too.
      */
@@ -179,6 +180,24 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
         ),
       );
       return { dataDir: plan.dataDir, stamp: prepared.stamp };
+    });
+
+    /**
+     * The desktop app's credential, handed to an app-server that runs from a
+     * directory of ours. That directory holds no credential of its own, and
+     * the app-server files one under a key derived from the directory it runs
+     * from, so it would otherwise call MiniMax's own models as signed out.
+     */
+    const resolveAuthContext = Effect.fn("MiniMaxDriver.resolveAuthContext")(function* () {
+      if (effectiveConfig.homePath.length > 0) return undefined;
+      const platform = yield* HostProcess.Platform;
+      return yield* readMiniMaxAuthContext({
+        desktopDir: path.join(homeDirectory, ".minimax"),
+        desktopSupportDir: minimaxDesktopSupportDir(homeDirectory, platform, processEnv),
+        region: effectiveConfig.region === "global" ? "en" : "cn",
+        fileSystem,
+        path,
+      });
     });
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
@@ -223,6 +242,7 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
       environment: launchEnv,
       prepareLaunch,
       resolveChannelModels,
+      resolveAuthContext,
     }).pipe(
       Effect.mapError(
         (cause) =>

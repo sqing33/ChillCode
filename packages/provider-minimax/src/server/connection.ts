@@ -34,6 +34,7 @@ import {
   type MiniMaxResponseFrame,
 } from "./protocol.ts";
 import { resolveMiniMaxSpawnCommand } from "./spawn.ts";
+import type { MiniMaxAuthContext } from "./auth.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -153,6 +154,12 @@ export interface MakeMiniMaxConnectionInput {
    */
   readonly dataDir?: string | undefined;
   /**
+   * The credential the desktop app holds, handed to the app-server so it can
+   * call MiniMax's own models from a data directory of ours. Without it the
+   * app-server finds no credential of its own and refuses those models.
+   */
+  readonly authContext?: MiniMaxAuthContext | undefined;
+  /**
    * Replaces the stdio wire, for replay and recording. The handshake, frame
    * decoding and tunnel handling stay here, so a replacement wire must not
    * answer requests itself.
@@ -191,10 +198,11 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     });
 
   const makeWire = input.makeWire ?? makeStdioJsonRpc;
-  // `--region` is always forwarded; `--auth-mode` never is: the only mode this
-  // transport can drive is the app-server's own default, `remote-oauth`. Its
-  // `desktop` mode expects the Desktop app to push `runtime/authContext` over the
-  // tunnel, and an app-server waiting for that answers every send with 503.
+  // A credential is only handed over in the app-server's `desktop` mode, which
+  // is what a second app-server — one the desktop app does not run — uses.
+  // Its own default, `remote-oauth`, reads a credential from the data
+  // directory it runs from, and a directory of ours holds none.
+  const transfersCredentials = input.authContext !== undefined;
   const args = [
     "app-server",
     "--stdio",
@@ -202,6 +210,7 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
     ...(input.dataDir === undefined ? [] : ["--data-dir", input.dataDir]),
     "--region",
     input.region,
+    ...(transfersCredentials ? ["--auth-mode", "desktop"] : []),
   ];
   const spawnCommand = yield* resolveMiniMaxSpawnCommand(input.binaryPath, args, {
     env: input.environment,
@@ -261,6 +270,32 @@ export const makeMiniMaxConnection = Effect.fn("makeMiniMaxConnection")(function
         (cause: StdioJsonRpcError) => new MiniMaxConnectionError({ detail: cause.detail, cause }),
       ),
     );
+
+  // The app-server holds no credential of its own in this mode, so it needs
+  // one before it can call MiniMax's own models. Without this every turn on
+  // an official model fails with "managed OAuth bearer is not synced".
+  if (input.authContext !== undefined) {
+    yield* rpc
+      .notify("runtime/authContext", {
+        context: {
+          authState: "authenticated",
+          accessToken: input.authContext.accessToken,
+          realUserID: input.authContext.realUserID,
+          ...(input.authContext.expiresAtMs === undefined
+            ? {}
+            : { expiresAtMs: input.authContext.expiresAtMs }),
+        },
+      })
+      .pipe(
+        Effect.mapError(
+          (cause: StdioJsonRpcError) =>
+            new MiniMaxConnectionError({
+              detail: `The MiniMax app-server refused the MiniMax credential: ${cause.detail}`,
+              cause,
+            }),
+        ),
+      );
+  }
 
   const nextFrameId = yield* Ref.make(1);
   /** Per-request accumulators for the streamed response frames. */
