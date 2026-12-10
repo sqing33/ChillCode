@@ -60,6 +60,7 @@ import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
 import {
+  getAppModelOptionsForInstance,
   getSubagentModelOptionsForInstance,
   resolveAppModelSelectionState,
 } from "../../modelSelection";
@@ -1004,15 +1005,26 @@ export function EnvironmentProviderSettings({
   const renderProviderInstance = (row: InstanceRow, mode: "list" | "editor") => {
     const showProjectOverride =
       representativeProjectId !== undefined && supportsProjectProviderOverrides;
-    // Only Claude Code reads this; other drivers' rows leave it unset.
-    const subagentModel =
-      row.driver === "claudeAgent"
-        ? (settings.subagentModelSelections?.[row.instanceId] ?? null)
-        : null;
-    const subagentEntry =
-      row.driver === "claudeAgent"
-        ? instanceEntries.find((entry) => entry.instanceId === row.instanceId)
+    // Claude Code and omp read this; other drivers' rows leave it unset.
+    const instanceConfig = settings.providerInstances?.[row.instanceId]?.config;
+    const instanceRuntime =
+      typeof instanceConfig === "object" && instanceConfig !== null
+        ? Reflect.get(instanceConfig as Record<string, unknown>, "runtime")
         : undefined;
+    const subagentModelScope =
+      row.driver === "claudeAgent"
+        ? ("claudeAgent" as const)
+        : row.driver === "pi" && instanceRuntime === "omp"
+          ? ("omp" as const)
+          : null;
+    const subagentModel =
+      subagentModelScope === null
+        ? null
+        : (settings.subagentModelSelections?.[row.instanceId] ?? null);
+    const subagentEntry =
+      subagentModelScope === null
+        ? undefined
+        : instanceEntries.find((entry) => entry.instanceId === row.instanceId);
     return (
       <ProviderInstanceRow
         key={row.instanceId}
@@ -1051,10 +1063,13 @@ export function EnvironmentProviderSettings({
         channels={settings.channels}
         favorites={favorites}
         subagentModel={subagentModel}
+        subagentModelScope={subagentModelScope ?? "claudeAgent"}
         subagentModelOptions={
-          subagentEntry
-            ? getSubagentModelOptionsForInstance(settings, subagentEntry, subagentModel?.model)
-            : NO_MODEL_OPTIONS
+          subagentEntry === undefined
+            ? NO_MODEL_OPTIONS
+            : subagentModelScope === "omp"
+              ? getAppModelOptionsForInstance(settings, subagentEntry)
+              : getSubagentModelOptionsForInstance(settings, subagentEntry, subagentModel?.model)
         }
         actions={actions}
       />
@@ -1365,6 +1380,7 @@ function ProviderInstanceRow({
   channels,
   favorites,
   subagentModel,
+  subagentModelScope,
   subagentModelOptions,
   actions,
 }: {
@@ -1391,6 +1407,7 @@ function ProviderInstanceRow({
   readonly channels: UnifiedSettings["channels"];
   readonly favorites: UnifiedSettings["favorites"];
   readonly subagentModel: ModelSelection | null;
+  readonly subagentModelScope: "claudeAgent" | "omp";
   readonly subagentModelOptions: ReadonlyArray<AppModelOption>;
   readonly actions: ProviderInstanceRowActions;
 }) {
@@ -1542,6 +1559,7 @@ function ProviderInstanceRow({
       channels={channels}
       onChannelModelsChange={(next) => actions.writeChannelModels(instanceId, next)}
       subagentModel={subagentModel}
+      subagentModelScope={subagentModelScope}
       subagentModelOptions={subagentModelOptions}
       onSubagentModelChange={(next) => actions.writeSubagentModel(instanceId, next)}
       onHiddenModelsChange={(next, affectedModels) => {

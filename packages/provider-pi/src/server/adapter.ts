@@ -593,13 +593,28 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         (yield* sessionHeaderNamesCwd(input.initialNativeThreadId))
           ? input.initialNativeThreadId
           : undefined;
+      // omp runs the agents a task tool spawns on its own model roles, not on
+      // the thread's model. The setting names the model its fast role uses.
+      const ompSubagentModel =
+        options.settings.runtime === "omp"
+          ? yield* host.settings.get.pipe(
+              Effect.map(
+                (settings) => settings.subagentModelSelections?.[options.instanceId]?.model ?? null,
+              ),
+              Effect.orElseSucceed(() => null),
+            )
+          : null;
       const startConnection = Effect.fnUntraced(function* (sessionPath?: string) {
         const connectionScope = yield* Scope.fork(scope, "sequential");
         return yield* Effect.gen(function* () {
           const launch = buildPiRpcLaunch({
             launchArgs: resolvedLaunchArgs.args,
             // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
-            environment: { ...options.environment, T3CODE_THREAD_ID: input.threadId },
+            environment: {
+              ...options.environment,
+              T3CODE_THREAD_ID: input.threadId,
+              ...(ompSubagentModel === null ? {} : { PI_SMOL_MODEL: ompSubagentModel }),
+            },
             mcpSession,
             extensionPath,
             sessionPath,

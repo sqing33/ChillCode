@@ -13,6 +13,8 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 
 Claude Code's own subagents follow the model chosen in **Settings → Providers → your Claude instance → Models → Subagent model** unless the agent picks a different one for a specific call. The setting has to name a channel model on the same channel as the thread's model; otherwise Claude Code's own subagent default applies. Delegated subagents are unaffected—they use the model chosen when they are delegated.
 
+omp's own subagents follow the model chosen in **Settings → Providers → your omp instance → Models → Subagent model**, because omp runs the agents its `task` tool spawns on a model role of its own. Pi's own subagents follow the thread's model instead; pin a different one in Pi's own settings (`subagents.defaultModel` in `~/.pi/agent/settings.json`).
+
 ## Follow and manage subagents
 
 - **Inspect**: Click a subagent card in the conversation or open **Agents** in the thread to view its timeline.

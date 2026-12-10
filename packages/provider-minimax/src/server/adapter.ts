@@ -94,6 +94,7 @@ import { minimaxModelRoute } from "./status.ts";
 import {
   decodeMiniMaxChildMessages,
   decodeMiniMaxSessionTree,
+  isMiniMaxTaskSession,
   miniMaxChildPrompt,
   miniMaxChildResult,
   miniMaxSubagentSettled,
@@ -332,10 +333,9 @@ type PendingInteraction = PendingApproval | PendingQuestion;
  */
 const MINIMAX_SUBAGENT_SYNC_INTERVAL = Duration.millis(750);
 const MINIMAX_SESSION_TREE_PAGE_LIMIT = 200;
-const MINIMAX_SESSION_TREE_MAX_PAGES = 5;
+/** An agent with many sessions keeps its own session deep in the tree. */
+const MINIMAX_SESSION_TREE_MAX_PAGES = 10;
 const MINIMAX_CHILD_MESSAGE_LIMIT = 200;
-/** MiniMax runs a delegated agent as a `task` session; side chats and cron runs are not subagents. */
-const MINIMAX_SUBAGENT_SESSION_KIND = "task";
 /** A child's row in the parent thread takes an ordinal no turn row can reach. */
 const MINIMAX_SUBAGENT_ORDINAL_BASE = 1_000_000;
 
@@ -1017,7 +1017,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         const at = yield* DateTime.now;
         const rows = yield* readChildSessions(owner);
         for (const row of rows) {
-          if (row.sessionKind !== MINIMAX_SUBAGENT_SESSION_KIND) continue;
+          if (!isMiniMaxTaskSession(row)) continue;
           yield* syncChild(owner, row, at);
         }
         yield* reportBackgroundWork(owner);

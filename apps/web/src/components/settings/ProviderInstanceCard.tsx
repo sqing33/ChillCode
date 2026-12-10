@@ -739,8 +739,10 @@ interface ProviderInstanceCardProps {
   /** Every channel on the environment, for the chip and the fetch dialog. */
   readonly channels?: Readonly<Record<string, Channel>>;
   readonly onChannelModelsChange?: (next: ReadonlyArray<ChannelModelEntry>) => void;
-  /** Only Claude Code reads this, so only its rows pass it. */
+  /** Only Claude Code and omp read this, so only their rows pass it. */
   readonly subagentModel?: ModelSelection | null;
+  /** Which provider's own subagents the model applies to. */
+  readonly subagentModelScope?: "claudeAgent" | "omp";
   readonly subagentModelOptions?: ReadonlyArray<AppModelOption>;
   readonly onSubagentModelChange?: (next: ModelSelection | null) => void;
   readonly onHiddenModelsChange: (
@@ -824,6 +826,7 @@ export function ProviderInstanceCard({
   channels = NO_CHANNELS,
   onChannelModelsChange,
   subagentModel = null,
+  subagentModelScope = "claudeAgent",
   subagentModelOptions = NO_MODEL_OPTIONS,
   onSubagentModelChange,
   onHiddenModelsChange,
@@ -1609,11 +1612,18 @@ export function ProviderInstanceCard({
                         </Badge>
                       </div>
                       <p className="mt-1 px-2 text-2xs leading-normal text-muted-foreground">
-                        <T>
-                          Claude Code's own subagents run on this model unless the agent names
-                          another one for a call. It has to be a channel model on the same channel
-                          as the thread's model, or Claude Code's own subagent default applies.
-                        </T>
+                        {subagentModelScope === "omp" ? (
+                          <T>
+                            The agents omp's task tool spawns run on this model. Leave it unset to
+                            let omp pick its own fast model.
+                          </T>
+                        ) : (
+                          <T>
+                            Claude Code's own subagents run on this model unless the agent names
+                            another one for a call. It has to be a channel model on the same channel
+                            as the thread's model, or Claude Code's own subagent default applies.
+                          </T>
+                        )}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2">
                         <ProviderModelPicker

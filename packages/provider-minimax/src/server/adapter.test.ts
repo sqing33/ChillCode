@@ -1210,6 +1210,40 @@ describe("MiniMaxAdapterV2 subagents", () => {
       expect(callFor(calls, "GET", "/session/peek-session-1/message?limit=200")).toBeUndefined();
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.effect("projects a child session the tree reports without a session kind", () =>
+    Effect.gen(function* () {
+      const { runtime, takeEvent } = yield* openRuntime(
+        defaultResponses({
+          [TREE_PATH]: {
+            sessions: [
+              {
+                session: { session_id: NATIVE_SESSION_ID, agent_name: "mavis" },
+                children: [
+                  {
+                    session_id: CHILD_SESSION_ID,
+                    agent_name: "mavis",
+                    title: "Answer a number",
+                    purpose: "local-task:turn_2:call_1",
+                    status: { status_type: "running" },
+                  },
+                ],
+              },
+            ],
+          },
+          [CHILD_MESSAGES_PATH]: childMessages,
+        }),
+      );
+      const providerThread = yield* ensureThread(runtime);
+      yield* startTurn(runtime, providerThread);
+      const childThread = yield* takeEvent("app_thread.created");
+      const subagent = yield* takeEvent("subagent.updated");
+
+      expect(childThread.appThread.lineage.relationshipToParent).toBe("subagent");
+      expect(subagent.subagent.childThreadId).toBe(childThread.appThread.id);
+      expect(subagent.subagent.result).toBe("42");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });
 
 describe("MiniMaxAdapterV2 questions", () => {

@@ -2,6 +2,7 @@
   "4bcfa3b976a421cf": "Discussion annexe",
   "23be753133ae6950": "Fil",
   "0001ae5846061bb6": "Fil sur {machine}",
+  "bc2c4bd723969305": "Les agents lancés par l'outil task d'omp s'exécutent sur ce modèle. Laissez-le vide pour qu'omp choisisse son propre modèle rapide.",
   "eef7f4dacbc3c3f2": "Machine",
   "422ced5cda40580e": "Récupérer la branche de base",
   "47e6147265a28164": "Extraire les fichiers",

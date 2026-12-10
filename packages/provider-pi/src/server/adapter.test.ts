@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CheckpointId,
   ChatAttachmentId,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   NodeId,
   ProviderInstanceId,
@@ -8022,6 +8023,74 @@ describe("PiAdapterV2", () => {
       const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
       assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("runs omp's task agents on the model the instance's subagent model names", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const adapter = yield* makeAdapter(fake, "", undefined, undefined, "omp");
+      yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      assert.equal(fake.lastSpawn().env["PI_SMOL_MODEL"], "nas/deepseek-v4.1-flash");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          TestProviderHost.layer({
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              subagentModelSelections: {
+                [PI_INSTANCE_ID]: {
+                  instanceId: PI_INSTANCE_ID,
+                  model: "nas/deepseek-v4.1-flash",
+                },
+              },
+            },
+          }).pipe(Layer.provide(NodeServices.layer)),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("leaves pi's own subagent model alone", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const adapter = yield* makeAdapter(fake);
+      yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      assert.isUndefined(fake.lastSpawn().env["PI_SMOL_MODEL"]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          TestProviderHost.layer({
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              subagentModelSelections: {
+                [PI_INSTANCE_ID]: {
+                  instanceId: PI_INSTANCE_ID,
+                  model: "nas/deepseek-v4.1-flash",
+                },
+              },
+            },
+          }).pipe(Layer.provide(NodeServices.layer)),
+        ),
+      ),
+    ),
   );
 });
 

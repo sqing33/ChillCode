@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime";
 import {
   decodeMiniMaxChildMessages,
   decodeMiniMaxSessionTree,
+  isMiniMaxTaskSession,
   miniMaxChildPrompt,
   miniMaxChildResult,
   miniMaxSubagentSettled,
@@ -113,6 +114,56 @@ it("reads nothing from a session tree that is not one", () => {
   expect(decodeMiniMaxSessionTree(undefined).nodes).toEqual([]);
   expect(decodeMiniMaxSessionTree({ sessions: "nope" }).nodes).toEqual([]);
   expect(decodeMiniMaxSessionTree({ sessions: [null, 3] }).nodes).toEqual([]);
+});
+
+it("reads a child the local runtime lists without a session kind", () => {
+  const tree = decodeMiniMaxSessionTree({
+    sessions: [
+      {
+        session: { session_id: "root-1", agent_name: "mavis" },
+        children: [
+          {
+            session_id: "child-1",
+            agent_name: "mavis",
+            title: "Answer a number",
+            purpose: "local-task:turn_1:call_1",
+            status: { statusType: "running" },
+          },
+        ],
+      },
+    ],
+    nextCursor: "cursor-2",
+  });
+
+  expect(tree.nextCursor).toBe("cursor-2");
+  expect(tree.nodes[0]?.children).toEqual([
+    {
+      sessionId: "child-1",
+      agentName: "mavis",
+      title: "Answer a number",
+      status: "running",
+      sessionKind: undefined,
+      purpose: "local-task:turn_1:call_1",
+    },
+  ]);
+  expect(isMiniMaxTaskSession(tree.nodes[0]!.children[0]!)).toBe(true);
+});
+
+it("reads a child that is not a task as no task", () => {
+  const tree = decodeMiniMaxSessionTree({
+    sessions: [
+      {
+        session: { session_id: "root-1" },
+        child_sessions: [
+          { session_id: "peek-1", session_kind: "peek" },
+          { session_id: "chat-1", session_kind: "conversation" },
+          { session_id: "cron-1", session_kind: "cron", purpose: "cron:nightly" },
+        ],
+      },
+    ],
+  });
+
+  expect(tree.nodes[0]?.children.map(isMiniMaxTaskSession)).toEqual([false, false, false]);
 });
 
 it("reads the message records the app-server lists", () => {

@@ -67,17 +67,30 @@ export interface MiniMaxSessionTreeNode {
 
 const childSessionOf = (value: unknown): MiniMaxChildSession | undefined => {
   const record = asRecord(value);
-  const sessionId = asString(record?.["session_id"]);
+  const sessionId = asString(record?.["session_id"]) ?? asString(record?.["sessionId"]);
   if (sessionId === undefined) return undefined;
+  const status = asRecord(record?.["status"]);
   return {
     sessionId,
-    agentName: asString(record?.["agent_name"]),
+    agentName: asString(record?.["agent_name"]) ?? asString(record?.["agentName"]),
     title: asString(record?.["title"]),
-    status: asString(asRecord(record?.["status"])?.["status_type"]),
-    sessionKind: asString(record?.["session_kind"]),
+    status: asString(status?.["status_type"]) ?? asString(status?.["statusType"]),
+    sessionKind: asString(record?.["session_kind"]) ?? asString(record?.["sessionKind"]),
     purpose: asString(record?.["purpose"]),
   };
 };
+
+/**
+ * The purposes the app-server gives the sessions it opens for a task. A child
+ * session carries one of them, and the tree's summary may not carry the
+ * session kind at all.
+ */
+const MINIMAX_TASK_PURPOSE_PREFIXES = ["local-task:", "local-background-task:", "team-plan:"];
+
+/** Whether a child session is the session a delegated task ran in. */
+export const isMiniMaxTaskSession = (session: MiniMaxChildSession): boolean =>
+  session.sessionKind === "task" ||
+  MINIMAX_TASK_PURPOSE_PREFIXES.some((prefix) => session.purpose?.startsWith(prefix) === true);
 
 /**
  * `GetSessionTree` answers with roots that carry their children, so the caller
@@ -94,9 +107,12 @@ export const decodeMiniMaxSessionTree = (
   const nodes = Array.isArray(sessions)
     ? sessions.flatMap((entry) => {
         const node = asRecord(entry);
-        const sessionId = asString(asRecord(node?.["session"])?.["session_id"]);
+        const session = asRecord(node?.["session"]);
+        const sessionId = asString(session?.["session_id"]) ?? asString(session?.["sessionId"]);
         if (sessionId === undefined) return [];
-        const children = node?.["child_sessions"];
+        // The app-server's tree names them `child_sessions`; the local runtime
+        // that serves it names them `children`.
+        const children = node?.["child_sessions"] ?? node?.["children"];
         return [
           {
             sessionId,
@@ -110,7 +126,10 @@ export const decodeMiniMaxSessionTree = (
         ];
       })
     : [];
-  return { nodes, nextCursor: asString(record?.["next_cursor"]) };
+  return {
+    nodes,
+    nextCursor: asString(record?.["next_cursor"]) ?? asString(record?.["nextCursor"]),
+  };
 };
 
 /** `GetMessages` answers with the same message records the prompt stream sends. */
