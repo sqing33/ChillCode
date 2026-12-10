@@ -1,4 +1,6 @@
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- The overlay file name hashes the model synchronously.
+import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
@@ -246,6 +248,47 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
   return dest;
 });
 
+/**
+ * The overlay's YAML body. Only the roles omp's bundled subagents ask for are
+ * written: scout/sonic resolve "@smol", task resolves "@task". The default
+ * role stays the user's, because it also drives the main thread.
+ */
+function ompSubagentModelOverlaySource(model: string): string {
+  const quoted = JSON.stringify(model);
+  return ["modelRoles:", `  smol: ${quoted}`, `  task: ${quoted}`, ""].join("\n");
+}
+
+/**
+ * Writes an omp config overlay that pins the subagent model roles to `model`.
+ *
+ * The file name carries a hash of the model, so sessions that select
+ * different models do not overwrite each other's overlay.
+ */
+export const materializePiOmpSubagentModelOverlay = Effect.fn(
+  "materializePiOmpSubagentModelOverlay",
+)(function* (cacheDir: string, model: string) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(cacheDir, { recursive: true });
+  const hash = NodeCrypto.createHash("sha256").update(model, "utf8").digest("hex").slice(0, 16);
+  const filename = `omp-subagent-model-${hash}.yml`;
+  const dest = `${cacheDir.replace(/\\/g, "/")}/${filename}`;
+  const source = ompSubagentModelOverlaySource(model);
+  const existing = yield* fs.readFileString(dest).pipe(Effect.orElseSucceed(() => ""));
+  if (existing !== source) {
+    // omp reads the overlay at startup: stage it in a per-call directory and
+    // rename so a concurrent launch never sees a partial file.
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const stagingDir = yield* fs.makeTempDirectoryScoped({ directory: cacheDir });
+        const staging = `${stagingDir.replace(/\\/g, "/")}/${filename}`;
+        yield* fs.writeFileString(staging, source);
+        yield* fs.rename(staging, dest).pipe(Effect.retry({ times: 3 }));
+      }),
+    );
+  }
+  return dest;
+});
+
 export function buildPiRpcLaunch(input: {
   readonly launchArgs: ReadonlyArray<string>;
   readonly environment: NodeJS.ProcessEnv;
@@ -259,6 +302,9 @@ export function buildPiRpcLaunch(input: {
   readonly disableExtensions?: boolean;
   readonly disableTools?: boolean;
   readonly runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
+  // Extra omp config overlays. They are appended after the user's own launch
+  // arguments, so T3's overlay wins on the keys it sets.
+  readonly configOverlays?: ReadonlyArray<string>;
 }): {
   readonly args: ReadonlyArray<string>;
   readonly env: NodeJS.ProcessEnv;
@@ -280,6 +326,9 @@ export function buildPiRpcLaunch(input: {
         ? ["--session", input.sessionPath]
         : []),
     ...launchArgs,
+    // Overlays come after the user's own launch arguments: omp applies the
+    // later overlay on top, so T3's overlay wins on the keys it sets.
+    ...(input.configOverlays ?? []).flatMap((overlay) => ["--config", overlay]),
     ...(input.shortLived === true && !launchArgs.includes("--offline") ? ["--offline"] : []),
     // Restrictions must follow launch args so user flags cannot re-enable unattended tools/extensions.
     ...(input.disableExtensions === true ? ["--no-extensions"] : []),

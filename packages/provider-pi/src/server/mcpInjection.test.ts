@@ -15,6 +15,7 @@ import * as NodeFS from "effect/FileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   buildPiRpcLaunch,
+  materializePiOmpSubagentModelOverlay,
   materializePiT3McpExtension,
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
@@ -145,6 +146,39 @@ describe("pi T3 MCP injection", () => {
     assert.deepInclude(resolvePiLaunchArgs("--plan @instructions.md"), { ok: false });
   });
 
+  it("appends config overlays after the launch arguments", () => {
+    const launch = buildPiRpcLaunch({
+      launchArgs: ["--provider", "anthropic"],
+      environment: {},
+      mcpSession: undefined,
+      extensionPath: undefined,
+      configOverlays: ["/tmp/cache/omp-subagent-model-abc.yml"],
+    });
+    assert.deepEqual(launch.args, [
+      "--mode",
+      "rpc",
+      "--provider",
+      "anthropic",
+      "--config",
+      "/tmp/cache/omp-subagent-model-abc.yml",
+    ]);
+    const withoutOverlays = buildPiRpcLaunch({
+      launchArgs: ["--provider", "anthropic"],
+      environment: {},
+      mcpSession: undefined,
+      extensionPath: undefined,
+      configOverlays: [],
+    });
+    assert.notInclude(withoutOverlays.args, "--config");
+    const withoutOverlayInput = buildPiRpcLaunch({
+      launchArgs: ["--provider", "anthropic"],
+      environment: {},
+      mcpSession: undefined,
+      extensionPath: undefined,
+    });
+    assert.notInclude(withoutOverlayInput.args, "--config");
+  });
+
   it("rejects --provider without --model, which Pi 1.0 refuses at startup", () => {
     const rejection = {
       ok: false,
@@ -155,6 +189,32 @@ describe("pi T3 MCP injection", () => {
     assert.isTrue(resolvePiLaunchArgs("--provider openrouter --model=deepseek/v4").ok);
     assert.isTrue(resolvePiLaunchArgs("--model deepseek/v4").ok);
   });
+});
+
+describe("materializePiOmpSubagentModelOverlay", () => {
+  it.live("writes the subagent roles and keeps one file per model", () =>
+    Effect.gen(function* () {
+      const fs = yield* NodeFS.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-overlay-" });
+      const path = yield* materializePiOmpSubagentModelOverlay(
+        directory,
+        "nas/deepseek-v4.1-flash",
+      );
+      assert.include(path, directory);
+      assert.include(path, "omp-subagent-model-");
+      const content = yield* fs.readFileString(path);
+      assert.equal(
+        content,
+        'modelRoles:\n  smol: "nas/deepseek-v4.1-flash"\n  task: "nas/deepseek-v4.1-flash"\n',
+      );
+      const other = yield* materializePiOmpSubagentModelOverlay(directory, "nas/other-model");
+      assert.notEqual(other, path);
+      assert.equal(
+        yield* fs.readFileString(other),
+        'modelRoles:\n  smol: "nas/other-model"\n  task: "nas/other-model"\n',
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });
 
 describe("materializePiT3McpExtension", () => {

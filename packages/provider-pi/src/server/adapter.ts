@@ -86,6 +86,7 @@ import {
 import { PI_RUNTIME_PROFILES } from "./runtimes.ts";
 import {
   buildPiRpcLaunch,
+  materializePiOmpSubagentModelOverlay,
   materializePiT3McpExtension,
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
@@ -607,7 +608,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         Effect.orElseSucceed(() => []),
       );
       // omp runs the agents a task tool spawns on its own model roles, not on
-      // the thread's model. The setting names the model its fast role uses.
+      // the thread's model. The setting names the model those roles use.
       const ompSubagentModel =
         options.settings.runtime === "omp"
           ? yield* host.settings.get.pipe(
@@ -621,6 +622,26 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               Effect.orElseSucceed(() => null),
             )
           : null;
+      // omp reads the roles from its config overlay: PI_SMOL_MODEL only covers
+      // the smol role, so the overlay pins both roles the bundled agents use.
+      // A failed overlay must not keep the session from opening.
+      const ompSubagentOverlay: ReadonlyArray<string> =
+        ompSubagentModel === null
+          ? []
+          : yield* provideCacheFs(
+              materializePiOmpSubagentModelOverlay(
+                host.paths.providerStatusCacheDir,
+                ompSubagentModel,
+              ),
+            ).pipe(
+              Effect.map((path) => [path] as ReadonlyArray<string>),
+              Effect.tapError((error) =>
+                Effect.logWarning("Could not write the omp subagent model overlay.", {
+                  error: String(error),
+                }),
+              ),
+              Effect.orElseSucceed(() => [] as ReadonlyArray<string>),
+            );
       // The runtime registers a channel's endpoint as a provider of its own
       // process, so nothing reaches the user's own provider config.
       const channelProviders = yield* host.settings.get.pipe(
@@ -642,7 +663,6 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             environment: {
               ...options.environment,
               T3CODE_THREAD_ID: input.threadId,
-              ...(ompSubagentModel === null ? {} : { PI_SMOL_MODEL: ompSubagentModel }),
               ...(channelProviders.length === 0
                 ? {}
                 : { [T3_PI_CHANNEL_PROVIDERS_ENV]: piChannelProviderPayload(channelProviders) }),
@@ -651,6 +671,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             extensionPath,
             sessionPath,
             runtimeMode: input.runtimePolicy.runtimeMode,
+            configOverlays: ompSubagentOverlay,
           });
           const scopedLaunch = yield* agentScope.wrap({
             command: piCommand,

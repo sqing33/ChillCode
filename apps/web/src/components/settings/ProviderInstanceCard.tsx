@@ -945,8 +945,12 @@ export function ProviderInstanceCard({
     customModels,
   });
   const [isFetchChannelModelsOpen, setIsFetchChannelModelsOpen] = useState(false);
+  // Both the driver and the scope must match: the panel falls back to the "claudeAgent" scope
+  // for drivers that do not read this setting, so the scope alone would open a wrong entry.
   const subagentEntry =
-    driverKind === "claudeAgent" && liveProvider
+    liveProvider &&
+    ((driverKind === "claudeAgent" && subagentModelScope === "claudeAgent") ||
+      (driverKind === "pi" && subagentModelScope === "omp"))
       ? deriveProviderInstanceEntries([liveProvider])[0]
       : undefined;
   const subagentModelOptionsByInstance = new Map([[instanceId, subagentModelOptions]]);
@@ -1638,9 +1642,12 @@ export function ProviderInstanceCard({
                           disabled={readOnly || !canWriteSettings}
                           {...(subagentModel === null
                             ? {
-                                triggerLabel: gt("Inherit", {
-                                  $context: "subagent model follows Claude Code's default",
-                                }),
+                                triggerLabel:
+                                  subagentModelScope === "omp"
+                                    ? gt("Inherit")
+                                    : gt("Inherit", {
+                                        $context: "subagent model follows Claude Code's default",
+                                      }),
                               }
                             : {})}
                           onInstanceModelChange={(_instanceId, model) =>

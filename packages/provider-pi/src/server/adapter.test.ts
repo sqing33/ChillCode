@@ -8028,6 +8028,7 @@ describe("PiAdapterV2", () => {
 
   it.effect("runs omp's task agents on the model the instance's subagent model names", () =>
     Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
       const fake = yield* makeFakePi;
       const adapter = yield* makeAdapter(fake, "", undefined, undefined, "omp");
       yield* adapter.openSession({
@@ -8036,7 +8037,16 @@ describe("PiAdapterV2", () => {
         modelSelection: modelSelection("default"),
         runtimePolicy,
       });
-      assert.equal(fake.lastSpawn().env["PI_SMOL_MODEL"], "nas/deepseek-v4.1-flash");
+      const spawn = fake.lastSpawn();
+      assert.isUndefined(spawn.env["PI_SMOL_MODEL"]);
+      const overlayIndex = spawn.args.indexOf("--config");
+      assert.isTrue(overlayIndex >= 0, "omp must run with the subagent model overlay");
+      const overlayPath = spawn.args[overlayIndex + 1];
+      assert.isDefined(overlayPath);
+      const overlay = yield* fileSystem.readFileString(overlayPath ?? "");
+      assert.include(overlay, 'smol: "nas/deepseek-v4.1-flash"');
+      assert.include(overlay, 'task: "nas/deepseek-v4.1-flash"');
+      assert.notInclude(overlay, "default:");
     }).pipe(
       Effect.scoped,
       Effect.provide(
@@ -8134,7 +8144,9 @@ describe("PiAdapterV2", () => {
         modelSelection: modelSelection("default"),
         runtimePolicy,
       });
-      assert.isUndefined(fake.lastSpawn().env["PI_SMOL_MODEL"]);
+      const spawn = fake.lastSpawn();
+      assert.isUndefined(spawn.env["PI_SMOL_MODEL"]);
+      assert.notInclude(spawn.args, "--config");
     }).pipe(
       Effect.scoped,
       Effect.provide(
