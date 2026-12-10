@@ -724,6 +724,66 @@ describe("MiniMaxAdapterV2 channel data directory", () => {
       expect(launches[0]?.environment["MINIMAX_DATA_DIR"]).toBe("/state/minimax/instance");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.effect("restarts the app-server when the channel rows it started from changed", () =>
+    Effect.gen(function* () {
+      const launches: Array<string | undefined> = [];
+      let stamp = "rows-a";
+      const adapter = yield* makeMiniMaxAdapterV2({
+        instanceId: INSTANCE_ID,
+        settings: SETTINGS,
+        environment: {},
+        prepareLaunch: () => Effect.succeed({ dataDir: "/state/minimax/instance", stamp }),
+        makeConnection: ((input: { dataDir?: string | undefined }) => {
+          launches.push(input.dataDir);
+          return Effect.succeed(
+            makeFakeConnection(
+              defaultResponses(),
+              [],
+              Stream.empty,
+              // Each turn settles itself, so the next one can start.
+              () =>
+                Stream.make({
+                  type: "session_status",
+                  session_status: { type: "error", message: "settled" },
+                }),
+            ),
+          );
+        }) as never,
+      });
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection,
+        runtimePolicy,
+      });
+      const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      yield* runtime.events.pipe(
+        Stream.runForEach((event) => Queue.offer(emitted, event)),
+        Effect.forkScoped,
+      );
+      const settle = Effect.gen(function* () {
+        while ((yield* Queue.take(emitted)).type !== "turn.terminal") {
+          // Drain until the turn reports its terminal.
+        }
+      });
+      const providerThread = yield* ensureThread(runtime);
+
+      yield* startTurn(runtime, providerThread);
+      yield* settle;
+      expect(launches).toHaveLength(1);
+
+      stamp = "rows-b";
+      yield* startTurn(runtime, providerThread);
+      yield* settle;
+      // The process reads its config once, so the new rows need a new one.
+      expect(launches).toEqual(["/state/minimax/instance", "/state/minimax/instance"]);
+
+      yield* startTurn(runtime, providerThread);
+      yield* settle;
+      expect(launches).toHaveLength(2);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });
 
 describe("MiniMaxAdapterV2 channel routing", () => {

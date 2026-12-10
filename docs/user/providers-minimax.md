@@ -1,6 +1,6 @@
 # MiniMax Code
 
-T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. An instance without channel models reads `~/.minimax`, so sessions, models, skills, and MCP servers are shared with the desktop app and the `mcode` CLI.
+T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. An instance reads `~/.minimax`, so sessions, models, skills, and MCP servers are shared with the desktop app and the `mcode` CLI — including an instance whose models come from a channel.
 
 ## Set up MiniMax Code
 
@@ -26,12 +26,16 @@ T3 Code runs MiniMax Code's app server, the runtime MiniMax Code Desktop uses. A
 
 ## Models from a channel
 
-MiniMax Code has no endpoint environment variable; its providers live in the app server's data directory. T3 Code therefore runs an instance that uses channel models in a data directory it owns, never in `~/.minimax`:
+MiniMax Code has no endpoint environment variable; its providers live in the app server's data directory. T3 Code therefore runs an instance that uses channel models with its own `config.yaml`, and shares the desktop app's threads:
 
 1. Add a channel with its endpoint and credential under **Settings → Providers → Channels**, then fetch its models.
 2. On the MiniMax Code instance, open **Models → Channel models** and add the models to use.
 
-Each channel becomes a `custom_provider:t3-<channel>` entry in that directory. T3 Code copies `~/.minimax/config.yaml` there on every launch, so MiniMax's own models and settings keep working, but it never writes the original file. The channel's credential is written into that copy, as MiniMax Code stores provider keys in its own config. Threads on that instance use the copied directory, so their sessions, agents, and skills are not shared with MiniMax Code Desktop. Removing every channel model returns the instance to `~/.minimax`.
+Each channel becomes a `custom_provider:t3-<channel>` entry in a data directory T3 Code owns. T3 Code seeds that directory with a copy of `~/.minimax/config.yaml` the first time, so MiniMax's own models and settings keep working, and never writes the original file — MiniMax Code rewrites the config it reads whenever it refreshes its model catalog, so only the `custom_provider:t3-*` entries are T3 Code's to replace. That directory's session store points at `~/.minimax/v2/sqlite` and `~/.minimax/v2/sessions`, so a thread started in T3 Code and a thread started in MiniMax Code Desktop are the same thread in both apps.
+
+The app server reads its config once, when it starts. Adding or removing a channel model restarts it on the next turn, so the change takes effect without restarting T3 Code.
+
+A store T3 Code filled before it shared one is kept beside the link as `v2/sqlite.pre-share` and `v2/sessions.pre-share` rather than deleted; remove those directories once you no longer need the threads in them. Removing every channel model returns the instance to `~/.minimax` directly, config included.
 
 Channels with the Gemini-native protocol are not offered: the app server has no Gemini wire format.
 

@@ -1,7 +1,7 @@
 // MiniMax Code has no endpoint environment variable: its providers live in
-// `config.yaml` under the app-server's data directory. T3 channels therefore
-// reach it by materialising each channel as a `custom_provider` in a data
-// directory T3 owns, so `~/.minimax` is never read or written for this.
+// `config.yaml` under the data directory, which catalog refreshes rewrite. T3
+// materialises each channel as a `custom_provider` in a directory it owns, and
+// links that directory's session store to the desktop app's.
 import {
   type Channel,
   type ChannelId,
@@ -13,6 +13,7 @@ import {
 import type * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -220,11 +221,27 @@ export const withMiniMaxChannelProviders = (
   return { ...config, custom_provider: custom };
 };
 
+/**
+ * Identifies the provider rows T3 owns inside a config. The app-server rewrites
+ * the file it runs from, so this — not the bytes — is what says whether a
+ * running process would read the same channel models as the current settings.
+ */
+export const minimaxChannelRowsStamp = (config: Record<string, unknown>): string => {
+  const custom = isRecord(config.custom_provider) ? config.custom_provider : {};
+  const rows: Record<string, unknown> = {};
+  for (const key of Object.keys(custom).sort()) {
+    if (key.startsWith(MINIMAX_CHANNEL_PROVIDER_PREFIX)) rows[key] = custom[key];
+  }
+  return JSON.stringify(rows);
+};
+
 export interface MiniMaxDataDirPlan {
   /** The data directory to launch with, or undefined to use the app-server's own. */
   readonly dataDir: string | undefined;
   /** True when the directory is T3-owned and should start from the desktop app's config. */
   readonly copyDefaultConfig: boolean;
+  /** The desktop directory whose session store this one shares, when it shares one. */
+  readonly shareStoreFrom: string | undefined;
 }
 
 /**
@@ -234,44 +251,133 @@ export interface MiniMaxDataDirPlan {
  */
 export const minimaxDataDirPlan = (input: {
   readonly homePath: string;
+  readonly desktopDir: string;
   readonly stateDir: string;
   readonly instanceId: string;
   readonly hasChannelProviders: boolean;
   readonly path: Path.Path;
 }): MiniMaxDataDirPlan => {
-  if (input.homePath.length > 0) return { dataDir: input.homePath, copyDefaultConfig: false };
-  if (!input.hasChannelProviders) return { dataDir: undefined, copyDefaultConfig: false };
+  if (input.homePath.length > 0) {
+    return { dataDir: input.homePath, copyDefaultConfig: false, shareStoreFrom: undefined };
+  }
+  if (!input.hasChannelProviders) {
+    return { dataDir: undefined, copyDefaultConfig: false, shareStoreFrom: undefined };
+  }
   return {
     dataDir: input.path.join(input.stateDir, "minimax", input.instanceId),
     copyDefaultConfig: true,
+    shareStoreFrom: input.desktopDir,
   };
 };
 
+/** The parts of a data directory that hold threads, so only these are shared. */
+const SHARED_STORE_PARTS = ["sqlite", "sessions"] as const;
+
 /**
- * Write the channel providers into the data directory's `config.yaml`, copying
- * the desktop app's config first when this is T3's own directory. The file is
- * replaced atomically because two sessions of one instance can prepare at once.
+ * Point this directory's session store at the desktop app's, so a thread lives
+ * once and both apps read it. `v2` stays a real directory: the app-server
+ * refuses a symlinked one. A part that already holds its own store is kept
+ * beside the link as `<part>.pre-share` rather than deleted.
+ */
+export const shareMiniMaxStore = Effect.fn("MiniMax.shareStore")(function* (input: {
+  readonly dataDir: string;
+  readonly shareStoreFrom: string;
+  readonly fileSystem: FileSystem.FileSystem;
+  readonly path: Path.Path;
+}) {
+  const { fileSystem, path } = input;
+  const v2 = path.join(input.dataDir, "v2");
+  yield* fileSystem.makeDirectory(path.join(v2, "migration"), { recursive: true });
+  // Probe first: on a platform that cannot make links, moving this directory's
+  // own store aside would leave the instance with no store and no share.
+  const probe = path.join(v2, ".share-probe");
+  yield* fileSystem.symlink(input.shareStoreFrom, probe);
+  yield* fileSystem.remove(probe);
+  for (const part of SHARED_STORE_PARTS) {
+    const link = path.join(v2, part);
+    const target = path.join(input.shareStoreFrom, "v2", part);
+    if (!(yield* fileSystem.exists(target).pipe(Effect.orElseSucceed(() => false)))) continue;
+    const existing = yield* fileSystem.readLink(link).pipe(Effect.option);
+    if (Option.isSome(existing)) {
+      if (existing.value === target) continue;
+      yield* fileSystem.remove(link);
+    } else if (yield* fileSystem.exists(link).pipe(Effect.orElseSucceed(() => false))) {
+      const kept = `${link}.pre-share`;
+      if (yield* fileSystem.exists(kept).pipe(Effect.orElseSucceed(() => false))) continue;
+      yield* fileSystem.rename(link, kept);
+    }
+    yield* fileSystem.symlink(target, link);
+  }
+  // The store records its own identity; a copy says this directory already
+  // migrated it, which keeps a shared 2 GB store from being re-migrated.
+  const receipt = path.join(input.shareStoreFrom, "v2", "migration", "layout-receipt.json");
+  const recorded = yield* fileSystem.readFileString(receipt).pipe(Effect.option);
+  if (Option.isSome(recorded)) {
+    const copy = path.join(v2, "migration", "layout-receipt.json");
+    const current = yield* fileSystem.readFileString(copy).pipe(Effect.option);
+    if (Option.isNone(current) || current.value !== recorded.value) {
+      yield* fileSystem.writeFileString(copy, recorded.value);
+    }
+  }
+});
+
+export interface MiniMaxPreparedDataDir {
+  readonly configPath: string;
+  /**
+   * The channel rows the file now holds. A caller compares it with the rows its
+   * running app-server started from: the process reads the file once, so a
+   * mismatch means it would reject a model the settings now offer.
+   */
+  readonly stamp: string;
+}
+
+/**
+ * Write the channel providers into the data directory's `config.yaml`, seeding
+ * it from the desktop app's config the first time. The file is replaced
+ * atomically because two sessions of one instance can prepare at once, and it
+ * is left alone when the channel rows already match.
  */
 export const prepareMiniMaxDataDir = Effect.fn("MiniMax.prepareDataDir")(function* (input: {
   readonly dataDir: string;
   readonly copyFrom: string | undefined;
+  /** The desktop directory to share a session store with, when this one does. */
+  readonly shareStoreFrom?: string | undefined;
   readonly providers: ReadonlyArray<MiniMaxChannelProvider>;
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
 }) {
   yield* input.fileSystem.makeDirectory(input.dataDir, { recursive: true });
+  if (input.shareStoreFrom !== undefined) {
+    yield* shareMiniMaxStore({
+      dataDir: input.dataDir,
+      shareStoreFrom: input.shareStoreFrom,
+      fileSystem: input.fileSystem,
+      path: input.path,
+    }).pipe(
+      // An unshared directory still serves channel models; it just keeps its
+      // own threads, which is what every platform did before sharing existed.
+      Effect.catch((cause) => Effect.logWarning("minimax.store-share-failed", { cause })),
+    );
+  }
   const configPath = input.path.join(input.dataDir, "config.yaml");
-  const existing =
-    input.copyFrom === undefined
-      ? yield* input.fileSystem
-          .readFileString(configPath)
-          .pipe(Effect.orElseSucceed(() => undefined))
+  // The desktop config only seeds this directory. Afterwards the app-server
+  // owns the file and rewrites the fields it derives (region URLs, caches), so
+  // a repeat call reads what is there instead of copying over it.
+  const current = yield* input.fileSystem
+    .readFileString(configPath)
+    .pipe(Effect.orElseSucceed(() => undefined));
+  const seed =
+    current !== undefined || input.copyFrom === undefined
+      ? current
       : yield* input.fileSystem
           .readFileString(input.copyFrom)
           .pipe(Effect.orElseSucceed(() => undefined));
-  const config = withMiniMaxChannelProviders(parseConfig(existing), input.providers);
-  const temporaryPath = `${configPath}.${temporaryConfigWrite++}.tmp`;
-  yield* input.fileSystem.writeFileString(temporaryPath, stringifyYaml(config));
-  yield* input.fileSystem.rename(temporaryPath, configPath);
-  return configPath;
+  const config = withMiniMaxChannelProviders(parseConfig(seed), input.providers);
+  const stamp = minimaxChannelRowsStamp(config);
+  if (current === undefined || minimaxChannelRowsStamp(parseConfig(current)) !== stamp) {
+    const temporaryPath = `${configPath}.${temporaryConfigWrite++}.tmp`;
+    yield* input.fileSystem.writeFileString(temporaryPath, stringifyYaml(config));
+    yield* input.fileSystem.rename(temporaryPath, configPath);
+  }
+  return { configPath, stamp } satisfies MiniMaxPreparedDataDir;
 });

@@ -408,11 +408,11 @@ export interface MiniMaxAdapterV2Options {
   readonly makeConnection?: typeof makeMiniMaxConnection;
   /**
    * Writes the instance's channel providers into the data directory a launch
-   * reads, and returns that directory. Undefined keeps the app-server's own
-   * data directory.
+   * reads, and returns that directory plus a stamp of the provider rows it
+   * wrote. Undefined keeps the app-server's own data directory.
    */
   readonly prepareLaunch?: () => Effect.Effect<
-    { readonly dataDir?: string | undefined },
+    { readonly dataDir?: string | undefined; readonly stamp?: string | undefined },
     MiniMaxChannelSetupError
   >;
   /** The instance's channel rows, so a `<modelId>@<channelId>` selection routes to its provider. */
@@ -485,20 +485,32 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
                   }),
               ),
             );
-      const dataDir = launch?.dataDir;
-      const environment =
-        dataDir === undefined
-          ? options.environment
-          : { ...options.environment, MINIMAX_DATA_DIR: dataDir };
+      /**
+       * The directory T3 prepares for this instance's channel models; undefined
+       * means the app-server's own, which is `~/.minimax` and the desktop app's.
+       */
+      const preparedDataDir = launch?.dataDir;
+      /**
+       * The directory the running app-server reads. It follows a re-preparation,
+       * and drops to undefined when a session forces the desktop app's own.
+       */
+      let activeDataDir = preparedDataDir;
+      /** The channel rows the running app-server started from; undefined when it has none. */
+      let launchStamp = launch?.stamp;
 
-      let connection = yield* launchConnection({
+      const launchInput = (dataDir: string | undefined) => ({
         binaryPath: options.settings.binaryPath,
         cwd,
-        environment,
+        environment:
+          dataDir === undefined
+            ? options.environment
+            : { ...options.environment, MINIMAX_DATA_DIR: dataDir },
         region: options.settings.region,
         workspace: cwd,
         ...(dataDir === undefined ? {} : { dataDir }),
-      }).pipe(
+      });
+
+      let connection = yield* launchConnection(launchInput(activeDataDir)).pipe(
         Effect.mapError(
           (cause) =>
             new ProviderAdapter.ProviderAdapterOpenSessionError({
@@ -1165,7 +1177,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           turn,
           "cancelled",
           makeProviderFailure({
-            message: miniMaxFailureMessage(cause.message, dataDir),
+            message: miniMaxFailureMessage(cause.message, activeDataDir),
             class: "provider_error",
           }),
         );
@@ -1412,7 +1424,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
             makeProviderFailure({
               message: miniMaxFailureMessage(
                 asString(status?.["message"]) ?? "MiniMax Code stopped this turn.",
-                dataDir,
+                activeDataDir,
               ),
               class: "provider_error",
             }),
@@ -1508,8 +1520,6 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       // A session T3 opened before channels lives in the desktop app's data
       // directory, which the prepared one does not have. Only a directory T3
       // chose may move: a custom home is the user's own.
-      const canMoveToDesktopDataDir =
-        dataDir !== undefined && options.settings.homePath.length === 0;
       let movedToDesktopDataDir = false;
       const knownSessions = new Set<string>();
       const sessionExists = (nativeSessionId: string) =>
@@ -1525,19 +1535,14 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
 
       const moveToDesktopDataDir = Effect.fnUntraced(function* () {
         yield* connection.close.pipe(Effect.ignore);
-        connection = yield* launchConnection({
-          binaryPath: options.settings.binaryPath,
-          cwd,
-          environment: options.environment,
-          region: options.settings.region,
-          workspace: cwd,
-        }).pipe(
+        connection = yield* launchConnection(launchInput(undefined)).pipe(
           Effect.mapError((cause) =>
             protocolError("MiniMax Code could not reopen its desktop data directory", cause),
           ),
           // The session runtime's own scope owns the reopened process.
           Effect.provideService(Scope.Scope, scope),
         );
+        activeDataDir = undefined;
         movedToDesktopDataDir = true;
         knownSessions.clear();
         yield* watchEvents(connection);
@@ -1551,7 +1556,8 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         if (knownSessions.has(nativeSessionId)) return;
         if (
           !(yield* sessionExists(nativeSessionId)) &&
-          canMoveToDesktopDataDir &&
+          preparedDataDir !== undefined &&
+          options.settings.homePath.length === 0 &&
           !movedToDesktopDataDir
         ) {
           yield* moveToDesktopDataDir();
@@ -1670,6 +1676,45 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         return providerThread;
       });
 
+      /**
+       * The app-server reads its config once, when it starts, so a channel model
+       * the settings gained since then is one it would refuse. Preparing again
+       * writes the current rows; comparing them with the running process's
+       * answers whether it has to restart to see them.
+       */
+      const refreshPreparedLaunch = Effect.fnUntraced(function* () {
+        if (options.prepareLaunch === undefined || active !== undefined) return;
+        // A process moved to the desktop directory has no channel rows of its
+        // own, and restarting it into the prepared one would lose the session.
+        if (movedToDesktopDataDir) return;
+        // A directory that cannot be written still serves the rows it already
+        // has, which is what this process is running with.
+        const prepared = yield* options
+          .prepareLaunch()
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("minimax.channel-refresh-failed", { cause }).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
+        if (prepared === undefined) return;
+        if (prepared.stamp === launchStamp && prepared.dataDir === activeDataDir) return;
+        // Closing is what makes the app-server reread the file; the sessions
+        // live on disk, so the new process serves the same ones.
+        yield* connection.close.pipe(Effect.ignore);
+        connection = yield* launchConnection(launchInput(prepared.dataDir)).pipe(
+          Effect.mapError((cause) =>
+            protocolError("MiniMax Code could not restart to read its channel models", cause),
+          ),
+          Effect.provideService(Scope.Scope, scope),
+        );
+        activeDataDir = prepared.dataDir;
+        launchStamp = prepared.stamp;
+        knownSessions.clear();
+        yield* watchEvents(connection);
+      });
+
       const startTurn = Effect.fnUntraced(function* (
         args: ProviderAdapter.ProviderAdapterV2TurnInput,
       ) {
@@ -1677,6 +1722,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
         if (nativeSessionId === null || nativeSessionId === undefined) {
           return yield* protocolError("This MiniMax Code thread has no native session");
         }
+        yield* refreshPreparedLaunch();
         yield* resolveSession(nativeSessionId);
         // A new turn supersedes whatever the session last completed.
         settledTurnByNativeSession.delete(nativeSessionId);

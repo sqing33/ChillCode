@@ -150,20 +150,22 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
       });
       const plan = minimaxDataDirPlan({
         homePath: effectiveConfig.homePath,
+        desktopDir: path.join(homeDirectory, ".minimax"),
         stateDir: host.paths.stateDir,
         instanceId,
         hasChannelProviders: providers.length > 0,
         path,
       });
       if (plan.dataDir === undefined || providers.length === 0) {
-        return { dataDir: plan.dataDir };
+        return { dataDir: plan.dataDir, stamp: undefined };
       }
       const copyFrom = plan.copyDefaultConfig
         ? path.join(homeDirectory, ".minimax", "config.yaml")
         : undefined;
-      yield* prepareMiniMaxDataDir({
+      const prepared = yield* prepareMiniMaxDataDir({
         dataDir: plan.dataDir,
         copyFrom,
+        shareStoreFrom: plan.shareStoreFrom,
         providers,
         fileSystem,
         path,
@@ -176,7 +178,7 @@ export const MiniMaxDriver: ProviderDriver<MiniMaxSettings, MiniMaxDriverEnv> = 
             }),
         ),
       );
-      return { dataDir: plan.dataDir };
+      return { dataDir: plan.dataDir, stamp: prepared.stamp };
     });
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
