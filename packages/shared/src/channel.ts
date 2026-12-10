@@ -26,6 +26,46 @@ export const channelKeyField = (protocol: ChannelProtocol, configured: string | 
   }
 };
 
+const ANTHROPIC_VERSION = "2023-06-01";
+
+const findHeaderName = (headers: Readonly<Record<string, string>>, name: string) =>
+  Object.keys(headers).find((candidate) => candidate.toLowerCase() === name.toLowerCase());
+
+const setHeader = (headers: Record<string, string>, name: string, value: string) => {
+  const existing = findHeaderName(headers, name);
+  headers[existing ?? name] = value;
+};
+
+/** The HTTP headers a channel's key field names, independent of the client speaking to it. */
+export const channelRequestHeaders = (
+  channel: Pick<Channel, "apiKeyField" | "headers" | "protocol">,
+  apiKey: string | undefined,
+): Record<string, string> => {
+  const headers = { ...channel.headers };
+  if (
+    channel.protocol === "anthropic" &&
+    findHeaderName(headers, "anthropic-version") === undefined
+  ) {
+    headers["anthropic-version"] = ANTHROPIC_VERSION;
+  }
+  if (apiKey === undefined || apiKey.length === 0) return headers;
+  switch (channelKeyField(channel.protocol, channel.apiKeyField)) {
+    case "ANTHROPIC_API_KEY":
+      setHeader(headers, "x-api-key", apiKey);
+      break;
+    case "ANTHROPIC_AUTH_TOKEN":
+      setHeader(headers, "Authorization", `Bearer ${apiKey}`);
+      break;
+    case "GEMINI_API_KEY":
+      setHeader(headers, "x-goog-api-key", apiKey);
+      break;
+    default:
+      setHeader(headers, "Authorization", `Bearer ${apiKey}`);
+      break;
+  }
+  return headers;
+};
+
 const ANTHROPIC_BASE_URL_FIELD = "ANTHROPIC_BASE_URL";
 const OPENAI_BASE_URL_FIELD = "OPENAI_BASE_URL";
 const GEMINI_BASE_URL_FIELD = "GEMINI_BASE_URL";
@@ -166,8 +206,8 @@ export const resolveChannelBinding = (input: {
 
 /**
  * Codex reads no endpoint env var, so a channel reaches it as per-thread config overrides. Codex
- * 0.172 rejects `wire_api = "chat"`, and it applies a thread's `model_provider` only from
- * `thread/start` and `thread/resume`, so a channel model is bound when its thread opens.
+ * 0.172 rejects `wire_api = "chat"`, and a thread keeps the provider it opened with, so a channel
+ * model binds when its thread is created.
  */
 const CODEX_CHANNEL_PROVIDER_ID = "t3_channel";
 
@@ -180,15 +220,17 @@ export interface CodexChannelConfig {
 
 export const channelCodexConfig = (
   channel: Channel,
-  options: { readonly apiKey: string | undefined },
+  options: {
+    readonly apiKey: string | undefined;
+    /** A loopback translation proxy base URL; undefined keeps the channel's own endpoint. */
+    readonly baseUrl?: string | undefined;
+  },
 ): CodexChannelConfig => {
-  const httpHeaders: Record<string, string> = { ...channel.headers };
-  if (options.apiKey !== undefined && options.apiKey.length > 0) {
-    httpHeaders.Authorization = `Bearer ${options.apiKey}`;
-  }
+  const httpHeaders =
+    options.baseUrl === undefined ? channelRequestHeaders(channel, options.apiKey) : {};
   const provider: Record<string, unknown> = {
     name: channel.displayName,
-    base_url: channel.baseUrl,
+    base_url: options.baseUrl ?? channel.baseUrl,
     wire_api: "responses",
     requires_openai_auth: false,
     supports_websockets: false,

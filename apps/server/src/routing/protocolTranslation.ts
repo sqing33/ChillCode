@@ -1,4 +1,5 @@
 import type { ChannelProtocol } from "@t3tools/contracts";
+import { channelRequestHeaders, channelVersionSegment } from "@t3tools/shared/channel";
 
 import {
   createAnthropicStreamParser,
@@ -156,6 +157,7 @@ export const buildUpstreamRequest = (input: {
     readonly protocol: WireProtocol;
     readonly baseUrl: string;
     readonly headers?: Readonly<Record<string, string>> | undefined;
+    readonly apiKeyField?: string | undefined;
   };
   readonly inbound: WireProtocol;
   readonly body: unknown;
@@ -165,8 +167,9 @@ export const buildUpstreamRequest = (input: {
   readonly stream: boolean;
 }): UpstreamRequest | undefined => {
   const base = input.channel.baseUrl.replace(/\/+$/, "");
-  const headers: Record<string, string> = { ...input.channel.headers };
-  const key = input.apiKey;
+  const endpoint = (path: string) =>
+    `${base}${channelVersionSegment(input.channel.protocol, base)}${path}`;
+  const headers = channelRequestHeaders(input.channel, input.apiKey);
   const translated = needsTranslation(input.inbound, input.channel.protocol);
 
   let url: string;
@@ -191,29 +194,21 @@ export const buildUpstreamRequest = (input: {
 
   switch (input.channel.protocol) {
     case "anthropic":
-      url = `${base}/v1/messages`;
-      if (key !== undefined) {
-        headers["x-api-key"] = key;
-        headers["authorization"] = `Bearer ${key}`;
-      }
-      headers["anthropic-version"] = "2023-06-01";
+      url = endpoint("/messages");
       break;
     case "gemini-native": {
       const model = String(body.model ?? input.model);
       delete body.model;
       const method = input.stream ? "streamGenerateContent" : "generateContent";
-      url = `${base}/v1beta/models/${encodeURIComponent(model)}:${method}`;
+      url = endpoint(`/models/${encodeURIComponent(model)}:${method}`);
       if (input.stream) url += "?alt=sse";
-      if (key !== undefined) headers["x-goog-api-key"] = key;
       break;
     }
     case "openai-responses":
-      url = `${base}/responses`;
-      if (key !== undefined) headers["authorization"] = `Bearer ${key}`;
+      url = endpoint("/responses");
       break;
     default:
-      url = `${base}/chat/completions`;
-      if (key !== undefined) headers["authorization"] = `Bearer ${key}`;
+      url = endpoint("/chat/completions");
       break;
   }
 

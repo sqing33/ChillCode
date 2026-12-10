@@ -248,7 +248,12 @@ describe("protocol translation", () => {
 
   it("builds the upstream URL each protocol expects, including Gemini's model path", () => {
     const anthropic = buildUpstreamRequest({
-      channel: { protocol: "anthropic", baseUrl: "https://a.test/", headers: {} },
+      channel: {
+        protocol: "anthropic",
+        baseUrl: "https://a.test/",
+        headers: {},
+        apiKeyField: "ANTHROPIC_API_KEY",
+      },
       inbound: "openai-chat",
       body: { model: "m", messages: [{ role: "user", content: "hi" }] },
       apiKey: "k",
@@ -258,6 +263,22 @@ describe("protocol translation", () => {
     });
     expect(anthropic?.url).toBe("https://a.test/v1/messages");
     expect(anthropic?.headers["x-api-key"]).toBe("k");
+
+    const versionedAnthropic = buildUpstreamRequest({
+      channel: {
+        protocol: "anthropic",
+        baseUrl: "https://a.test/v1/",
+        headers: {},
+        apiKeyField: "ANTHROPIC_API_KEY",
+      },
+      inbound: "openai-chat",
+      body: { model: "m", messages: [{ role: "user", content: "hi" }] },
+      apiKey: "k",
+      model: "m",
+      upstreamModel: undefined,
+      stream: false,
+    });
+    expect(versionedAnthropic?.url).toBe("https://a.test/v1/messages");
 
     const gemini = buildUpstreamRequest({
       channel: { protocol: "gemini-native", baseUrl: "https://g.test", headers: {} },
