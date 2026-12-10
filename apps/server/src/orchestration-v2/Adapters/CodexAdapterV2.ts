@@ -139,6 +139,7 @@ import { codexAppServerArgs, resolveCodexLaunchArgs } from "../../provider/codex
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ChannelBindings from "../../channel/ChannelBindings.ts";
 import { channelCodexConfig } from "@t3tools/shared/channel";
+import { codexSelectionTransition, makeCodexChannelRouting } from "./CodexChannelRouting.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
@@ -160,7 +161,6 @@ import {
   makeProviderRetryTurnItem,
   PROVIDER_RETRY_BUDGET_MS,
 } from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   isProviderNativeImageAttachment,
   providerMessageTextWithAttachmentPaths,
@@ -2167,12 +2167,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
     getCapabilities: Effect.fn("CodexAdapterV2.getCapabilities")(function () {
       return Effect.succeed(CodexProviderCapabilitiesV2);
     }),
-    planSelectionTransition: Effect.fn("CodexAdapterV2.planSelectionTransition")(function () {
-      return Effect.succeed(turnScopedSelectionTransition());
+    planSelectionTransition: Effect.fn("CodexAdapterV2.planSelectionTransition")(function (input) {
+      return Effect.succeed(codexSelectionTransition(input));
     }),
     openSession: Effect.fn("CodexAdapterV2.openSession")(
       function* (input) {
         const scope = yield* Scope.Scope;
+        const channelRouting = yield* makeCodexChannelRouting();
         const resolvedRuntime =
           adapterOptions.resolveRuntime === undefined
             ? undefined
@@ -2340,27 +2341,27 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }),
             );
         // Read per thread: a workspace's project config can add its own servers.
-        // Codex applies a thread's model provider only from thread/start and thread/resume, so a
-        // channel is bound when its thread opens or resumes.
+        // A Codex thread keeps the provider it opened with; a resume does not switch providers.
         const channelThreadParams = (model: string | undefined) =>
           model === undefined
             ? Effect.succeed<ChannelThreadParams | undefined>(undefined)
             : channelBindings.forSelection({ instanceId: adapterOptions.instanceId, model }).pipe(
-                Effect.map((binding) =>
+                Effect.flatMap((binding) =>
                   binding === undefined
-                    ? undefined
-                    : (() => {
+                    ? Effect.succeed<ChannelThreadParams | undefined>(undefined)
+                    : Effect.gen(function* () {
+                        const routed = yield* channelRouting.route(binding.channel);
                         const codex = channelCodexConfig(binding.channel, {
                           apiKey: binding.apiKey,
+                          ...(routed === undefined ? {} : { baseUrl: routed.baseUrl }),
                         });
                         return {
                           agentModelId: binding.agentModelId,
                           modelProvider: codex.modelProvider,
                           threadConfig: codex.threadConfig,
                         } satisfies ChannelThreadParams;
-                      })(),
+                      }),
                 ),
-                Effect.orElseSucceed(() => undefined),
               );
         const readStdioMcpServers = (cwd: string | null | undefined) =>
           ensureInitialized.pipe(

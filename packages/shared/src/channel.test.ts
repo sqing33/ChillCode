@@ -12,6 +12,7 @@ import {
   channelCodexConfig,
   channelEnvironment,
   channelKeyField,
+  channelRequestHeaders,
   driverInjectsChannelEnvironment,
   driverSupportsChannel,
   resolveChannelBinding,
@@ -132,6 +133,52 @@ describe("resolveChannelBinding", () => {
   });
 });
 
+describe("channelRequestHeaders", () => {
+  it("sends an Anthropic API key as x-api-key with the API version", () => {
+    expect(
+      channelRequestHeaders(
+        channel({ protocol: "anthropic", apiKeyField: "ANTHROPIC_API_KEY" }),
+        "sk-nas",
+      ),
+    ).toEqual({ "x-api-key": "sk-nas", "anthropic-version": "2023-06-01" });
+  });
+
+  it("sends an Anthropic auth token as a bearer token", () => {
+    expect(
+      channelRequestHeaders(
+        channel({ protocol: "anthropic", apiKeyField: "ANTHROPIC_AUTH_TOKEN" }),
+        "sk-admin",
+      ),
+    ).toEqual({ Authorization: "Bearer sk-admin", "anthropic-version": "2023-06-01" });
+  });
+
+  it("keeps other headers and replaces a matching header without regard to case", () => {
+    expect(
+      channelRequestHeaders(
+        channel({
+          protocol: "anthropic",
+          apiKeyField: "ANTHROPIC_AUTH_TOKEN",
+          headers: { authorization: "old", "x-tenant": "acme" },
+        }),
+        "sk-admin",
+      ),
+    ).toEqual({
+      authorization: "Bearer sk-admin",
+      "x-tenant": "acme",
+      "anthropic-version": "2023-06-01",
+    });
+  });
+
+  it("sends OpenAI keys as bearer tokens and Gemini keys in their header", () => {
+    expect(channelRequestHeaders(channel(), "sk-openai")).toEqual({
+      Authorization: "Bearer sk-openai",
+    });
+    expect(channelRequestHeaders(channel({ protocol: "gemini-native" }), "sk-gemini")).toEqual({
+      "x-goog-api-key": "sk-gemini",
+    });
+  });
+});
+
 describe("channelCodexConfig", () => {
   it("carries the endpoint and credential as per-thread provider config", () => {
     const config = channelCodexConfig(channel({ headers: { "x-tenant": "acme" } }), {
@@ -153,6 +200,30 @@ describe("channelCodexConfig", () => {
     const config = channelCodexConfig(channel(), { apiKey: undefined });
     const provider = config.threadConfig["model_providers.t3_channel"] as Record<string, unknown>;
     expect(provider).not.toHaveProperty("http_headers");
+  });
+
+  it("uses the channel's key field for an Anthropic endpoint", () => {
+    const config = channelCodexConfig(
+      channel({ protocol: "anthropic", apiKeyField: "ANTHROPIC_API_KEY" }),
+      { apiKey: "sk-nas" },
+    );
+    expect(config.threadConfig["model_providers.t3_channel"]).toMatchObject({
+      http_headers: { "x-api-key": "sk-nas", "anthropic-version": "2023-06-01" },
+    });
+  });
+
+  it("keeps the channel key out of Codex when a translation proxy owns it", () => {
+    const config = channelCodexConfig(
+      channel({ protocol: "anthropic", apiKeyField: "ANTHROPIC_API_KEY" }),
+      { apiKey: "sk-nas", baseUrl: "http://127.0.0.1:1234/v1" },
+    );
+    expect(config.threadConfig["model_providers.t3_channel"]).toEqual({
+      name: "NAS",
+      base_url: "http://127.0.0.1:1234/v1",
+      wire_api: "responses",
+      requires_openai_auth: false,
+      supports_websockets: false,
+    });
   });
 });
 

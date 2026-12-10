@@ -111,6 +111,30 @@ describe("Channels.listModels", () => {
     }).pipe(Effect.provide(FetchHttpClient.layer)),
   );
 
+  it.effect("uses an Anthropic API key as x-api-key", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* list(channel({ apiKeyField: "ANTHROPIC_API_KEY" }), () => ({
+        status: 200,
+        json: { data: [], has_more: false },
+      }));
+      assert.equal(recorded[0]?.headers["x-api-key"], "sk-nas");
+      assert.equal(recorded[0]?.headers["anthropic-version"], "2023-06-01");
+      assert.isUndefined(recorded[0]?.headers.authorization);
+    }).pipe(Effect.provide(FetchHttpClient.layer)),
+  );
+
+  it.effect("uses an Anthropic auth token as a bearer token", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* list(channel({ apiKeyField: "ANTHROPIC_AUTH_TOKEN" }), () => ({
+        status: 200,
+        json: { data: [], has_more: false },
+      }));
+      assert.equal(recorded[0]?.headers.authorization, "Bearer sk-nas");
+      assert.equal(recorded[0]?.headers["anthropic-version"], "2023-06-01");
+      assert.isUndefined(recorded[0]?.headers["x-api-key"]);
+    }).pipe(Effect.provide(FetchHttpClient.layer)),
+  );
+
   it.effect("uses an openai base as written, with no version added", () =>
     Effect.gen(function* () {
       const { recorded } = yield* list(

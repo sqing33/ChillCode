@@ -6,7 +6,7 @@ import {
   isChannelSecretReference,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import { channelEndpoint } from "@t3tools/shared/channel";
+import { channelEndpoint, channelRequestHeaders } from "@t3tools/shared/channel";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -177,23 +177,10 @@ const modelsRequest = (
   path: string,
 ): HttpClientRequest.HttpClientRequest => {
   const base = HttpClientRequest.get(channelEndpoint(channel, path));
-  const withHeaders = Object.entries(channel.headers ?? {}).reduce(
+  return Object.entries(channelRequestHeaders(channel, apiKey || undefined)).reduce(
     (request, [name, value]) => HttpClientRequest.setHeader(request, name, value),
     base,
   );
-  if (apiKey.length === 0) return withHeaders;
-  switch (channel.protocol) {
-    case "anthropic":
-      return HttpClientRequest.setHeader(
-        HttpClientRequest.setHeader(withHeaders, "x-api-key", apiKey),
-        "anthropic-version",
-        "2023-06-01",
-      );
-    case "gemini-native":
-      return HttpClientRequest.setHeader(withHeaders, "x-goog-api-key", apiKey);
-    default:
-      return HttpClientRequest.bearerToken(withHeaders, apiKey);
-  }
 };
 
 const listModels = Effect.fn("Channels.listModels")(function* (channel: Channel, apiKey: string) {
