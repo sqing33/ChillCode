@@ -280,6 +280,37 @@ describe("protocol translation", () => {
     });
     expect(versionedAnthropic?.url).toBe("https://a.test/v1/messages");
 
+    const thinkingAnthropic = buildUpstreamRequest({
+      channel: {
+        protocol: "anthropic",
+        baseUrl: "https://a.test",
+        headers: {},
+        apiKeyField: "ANTHROPIC_API_KEY",
+      },
+      inbound: "openai-responses",
+      body: {
+        model: "m",
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: "hi" }],
+          },
+        ],
+        reasoning: { effort: "medium" },
+        stream: true,
+      },
+      apiKey: "k",
+      model: "m",
+      upstreamModel: undefined,
+      stream: true,
+    });
+    expect(thinkingAnthropic?.body.thinking).toEqual({
+      type: "enabled",
+      budget_tokens: 4096,
+    });
+    expect(thinkingAnthropic?.body.max_tokens).toBeGreaterThan(4096);
+
     const gemini = buildUpstreamRequest({
       channel: { protocol: "gemini-native", baseUrl: "https://g.test", headers: {} },
       inbound: "anthropic",

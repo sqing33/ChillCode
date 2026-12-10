@@ -167,4 +167,45 @@ describe("local router", () => {
       yield* Effect.promise(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
     }),
   );
+
+  it.effect("returns the upstream error detail to the caller", () =>
+    Effect.gen(function* () {
+      const upstream = jsonServer((_body, response) => {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({
+            error: { message: "max_tokens must be greater than thinking.budget_tokens" },
+          }),
+        );
+      });
+      const upstreamPort = yield* Effect.promise(() => listen(upstream));
+      const router = yield* startLocalRouter({
+        channels: [channelOf(`http://127.0.0.1:${upstreamPort}`, "openai-chat")],
+      });
+
+      const result = yield* Effect.promise(() =>
+        // @effect-diagnostics-next-line globalFetchInEffect:off -- Reading the JSON error only needs the global fetch.
+        fetch(`http://127.0.0.1:${router.port}/v1/messages`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "m",
+            max_tokens: 10,
+            messages: [{ role: "user", content: "hi" }],
+          }),
+        }),
+      );
+
+      expect(result.status).toBe(400);
+      expect(yield* Effect.promise(() => result.json())).toEqual({
+        error: {
+          message:
+            "Channel Upstream answered with HTTP 400: max_tokens must be greater than thinking.budget_tokens",
+        },
+      });
+
+      yield* router.close;
+      yield* Effect.promise(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
+    }),
+  );
 });

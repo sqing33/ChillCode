@@ -64,6 +64,28 @@ const sendJson = (response: NodeHttp.ServerResponse, status: number, body: unkno
   response.end(payload);
 };
 
+const upstreamErrorDetail = (text: string): string | undefined => {
+  const fallback = text.trim();
+  try {
+    const body: unknown = JSON.parse(text);
+    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
+      const error = Reflect.get(body, "error");
+      const message =
+        typeof error === "string"
+          ? error
+          : typeof error === "object" && error !== null
+            ? Reflect.get(error, "message")
+            : Reflect.get(body, "message");
+      if (typeof message === "string" && message.trim().length > 0) {
+        return message.trim().replace(/\s+/g, " ").slice(0, 500);
+      }
+    }
+  } catch {
+    // Gateways sometimes answer with HTML or plain text instead of their JSON shape.
+  }
+  return fallback.length === 0 ? undefined : fallback.replace(/\s+/g, " ").slice(0, 500);
+};
+
 const startSse = (response: NodeHttp.ServerResponse) => {
   response.writeHead(200, {
     "content-type": "text/event-stream; charset=utf-8",
@@ -157,7 +179,8 @@ export const startLocalRouter = Effect.fn("LocalRouter.start")(function* (input:
 
         if (!upstream.ok) {
           lastStatus = upstream.status;
-          lastMessage = `Channel ${target.channel.displayName} answered with HTTP ${upstream.status}.`;
+          const detail = upstreamErrorDetail(await upstream.text().catch(() => ""));
+          lastMessage = `Channel ${target.channel.displayName} answered with HTTP ${upstream.status}${detail === undefined ? "." : `: ${detail}`}`;
           await runPromise(target.breaker.recordFailure);
           continue;
         }

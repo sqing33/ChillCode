@@ -213,10 +213,27 @@ export const encodeAnthropicRequest = (request: CanonicalRequest): MutableJson =
       content: encodeAnthropicContent(message.parts),
     }));
 
+  let maxTokens = request.maxOutputTokens ?? 4096;
+  const thinking =
+    request.thinking ??
+    (() => {
+      const budget = thinkingBudget(
+        typeof request.responseFormat === "object" && request.responseFormat !== null
+          ? asString((request.responseFormat as MutableJson).reasoning_effort)
+          : undefined,
+      );
+      return budget === undefined ? undefined : { type: "enabled", budget_tokens: budget };
+    })();
+  if (thinking !== undefined) {
+    const budget = asNumber(asRecord(thinking).budget_tokens);
+    // Anthropic rejects a thinking budget that is not smaller than max_tokens.
+    if (budget !== undefined) maxTokens = Math.max(maxTokens, budget + 4096);
+  }
+
   const out: MutableJson = {
     model: request.model,
     messages: turns,
-    max_tokens: request.maxOutputTokens ?? 4096,
+    max_tokens: maxTokens,
   };
   if (systemParts.length > 0) {
     out.system = systemParts.map((part) => ({ type: "text", text: part.text }));
@@ -240,16 +257,7 @@ export const encodeAnthropicRequest = (request: CanonicalRequest): MutableJson =
   if (request.stopSequences.length > 0) out.stop_sequences = [...request.stopSequences];
   if (request.stream) out.stream = true;
   if (request.metadata !== undefined) out.metadata = request.metadata;
-  if (request.thinking !== undefined) {
-    out.thinking = request.thinking;
-  } else {
-    const budget = thinkingBudget(
-      typeof request.responseFormat === "object" && request.responseFormat !== null
-        ? asString((request.responseFormat as MutableJson).reasoning_effort)
-        : undefined,
-    );
-    if (budget !== undefined) out.thinking = { type: "enabled", budget_tokens: budget };
-  }
+  if (thinking !== undefined) out.thinking = thinking;
   return out;
 };
 
