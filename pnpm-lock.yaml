@@ -2083,6 +2083,9 @@ importers:
       '@t3tools/provider-core':
         specifier: workspace:*
         version: link:../provider-core
+      '@t3tools/secret-provider-core':
+        specifier: workspace:*
+        version: link:../secret-provider-core
       '@t3tools/shared':
         specifier: workspace:*
         version: link:../shared

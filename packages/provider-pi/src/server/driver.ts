@@ -1,5 +1,9 @@
 // User-wide ~/.pi/agent state makes continuation identity use default instance grouping.
-import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  type ChannelModelEntry,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { PiSettings, resolvePiCommand } from "../settings.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,6 +17,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { piUsageReader } from "./usage.ts";
 import { makePiTextGeneration } from "./textGeneration.ts";
 import { PiAdapterV2Driver, type PiAdapterV2DriverEnv } from "./adapter.ts";
+import { piChannelApi } from "./channels.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialPiProviderSnapshot,
@@ -123,6 +128,23 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
       ),
     );
 
+    /** The instance's channel rows, read live so a turn routes a new row correctly. */
+    const resolveChannelModels = () =>
+      host.settings.get.pipe(
+        Effect.map((settings) => {
+          const entries = settings.channelModels[instanceId] ?? [];
+          // A channel the runtime cannot serve is left out with its models.
+          return entries.filter((entry) => {
+            const channel = settings.channels?.[entry.channelId];
+            return (
+              channel !== undefined &&
+              channel.enabled !== false &&
+              piChannelApi(channel.protocol) !== undefined
+            );
+          });
+        }),
+        Effect.orElseSucceed((): ReadonlyArray<ChannelModelEntry> => []),
+      );
     const orchestrationAdapter = yield* PiAdapterV2Driver.create({
       instanceId,
       displayName,
@@ -147,16 +169,21 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
       host.compatibility,
     );
 
-    const checkProvider = fileSystem
-      .makeDirectory(probeCwd, { recursive: true })
-      .pipe(
-        Effect.ignore,
-        Effect.andThen(
-          checkPiProviderStatus(effectiveConfig, processEnv, probeCwd, host.compatibility),
+    const checkProvider = fileSystem.makeDirectory(probeCwd, { recursive: true }).pipe(
+      Effect.ignore,
+      Effect.andThen(resolveChannelModels()),
+      Effect.andThen((channelModels) =>
+        checkPiProviderStatus(
+          effectiveConfig,
+          processEnv,
+          probeCwd,
+          host.compatibility,
+          channelModels,
         ),
-        Effect.map(stampIdentity),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      );
+      ),
+      Effect.map(stampIdentity),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig, instanceId);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<PiSettings>>({
@@ -165,7 +192,12 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
       initialSnapshot: (settings) =>
-        buildInitialPiProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
+        resolveChannelModels().pipe(
+          Effect.flatMap((channelModels) =>
+            buildInitialPiProviderSnapshot(settings.provider, channelModels),
+          ),
+          Effect.map(stampIdentity),
+        ),
       checkProvider,
       enrichSnapshot: ({ settings, snapshot: currentSnapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(

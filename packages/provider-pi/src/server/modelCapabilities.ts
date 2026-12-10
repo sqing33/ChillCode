@@ -15,7 +15,7 @@ export function isPiThinkingLevel(value: string): value is PiThinkingLevel {
   return PI_THINKING_LEVELS.some((level) => level === value);
 }
 
-const PI_THINKING_LEVEL_LABELS: Record<PiThinkingLevel, string> = {
+export const PI_THINKING_LEVEL_LABELS: Record<PiThinkingLevel, string> = {
   off: "Off",
   minimal: "Minimal",
   low: "Low",
@@ -28,6 +28,17 @@ const PI_THINKING_LEVEL_LABELS: Record<PiThinkingLevel, string> = {
 export const EMPTY_PI_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
+
+/**
+ * The thinking levels a channel model offers, in Pi's vocabulary. A channel
+ * names the level `none` where Pi calls it `off`.
+ */
+export function piChannelThinkingLevels(
+  channelLevels: ReadonlyArray<string>,
+): ReadonlyArray<PiThinkingLevel> {
+  const allowed = new Set(channelLevels);
+  return PI_THINKING_LEVELS.filter((level) => allowed.has(level === "off" ? "none" : level));
+}
 
 /** Selecting Standard sends no `service_tier`, leaving the endpoint's default. */
 export const PI_STANDARD_SERVICE_TIER = "default";

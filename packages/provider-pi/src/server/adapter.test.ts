@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  ChannelId,
   CheckpointId,
   ChatAttachmentId,
   DEFAULT_SERVER_SETTINGS,
@@ -60,7 +61,7 @@ import {
 import type { PiSettings } from "../settings.ts";
 import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
-import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import { PI_T3_SERVICE_TIER_COMMAND, T3_PI_CHANNEL_PROVIDERS_ENV } from "./mcpExtensionSource.ts";
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
 
 const layerTest = Layer.mergeAll(
@@ -8051,6 +8052,70 @@ describe("PiAdapterV2", () => {
                   instanceId: PI_INSTANCE_ID,
                   model: "nas/deepseek-v4.1-flash",
                 },
+              },
+            },
+          }).pipe(Layer.provide(NodeServices.layer)),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("registers a channel's provider with the runtime and routes its model", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      const payload = fake.lastSpawn().env[T3_PI_CHANNEL_PROVIDERS_ENV];
+      assert.isDefined(payload);
+      assert.include(payload ?? "", "t3-nas");
+      assert.include(payload ?? "", "fast-model");
+
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread, "default", [], "Hello pi", {
+        instanceId: PI_INSTANCE_ID,
+        model: "fast-model@nas",
+      });
+      const setModel = fake.allRequests().find((request) => request["type"] === "set_model");
+      assert.deepEqual(setModel?.["provider"], "t3-nas");
+      assert.deepEqual(setModel?.["modelId"], "fast-model");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          TestProviderHost.layer({
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              channels: {
+                [ChannelId.make("nas")]: {
+                  id: ChannelId.make("nas"),
+                  displayName: "nas",
+                  protocol: "openai-chat",
+                  baseUrl: "https://example.test/v1",
+                  apiKey: "sk-test",
+                  enabled: true,
+                },
+              },
+              channelModels: {
+                [PI_INSTANCE_ID]: [
+                  {
+                    channelId: ChannelId.make("nas"),
+                    modelId: "fast-model",
+                    slug: "fast-model@nas",
+                    thinkingLevels: ["low", "high"],
+                  },
+                ],
               },
             },
           }).pipe(Layer.provide(NodeServices.layer)),

@@ -60,10 +60,12 @@ describe("driverSupportsChannel", () => {
     expect(driverSupportsChannel(ProviderDriverKind.make("claudeAgent"))).toBe(true);
     expect(driverSupportsChannel(ProviderDriverKind.make("codex"))).toBe(true);
     expect(driverSupportsChannel(ProviderDriverKind.make("minimaxCode"))).toBe(true);
+    // Pi and omp register a channel as a provider of their own process.
+    expect(driverSupportsChannel(ProviderDriverKind.make("pi"))).toBe(true);
   });
 
   it("rejects a driver whose endpoint comes from its own config", () => {
-    expect(driverSupportsChannel(ProviderDriverKind.make("pi"))).toBe(false);
+    expect(driverSupportsChannel(ProviderDriverKind.make("cursor"))).toBe(false);
   });
 });
 

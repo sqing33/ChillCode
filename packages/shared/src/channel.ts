@@ -149,12 +149,12 @@ export const modelChannelId = (
 ): ChannelId | undefined => models.find((model) => model.slug === slug)?.channelId;
 
 /**
- * Drivers that can run a channel model. Pi is excluded: it resolves a base URL
- * from its own config, so a channel would mean writing that config. MiniMax
- * Code runs its channel providers from a T3-owned data directory instead.
+ * Drivers that can run a channel model. Pi and omp resolve a base URL from
+ * their own provider config, so T3 registers the channel as a provider of the
+ * runtime process instead of writing that config.
  */
 export const driverSupportsChannel = (driver: ProviderDriverKind): boolean =>
-  driver === "claudeAgent" || driver === "codex" || driver === "minimaxCode";
+  driver === "claudeAgent" || driver === "codex" || driver === "minimaxCode" || driver === "pi";
 
 /**
  * Driver kinds that read a channel from their process environment. MiniMax

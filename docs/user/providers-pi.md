@@ -18,6 +18,7 @@ Run your existing [Pi](https://pi.dev) (**0.84.3+**, Node.js **22.19+**) install
 - **Skills & extensions**: Pi user and trusted project skills appear in `$`. Extension `select`, `confirm`, `input`, and `editor` dialogs render in the composer, notifications appear in the activity log, and status text appears near the composer.
 - **Subagents**: T3 Code's `delegate_task` creates full child threads. Pi's example `subagent` extension and omp's `task` tool also open each task as a read-only child thread with its transcript and tool calls when available. Async snapshots that expose only progress stay progress-only.
 - **Subagent model**: Pi's own subagents run on the thread's model unless Pi's settings pin another one (`subagents.defaultModel`, or `subagents.agentOverrides.<agent>.model` in `~/.pi/agent/settings.json`). omp runs the agents its `task` tool spawns on its own fast model role, so **Settings → Providers → your omp instance → Models → Subagent model** names the model those agents use. omp reads it when the session starts, so a change applies to the next session.
+- **Channels**: A Pi or omp instance can run a channel's models. Add the channel under **Settings → Providers → Channels**, then add its models to the instance; T3 registers the channel as a provider of the runtime process, so your own Pi config keeps only your own providers. A channel has to speak Anthropic or OpenAI; a Gemini-native channel is not offered to Pi.
 
 ## Permission modes
 

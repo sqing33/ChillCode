@@ -8,6 +8,7 @@ export const T3_MCP_URL_ENV = "T3_MCP_URL";
 export const T3_MCP_BEARER_ENV = "T3_MCP_BEARER_TOKEN";
 export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+export const T3_PI_CHANNEL_PROVIDERS_ENV = "T3_PI_CHANNEL_PROVIDERS";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
@@ -27,6 +28,7 @@ const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+const CHANNEL_PROVIDERS_ENV = ${JSON.stringify(T3_PI_CHANNEL_PROVIDERS_ENV)};
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const FILE_CHANGE_TOOLS = new Set(${JSON.stringify(PI_FILE_CHANGE_TOOLS)});
@@ -52,6 +54,65 @@ type McpTool = {
 function env(name: string): string | undefined {
   const value = process.env[name];
   return value && value.length > 0 ? value : undefined;
+}
+
+type ChannelProvider = {
+  readonly id: string;
+  readonly name: string;
+  readonly baseUrl: string;
+  readonly api: "anthropic-messages" | "openai-completions" | "openai-responses";
+  readonly apiKey: string;
+  readonly headers?: Record<string, string>;
+  readonly models: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly thinkingLevels: ReadonlyArray<string>;
+    readonly contextWindow?: number;
+    readonly maxOutputTokens?: number;
+  }>;
+};
+
+// The level the upstream asks for, or null when the channel has no such level.
+function thinkingLevelMap(levels: ReadonlyArray<string>): Record<string, string | null> {
+  const allowed = new Set(levels);
+  const map: Record<string, string | null> = {};
+  for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"]) {
+    const upstream = level === "off" ? "none" : level;
+    map[level] = allowed.has(upstream) ? upstream : null;
+  }
+  return map;
+}
+
+// A channel's endpoint becomes a provider of this process, so the runtime never
+// touches the user's own provider config.
+function registerChannelProviders(pi: ExtensionAPI) {
+  const raw = env(CHANNEL_PROVIDERS_ENV);
+  if (raw === undefined) return;
+  let providers: ReadonlyArray<ChannelProvider>;
+  try {
+    providers = JSON.parse(raw) as ReadonlyArray<ChannelProvider>;
+  } catch {
+    return;
+  }
+  for (const provider of providers) {
+    pi.registerProvider(provider.id, {
+      name: provider.name,
+      baseUrl: provider.baseUrl,
+      api: provider.api,
+      ...(provider.apiKey.length > 0 ? { apiKey: provider.apiKey } : {}),
+      ...(provider.headers === undefined ? {} : { headers: provider.headers }),
+      models: provider.models.map((model) => ({
+        id: model.id,
+        name: model.name,
+        reasoning: model.thinkingLevels.length > 0,
+        thinkingLevelMap: thinkingLevelMap(model.thinkingLevels),
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: model.contextWindow ?? 128000,
+        maxTokens: model.maxOutputTokens ?? 16384,
+      })),
+    });
+  }
 }
 
 function runtimeMode(): RuntimeMode {
@@ -253,6 +314,7 @@ function createMcpClient(endpoint: string, token: string) {
 }
 
 export default async function t3McpExtension(pi: ExtensionAPI) {
+  registerChannelProviders(pi);
   // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
   // replacement reruns this factory without project_trust, and T3 drops notices outside a turn,
   // so check each session's first turn. An explicit --no-approve is deliberate and stays quiet.

@@ -48,6 +48,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -88,7 +89,12 @@ import {
   materializePiT3McpExtension,
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
-import { PI_FILE_CHANGE_TOOLS, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_FILE_CHANGE_TOOLS,
+  PI_T3_SERVICE_TIER_COMMAND,
+  T3_PI_CHANNEL_PROVIDERS_ENV,
+} from "./mcpExtensionSource.ts";
+import { piChannelProviderPayload, piChannelProviders, piChannelRoute } from "./channels.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
 
 export const PI_PROVIDER = ProviderDriverKind.make("pi");
@@ -528,6 +534,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const { continuationRequests } = options;
   const profile = PI_RUNTIME_PROFILES[options.settings.runtime];
+  // Optional so a host that builds the registry without the secret layer still
+  // starts; a channel that names a secret then runs without its key.
+  const secrets = Option.getOrUndefined(yield* Effect.serviceOption(SecretResolver.SecretResolver));
   const piCommand = resolvePiCommand(options.settings);
 
   const protocolError = (detail: string, payload?: unknown) =>
@@ -593,17 +602,37 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         (yield* sessionHeaderNamesCwd(input.initialNativeThreadId))
           ? input.initialNativeThreadId
           : undefined;
+      const channelModels = yield* host.settings.get.pipe(
+        Effect.map((settings) => settings.channelModels[options.instanceId] ?? []),
+        Effect.orElseSucceed(() => []),
+      );
       // omp runs the agents a task tool spawns on its own model roles, not on
       // the thread's model. The setting names the model its fast role uses.
       const ompSubagentModel =
         options.settings.runtime === "omp"
           ? yield* host.settings.get.pipe(
-              Effect.map(
-                (settings) => settings.subagentModelSelections?.[options.instanceId]?.model ?? null,
-              ),
+              Effect.map((settings) => {
+                const selection = settings.subagentModelSelections?.[options.instanceId]?.model;
+                if (selection === undefined) return null;
+                // A channel model is named by the provider the runtime registered.
+                const route = piChannelRoute(selection, channelModels);
+                return route === undefined ? selection : `${route.provider}/${route.modelId}`;
+              }),
               Effect.orElseSucceed(() => null),
             )
           : null;
+      // The runtime registers a channel's endpoint as a provider of its own
+      // process, so nothing reaches the user's own provider config.
+      const channelProviders = yield* host.settings.get.pipe(
+        Effect.flatMap((settings) =>
+          piChannelProviders({
+            channels: settings.channels ?? {},
+            entries: settings.channelModels[options.instanceId] ?? [],
+            secrets,
+          }),
+        ),
+        Effect.orElseSucceed(() => []),
+      );
       const startConnection = Effect.fnUntraced(function* (sessionPath?: string) {
         const connectionScope = yield* Scope.fork(scope, "sequential");
         return yield* Effect.gen(function* () {
@@ -614,6 +643,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               ...options.environment,
               T3CODE_THREAD_ID: input.threadId,
               ...(ompSubagentModel === null ? {} : { PI_SMOL_MODEL: ompSubagentModel }),
+              ...(channelProviders.length === 0
+                ? {}
+                : { [T3_PI_CHANNEL_PROVIDERS_ENV]: piChannelProviderPayload(channelProviders) }),
             },
             mcpSession,
             extensionPath,
@@ -3890,7 +3922,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           if (findReportedPiModel(modelSelection.model, discoveredModels) === undefined) {
             yield* discoverModels();
           }
-          const parsed = resolvePiModelSlug(modelSelection.model, discoveredModels);
+          const parsed =
+            piChannelRoute(modelSelection.model, channelModels) ??
+            resolvePiModelSlug(modelSelection.model, discoveredModels);
           if (parsed === null) {
             return yield* protocolError(
               `Pi model '${modelSelection.model}' must use provider/model format`,
