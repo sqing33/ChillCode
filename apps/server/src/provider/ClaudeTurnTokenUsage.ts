@@ -52,19 +52,30 @@ function withEarlierSegmentUsage(
 /** Per-model totals from the SDK's `modelUsage`, which grows for the life of one CLI process. */
 export type ClaudeModelLedger = ReadonlyMap<
   string,
-  { readonly input: number; readonly output: number }
+  {
+    readonly input: number;
+    readonly output: number;
+    readonly cacheRead: number;
+    readonly cacheWrite: number;
+  }
 >;
 
 export interface ClaudeLedgerUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
+  // Parts of `inputTokens`. Absent when the split is unknown.
+  readonly cachedInputTokens?: number;
+  readonly cacheCreationTokens?: number;
 }
 
 /** Unknown when absent or empty: a process that did model work never reports an empty ledger. */
 export function claudeModelLedger(modelUsage: unknown): ClaudeModelLedger | undefined {
   if (typeof modelUsage !== "object" || modelUsage === null) return undefined;
   if (Object.keys(modelUsage).length === 0) return undefined;
-  const ledger = new Map<string, { readonly input: number; readonly output: number }>();
+  const ledger = new Map<
+    string,
+    { input: number; output: number; cacheRead: number; cacheWrite: number }
+  >();
   for (const [model, entry] of Object.entries(modelUsage as Record<string, unknown>)) {
     const fields = (entry ?? {}) as Record<string, unknown>;
     const input = finiteNonNegativeInteger(fields.inputTokens);
@@ -72,7 +83,7 @@ export function claudeModelLedger(modelUsage: unknown): ClaudeModelLedger | unde
     if (input === undefined || output === undefined) return undefined;
     const cacheRead = finiteNonNegativeInteger(fields.cacheReadInputTokens) ?? 0;
     const cacheWrite = finiteNonNegativeInteger(fields.cacheCreationInputTokens) ?? 0;
-    ledger.set(model, { input: input + cacheRead + cacheWrite, output });
+    ledger.set(model, { input: input + cacheRead + cacheWrite, output, cacheRead, cacheWrite });
   }
   return ledger;
 }
@@ -98,6 +109,8 @@ export function claudeLedgerDelta(
   if (previous === undefined || current === undefined) return undefined;
   let inputTokens = 0;
   let outputTokens = 0;
+  let cachedInputTokens = 0;
+  let cacheCreationTokens = 0;
   for (const [model, before] of previous) {
     const after = current.get(model);
     if (after === undefined || after.input < before.input || after.output < before.output) {
@@ -108,20 +121,36 @@ export function claudeLedgerDelta(
     const before = previous.get(model);
     inputTokens += after.input - (before?.input ?? 0);
     outputTokens += after.output - (before?.output ?? 0);
+    cachedInputTokens += after.cacheRead - (before?.cacheRead ?? 0);
+    cacheCreationTokens += after.cacheWrite - (before?.cacheWrite ?? 0);
   }
-  return { inputTokens, outputTokens };
+  return cachedInputTokens >= 0 && cacheCreationTokens >= 0
+    ? { inputTokens, outputTokens, cachedInputTokens, cacheCreationTokens }
+    : { inputTokens, outputTokens };
 }
 
 export function addClaudeLedgerUsage(
   left: ClaudeLedgerUsage | undefined,
   right: ClaudeLedgerUsage | undefined,
 ): ClaudeLedgerUsage | undefined {
-  return left === undefined || right === undefined
-    ? undefined
-    : {
-        inputTokens: left.inputTokens + right.inputTokens,
-        outputTokens: left.outputTokens + right.outputTokens,
-      };
+  if (left === undefined || right === undefined) return undefined;
+  // An empty side adds nothing, so it cannot make a known split unknown.
+  const splits = [left, right]
+    .filter((usage) => usage.inputTokens > 0 || usage.outputTokens > 0)
+    .map(
+      (usage) => usage.cachedInputTokens !== undefined && usage.cacheCreationTokens !== undefined,
+    );
+  const splitKnown = splits.every(Boolean);
+  return {
+    inputTokens: left.inputTokens + right.inputTokens,
+    outputTokens: left.outputTokens + right.outputTokens,
+    ...(splitKnown
+      ? {
+          cachedInputTokens: (left.cachedInputTokens ?? 0) + (right.cachedInputTokens ?? 0),
+          cacheCreationTokens: (left.cacheCreationTokens ?? 0) + (right.cacheCreationTokens ?? 0),
+        }
+      : {}),
+  };
 }
 
 export interface ClaudeTurnObservations {
@@ -133,6 +162,29 @@ export interface ClaudeTurnObservations {
   readonly firstTokenMs?: number | undefined;
   // Elapsed milliseconds from the first streamed model output to the turn settling.
   readonly generationMs?: number | undefined;
+}
+
+/** The cache part of `otherUsage`, only when the ledger split covers what the main result reported. */
+function otherCacheSplit(
+  ledger: ClaudeLedgerUsage,
+  mainCacheRead: number | undefined,
+  mainCacheWrite: number | undefined,
+) {
+  const { cachedInputTokens, cacheCreationTokens } = ledger;
+  if (
+    cachedInputTokens === undefined ||
+    cacheCreationTokens === undefined ||
+    mainCacheRead === undefined ||
+    mainCacheWrite === undefined ||
+    cachedInputTokens < mainCacheRead ||
+    cacheCreationTokens < mainCacheWrite
+  ) {
+    return {};
+  }
+  return {
+    cachedInputTokens: cachedInputTokens - mainCacheRead,
+    cacheCreationTokens: cacheCreationTokens - mainCacheWrite,
+  };
 }
 
 export function normalizeClaudeTurnTokenUsage(
@@ -207,15 +259,17 @@ export function normalizeClaudeTurnTokenUsage(
   }
 
   // The result omits subagent and compaction work that the process-wide ledger records.
+  const ledger = observed.ledger;
   const otherUsage =
-    observed.ledger !== undefined &&
+    ledger !== undefined &&
     inputTokens !== undefined &&
     rawOutputTokens !== undefined &&
-    observed.ledger.inputTokens >= inputTokens &&
-    observed.ledger.outputTokens >= rawOutputTokens
+    ledger.inputTokens >= inputTokens &&
+    ledger.outputTokens >= rawOutputTokens
       ? {
-          inputTokens: observed.ledger.inputTokens - inputTokens,
-          outputTokens: observed.ledger.outputTokens - rawOutputTokens,
+          inputTokens: ledger.inputTokens - inputTokens,
+          outputTokens: ledger.outputTokens - rawOutputTokens,
+          ...otherCacheSplit(ledger, cachedInputContribution, cacheCreationContribution),
         }
       : undefined;
   const commonUsage = {

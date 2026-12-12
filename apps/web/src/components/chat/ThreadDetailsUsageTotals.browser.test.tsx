@@ -42,6 +42,7 @@ const totals: ThreadUsageTotals = {
   firstTokenMs: 2_400,
   toolCalls: 31,
   subagents: 2,
+  otherUsage: null,
 };
 
 /** A row's label, secondary reading, and primary value, as the grid laid them out. */
@@ -118,6 +119,61 @@ it("shows a cache write row only when the provider billed cache writes", async (
   expect(withWrites).toContain("Cache write");
   // The write row comes right after the read row, so the input rows stay together.
   expect(withWrites.indexOf("Cache write")).toBe(withWrites.indexOf("Cache read") + 1);
+});
+
+it("adds a subagent block and a reconciliation total only when other usage was reported", async () => {
+  const labels = async (next: ThreadUsageTotals) => {
+    await using screen = await render(
+      <div className="w-[280px]">
+        <ThreadDetailsContext usage={usage} totals={next} />
+      </div>,
+      { router: false },
+    );
+    return {
+      headings: [...screen.container.querySelectorAll("h3")]
+        .map((heading) => heading.textContent)
+        .filter((heading) => heading !== "Context window"),
+      rows: [...screen.container.querySelectorAll<HTMLElement>("[aria-label]")].map(
+        (row) => row.getAttribute("aria-label") ?? "",
+      ),
+    };
+  };
+
+  expect((await labels(totals)).headings).not.toContain("Subagents & compaction");
+
+  const split = await labels({
+    ...totals,
+    otherUsage: {
+      inputTokens: 391_000,
+      cachedInputTokens: 312_000,
+      cacheCreationTokens: 41_000,
+      outputTokens: 21_000,
+    },
+  });
+  expect(split.headings).toEqual(["Subagents & compaction", "Total (for reconciliation)"]);
+  // Main rows come first, then the subagent rows, then the total.
+  expect(split.rows.filter((row) => row.startsWith("Input:"))).toEqual([
+    "Input: 156k",
+    "Input: 38k",
+    "Input: 1.63m",
+  ]);
+  expect(split.rows.filter((row) => row.startsWith("Output:"))).toEqual([
+    "Output: 42k",
+    "Output: 21k",
+    "Output: 63k",
+  ]);
+
+  const unsplit = await labels({
+    ...totals,
+    otherUsage: {
+      inputTokens: 391_000,
+      cachedInputTokens: null,
+      cacheCreationTokens: null,
+      outputTokens: 21_000,
+    },
+  });
+  expect(unsplit.rows.filter((row) => row.startsWith("Cache read:"))).toHaveLength(1);
+  expect(unsplit.rows.filter((row) => row.startsWith("Input:"))).toContain("Input: 391k");
 });
 
 it("shows no speed when the provider reported no generation timing", async () => {

@@ -8,6 +8,18 @@ import {
 import type { ThreadStructureTurnItem } from "./models.ts";
 
 /**
+ * Model work the main agent's own counters leave out: native subagents plus context compaction,
+ * as the provider's process-wide ledger records them. The cache counts are parts of
+ * `inputTokens` and null when any contributing turn could not split them.
+ */
+export interface ThreadOtherUsage {
+  readonly inputTokens: number;
+  readonly cachedInputTokens: number | null;
+  readonly cacheCreationTokens: number | null;
+  readonly outputTokens: number;
+}
+
+/**
  * A thread's token and activity totals, as dsh-context counts them: one turn per run the
  * user sent, one step per model request. A counter is null when the providers reported
  * nothing for it, so a surface shows "—" rather than a zero that reads as "none used".
@@ -35,6 +47,8 @@ export interface ThreadUsageTotals {
   readonly toolCalls: number;
   /** Subagents the thread spawned. */
   readonly subagents: number;
+  /** Subagent and compaction usage beyond the counters above, or null when none was reported. */
+  readonly otherUsage: ThreadOtherUsage | null;
 }
 
 /** A speed above this is a broken measurement (a clock jump), not a fast model. */
@@ -63,6 +77,28 @@ function rootProviderTurns(
       turn.promptDropped !== true &&
       (turn.providerThreadId === null || providerThreadIds.has(turn.providerThreadId)),
   );
+}
+
+function sumOtherUsage(usages: ReadonlyArray<TurnTokenUsage>): ThreadOtherUsage | null {
+  const others = usages.flatMap((usage) =>
+    usage.otherUsage === undefined ? [] : [usage.otherUsage],
+  );
+  const inputTokens = others.reduce((sum, other) => sum + other.inputTokens, 0);
+  const outputTokens = others.reduce((sum, other) => sum + other.outputTokens, 0);
+  if (inputTokens + outputTokens <= 0) return null;
+  const splitKnown = others.every(
+    (other) => other.cachedInputTokens !== undefined && other.cacheCreationTokens !== undefined,
+  );
+  return {
+    inputTokens,
+    outputTokens,
+    cachedInputTokens: splitKnown
+      ? others.reduce((sum, other) => sum + (other.cachedInputTokens ?? 0), 0)
+      : null,
+    cacheCreationTokens: splitKnown
+      ? others.reduce((sum, other) => sum + (other.cacheCreationTokens ?? 0), 0)
+      : null,
+  };
 }
 
 function countedRuns(runs: ReadonlyArray<OrchestrationV2Run>): ReadonlyArray<OrchestrationV2Run> {
@@ -117,6 +153,7 @@ export function deriveThreadUsageTotals(input: {
     firstTokenMs: median(firstTokenSamples),
     toolCalls: input.visibleTurnItems.filter(({ item }) => isToolCallItem(item)).length,
     subagents: input.subagents.length,
+    otherUsage: sumOtherUsage(usages),
   };
 }
 

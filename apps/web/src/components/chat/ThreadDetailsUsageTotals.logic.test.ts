@@ -6,7 +6,9 @@ import {
   formatFirstToken,
   formatTokensPerSecond,
   formatUsageTokens,
+  combinedUsageTotals,
   hasAnyUsageTotals,
+  otherUsageRows,
   uncachedInputTokens,
 } from "./ThreadDetailsUsageTotals.logic";
 
@@ -23,6 +25,7 @@ function totals(overrides: Partial<ThreadUsageTotals> = {}): ThreadUsageTotals {
     firstTokenMs: null,
     toolCalls: 0,
     subagents: 0,
+    otherUsage: null,
     ...overrides,
   };
 }
@@ -100,5 +103,59 @@ describe("hasAnyUsageTotals", () => {
     expect(hasAnyUsageTotals(totals())).toBe(false);
     expect(hasAnyUsageTotals(totals({ steps: 1 }))).toBe(true);
     expect(hasAnyUsageTotals(totals({ toolCalls: 3 }))).toBe(true);
+  });
+});
+
+describe("otherUsageRows", () => {
+  it("is null without other usage", () => {
+    expect(otherUsageRows(totals())).toBeNull();
+    expect(combinedUsageTotals(totals({ inputTokens: 10, outputTokens: 1 }))).toBeNull();
+  });
+
+  it("keeps input exclusive of the cache rows, as the main rows do", () => {
+    expect(
+      otherUsageRows(
+        totals({
+          otherUsage: {
+            inputTokens: 391_000,
+            cachedInputTokens: 312_000,
+            cacheCreationTokens: 41_000,
+            outputTokens: 21_000,
+          },
+        }),
+      ),
+    ).toEqual({ input: 38_000, cacheRead: 312_000, cacheWrite: 41_000, output: 21_000 });
+  });
+
+  it("keeps the whole input and no cache rows when the split is unknown", () => {
+    expect(
+      otherUsageRows(
+        totals({
+          otherUsage: {
+            inputTokens: 391_000,
+            cachedInputTokens: null,
+            cacheCreationTokens: null,
+            outputTokens: 21_000,
+          },
+        }),
+      ),
+    ).toEqual({ input: 391_000, cacheRead: null, cacheWrite: null, output: 21_000 });
+  });
+
+  it("adds other usage to the main totals for reconciliation", () => {
+    expect(
+      combinedUsageTotals(
+        totals({
+          inputTokens: 1_000,
+          outputTokens: 100,
+          otherUsage: {
+            inputTokens: 400,
+            cachedInputTokens: null,
+            cacheCreationTokens: null,
+            outputTokens: 20,
+          },
+        }),
+      ),
+    ).toEqual({ input: 1_400, output: 120 });
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  addClaudeLedgerUsage,
   claudeLedgerDelta,
   claudeModelLedger,
   normalizeClaudeTurnTokenUsage,
@@ -218,10 +219,94 @@ describe("billable native turn usage", () => {
   it("measures Claude ledger growth only from a known, nondecreasing baseline", () => {
     const ledger = (output: number) =>
       claudeModelLedger({ "claude-sonnet-4-6": { inputTokens: 100, outputTokens: output } });
-    expect(claudeLedgerDelta(ledger(10), ledger(25))).toEqual({ inputTokens: 0, outputTokens: 15 });
+    expect(claudeLedgerDelta(ledger(10), ledger(25))).toEqual({
+      inputTokens: 0,
+      outputTokens: 15,
+      cachedInputTokens: 0,
+      cacheCreationTokens: 0,
+    });
     expect(claudeLedgerDelta(ledger(25), ledger(10))).toBeUndefined();
     expect(claudeLedgerDelta(undefined, ledger(10))).toBeUndefined();
     expect(claudeModelLedger({})).toBeUndefined();
+  });
+
+  it("splits Claude's other usage into cache reads and writes from the ledger", () => {
+    const entry = (input: number, read: number, write: number, output: number) => ({
+      inputTokens: input,
+      cacheReadInputTokens: read,
+      cacheCreationInputTokens: write,
+      outputTokens: output,
+    });
+    const before = claudeModelLedger({ sonnet: entry(10, 100, 20, 5) });
+    const after = claudeModelLedger({
+      sonnet: entry(70, 900, 120, 45),
+      haiku: entry(5, 300, 40, 12),
+    });
+    const ledger = claudeLedgerDelta(before, after);
+    expect(ledger).toEqual({
+      inputTokens: 1_305,
+      outputTokens: 52,
+      cachedInputTokens: 1_100,
+      cacheCreationTokens: 140,
+    });
+    expect(
+      normalizeClaudeTurnTokenUsage(
+        {
+          subtype: "success",
+          usage: {
+            input_tokens: 60,
+            cache_read_input_tokens: 800,
+            cache_creation_input_tokens: 100,
+            output_tokens: 40,
+          },
+        },
+        true,
+        "completed",
+        [],
+        { ledger },
+      ).otherUsage,
+    ).toEqual({
+      inputTokens: 345,
+      outputTokens: 12,
+      cachedInputTokens: 300,
+      cacheCreationTokens: 40,
+    });
+  });
+
+  it("leaves the cache split out when the ledger cannot cover the main result's", () => {
+    const usage = {
+      subtype: "success",
+      usage: {
+        input_tokens: 10,
+        cache_read_input_tokens: 500,
+        cache_creation_input_tokens: 0,
+        output_tokens: 4,
+      },
+    } as const;
+    expect(
+      normalizeClaudeTurnTokenUsage(usage, true, "completed", [], {
+        ledger: {
+          inputTokens: 600,
+          outputTokens: 9,
+          cachedInputTokens: 100,
+          cacheCreationTokens: 0,
+        },
+      }).otherUsage,
+    ).toEqual({ inputTokens: 90, outputTokens: 5 });
+    expect(
+      normalizeClaudeTurnTokenUsage(usage, true, "completed", [], {
+        ledger: { inputTokens: 600, outputTokens: 9 },
+      }).otherUsage,
+    ).toEqual({ inputTokens: 90, outputTokens: 5 });
+  });
+
+  it("keeps a known cache split when a steered segment seed is empty", () => {
+    const split = { inputTokens: 9, outputTokens: 2, cachedInputTokens: 4, cacheCreationTokens: 1 };
+    expect(addClaudeLedgerUsage({ inputTokens: 0, outputTokens: 0 }, split)).toEqual(split);
+    expect(addClaudeLedgerUsage({ inputTokens: 3, outputTokens: 1 }, split)).toEqual({
+      inputTokens: 12,
+      outputTokens: 3,
+    });
   });
 
   it("adds Claude steering segments to the final measured result once", () => {

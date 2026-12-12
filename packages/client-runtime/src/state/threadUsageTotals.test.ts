@@ -196,3 +196,71 @@ describe("deriveThreadUsageTotals", () => {
     expect(totals.subagents).toBe(2);
   });
 });
+
+describe("deriveThreadUsageTotals other usage", () => {
+  const derive = (usages: ReadonlyArray<TurnTokenUsage>) =>
+    deriveThreadUsageTotals({
+      runs: [],
+      providerThreads: [{ id: providerThreadId }],
+      providerTurns: usages.map((turnUsage, index) => providerTurn(`turn-${index}`, turnUsage)),
+      visibleTurnItems: [],
+      subagents: [],
+    });
+
+  it("is null when no turn reported usage beyond the main agent", () => {
+    expect(derive([usage()]).otherUsage).toBeNull();
+    expect(
+      derive([usage({ otherUsage: { inputTokens: 0, outputTokens: 0 } })]).otherUsage,
+    ).toBeNull();
+  });
+
+  it("sums subagent usage and its cache split across turns", () => {
+    const totals = derive([
+      usage({
+        otherUsage: {
+          inputTokens: 500,
+          outputTokens: 20,
+          cachedInputTokens: 300,
+          cacheCreationTokens: 100,
+        },
+      }),
+      usage({
+        otherUsage: {
+          inputTokens: 250,
+          outputTokens: 10,
+          cachedInputTokens: 200,
+          cacheCreationTokens: 0,
+        },
+      }),
+    ]);
+
+    expect(totals.otherUsage).toEqual({
+      inputTokens: 750,
+      outputTokens: 30,
+      cachedInputTokens: 500,
+      cacheCreationTokens: 100,
+    });
+    expect(totals.inputTokens).toBe(2000);
+  });
+
+  it("drops the cache split when any turn could not report one", () => {
+    const totals = derive([
+      usage({
+        otherUsage: {
+          inputTokens: 500,
+          outputTokens: 20,
+          cachedInputTokens: 300,
+          cacheCreationTokens: 100,
+        },
+      }),
+      usage({ otherUsage: { inputTokens: 250, outputTokens: 10 } }),
+    ]);
+
+    expect(totals.otherUsage).toEqual({
+      inputTokens: 750,
+      outputTokens: 30,
+      cachedInputTokens: null,
+      cacheCreationTokens: null,
+    });
+  });
+});

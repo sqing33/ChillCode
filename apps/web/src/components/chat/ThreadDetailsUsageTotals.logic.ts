@@ -28,6 +28,39 @@ export function uncachedInputTokens(totals: ThreadUsageTotals): number | null {
   return Math.max(0, totals.inputTokens - cached);
 }
 
+/**
+ * The subagent and compaction block's rows. Input excludes the cache reads and writes listed on
+ * their own rows, as the main rows do; the cache rows are null when the provider cannot split them.
+ */
+export function otherUsageRows(totals: ThreadUsageTotals): {
+  readonly input: number;
+  readonly cacheRead: number | null;
+  readonly cacheWrite: number | null;
+  readonly output: number;
+} | null {
+  const other = totals.otherUsage;
+  if (other === null) return null;
+  const split = other.cachedInputTokens !== null && other.cacheCreationTokens !== null;
+  const cached = (other.cachedInputTokens ?? 0) + (other.cacheCreationTokens ?? 0);
+  return {
+    input: split ? Math.max(0, other.inputTokens - cached) : other.inputTokens,
+    cacheRead: other.cachedInputTokens,
+    cacheWrite: other.cacheCreationTokens,
+    output: other.outputTokens,
+  };
+}
+
+/** Main agent plus subagents and compaction, with input including cache, to match an API bill. */
+export function combinedUsageTotals(
+  totals: ThreadUsageTotals,
+): { readonly input: number; readonly output: number } | null {
+  if (totals.otherUsage === null) return null;
+  return {
+    input: (totals.inputTokens ?? 0) + totals.otherUsage.inputTokens,
+    output: (totals.outputTokens ?? 0) + totals.otherUsage.outputTokens,
+  };
+}
+
 /** Output tokens per second, rounded: 138. Null when no turn reported generation time. */
 export function formatTokensPerSecond(rate: number | null): string | null {
   if (rate === null || !Number.isFinite(rate) || rate <= 0) return null;
