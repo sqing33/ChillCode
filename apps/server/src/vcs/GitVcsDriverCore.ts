@@ -732,6 +732,16 @@ function isRefLockFailure(stderr: string): boolean {
     );
 }
 
+// A local merge's fatal/error line names the blocked file or ref and carries no remote URL or
+// credential, so it is safe to show; the generic fallback told the user nothing to act on.
+function mergeFailureDetail(stderr: string): string | undefined {
+  const line = stderr
+    .split(/\r?\n/)
+    .map((value) => value.trim())
+    .find((value) => GIT_DIAGNOSTIC_LINE_PATTERN.test(value) && !value.startsWith("remote:"));
+  return line === undefined ? undefined : line.slice(0, 300);
+}
+
 interface Trace2Monitor {
   readonly env: NodeJS.ProcessEnv;
   readonly flush: Effect.Effect<void, never>;
@@ -7507,44 +7517,60 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const fields = stdout.split("\0");
     // The tree OID, then the conflicted paths, then an empty field before the messages.
     const end = fields.indexOf("", 1);
-    return [...new Set(fields.slice(1, end < 0 ? undefined : end).filter((path) => path.length > 0))];
+    return [
+      ...new Set(fields.slice(1, end < 0 ? undefined : end).filter((path) => path.length > 0)),
+    ];
   };
+
+  // A recorded remote-tracking base names the branch's cut point on the host; the merge moves the
+  // local branch of that name, since a remote ref cannot move here.
+  const resolveLocalBaseBranchName = Effect.fn(
+    "GitVcsDriver.mergeBranchIntoBase.localBaseBranchName",
+  )(function* (cwd: string, comparisonRef: string) {
+    if (comparisonRef.startsWith("refs/heads/")) {
+      return comparisonRef.slice("refs/heads/".length);
+    }
+    if (!comparisonRef.startsWith("refs/remotes/")) return null;
+    const remoteNames = yield* listRemoteNames(cwd);
+    const parsed = parseRemoteRefWithRemoteNames(
+      comparisonRef.slice("refs/remotes/".length),
+      remoteNames.toSorted((left, right) => right.length - left.length),
+    );
+    if (parsed === null) return null;
+    return (yield* branchExists(cwd, parsed.branchName)) ? parsed.branchName : null;
+  });
 
   const mergeBranchIntoBase: GitVcsDriver.GitVcsDriver["Service"]["mergeBranchIntoBase"] =
     Effect.fn("mergeBranchIntoBase")(function* (input) {
       const operation = "GitVcsDriver.mergeBranchIntoBase";
       const headBranch = yield* readCurrentBranch(operation, input.cwd);
-      if (headBranch === null) {
-        return yield* new GitCommandError({
-          ...gitCommandContext({ operation, cwd: input.cwd, args: ["merge-tree"] }),
-          detail: "Cannot merge from detached HEAD. Check out a branch first.",
-        });
-      }
-      yield* refuseOptionLikeRefName(operation, input.cwd, headBranch);
+      // A detached checkout has no branch to name; its commit is what gets merged.
+      const headRefName = headBranch ?? "HEAD";
+      if (headBranch !== null) yield* refuseOptionLikeRefName(operation, input.cwd, headBranch);
 
-      const base = yield* resolveBaseBranchForNoUpstream(input.cwd, headBranch, {
+      const base = yield* resolveBaseBranchForNoUpstream(input.cwd, headRefName, {
         allowRemoteOfCurrent: true,
       });
       if (base === null) {
         return yield* new GitCommandError({
           ...gitCommandContext({ operation, cwd: input.cwd, args: ["merge-tree"] }),
-          detail: `Could not resolve a base branch to merge '${headBranch}' into.`,
+          detail: `Could not resolve a base branch to merge '${headRefName}' into.`,
         });
       }
-      // A remote-tracking base records where the branch was cut; only a local branch can be moved here.
-      const baseBranch = base.comparisonRef.startsWith("refs/heads/")
-        ? base.comparisonRef.slice("refs/heads/".length)
-        : null;
-      if (baseBranch === null || baseBranch === headBranch) {
+      const baseBranch = yield* resolveLocalBaseBranchName(input.cwd, base.comparisonRef);
+      if (baseBranch === null || baseBranch === headRefName) {
         return yield* new GitCommandError({
           ...gitCommandContext({ operation, cwd: input.cwd, args: ["merge-tree"] }),
-          detail: `'${headBranch}' has no local base branch to merge into.`,
+          detail: `'${headRefName}' has no local base branch to merge into.`,
         });
       }
 
       const [headSha, baseSha] = yield* Effect.all(
         [
-          resolveCommit({ cwd: input.cwd, revision: `refs/heads/${headBranch}` }),
+          resolveCommit({
+            cwd: input.cwd,
+            revision: headBranch === null ? "HEAD" : `refs/heads/${headBranch}`,
+          }),
           resolveCommit({ cwd: input.cwd, revision: `refs/heads/${baseBranch}` }),
         ],
         { concurrency: 2 },
@@ -7553,13 +7579,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       if (input.expectedHeadSha !== undefined && input.expectedHeadSha !== headSha) {
         return yield* new GitCommandError({
           ...gitCommandContext({ operation, cwd: input.cwd, args: ["merge-tree"] }),
-          detail: `'${headBranch}' moved since the merge was prepared. Nothing was merged.`,
+          detail: `'${headRefName}' moved since the merge was prepared. Nothing was merged.`,
         });
       }
 
       const result = {
         baseBranch,
-        headBranch,
+        headBranch: headRefName,
         headSha,
         baseSha,
       } as const;
@@ -7610,8 +7636,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             cwd: input.cwd,
             args: ["merge-tree", "--write-tree"],
           }),
-          detail:
-            "Git could not preview this merge. Merging needs Git 2.38 or newer.",
+          detail: "Git could not preview this merge. Merging needs Git 2.38 or newer.",
           ...(preview.exitCode === null ? {} : { exitCode: preview.exitCode }),
           stdoutLength: preview.stdout.length,
           stderrLength: preview.stderr.length,
@@ -7641,22 +7666,18 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const mergeSha =
         method === "fast-forward" || (fastForward && method === "merge")
           ? headSha
-          : yield* runGitStdout(
-              `${operation}.commitTree`,
-              input.cwd,
-              [
-                "commit-tree",
-                treeOid,
-                "-p",
-                baseSha,
-                // A squash lands one parent, so the branch's own commits stay out of the base's history.
-                ...(method === "squash" ? [] : ["-p", headSha]),
-                "-m",
-                method === "squash"
-                  ? `Squash merge branch '${headBranch}' into '${baseBranch}'`
-                  : `Merge branch '${headBranch}' into '${baseBranch}'`,
-              ],
-            ).pipe(Effect.map((stdout) => stdout.trim()));
+          : yield* runGitStdout(`${operation}.commitTree`, input.cwd, [
+              "commit-tree",
+              treeOid,
+              "-p",
+              baseSha,
+              // A squash lands one parent, so the branch's own commits stay out of the base's history.
+              ...(method === "squash" ? [] : ["-p", headSha]),
+              "-m",
+              method === "squash"
+                ? `Squash merge branch '${headRefName}' into '${baseBranch}'`
+                : `Merge branch '${headRefName}' into '${baseBranch}'`,
+            ]).pipe(Effect.map((stdout) => stdout.trim()));
 
       if (baseWorktreePath !== null) {
         // `merge --ff-only` moves the ref even when the checkout is dirty, which would fold the
@@ -7678,21 +7699,48 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           });
         }
         // Moves the checkout along with the ref.
-        yield* executeGit(`${operation}.moveCheckout`, baseWorktreePath, [
-          "merge",
-          "--ff-only",
-          mergeSha,
-        ]);
+        const moved = yield* executeGit(
+          `${operation}.moveCheckout`,
+          baseWorktreePath,
+          ["merge", "--ff-only", mergeSha],
+          { allowNonZeroExit: true },
+        );
+        if (moved.exitCode !== 0) {
+          return yield* new GitCommandError({
+            ...gitCommandContext({
+              operation: `${operation}.moveCheckout`,
+              cwd: baseWorktreePath,
+              args: ["merge", "--ff-only"],
+            }),
+            detail: mergeFailureDetail(moved.stderr) ?? `'${baseBranch}' could not be moved.`,
+            ...(moved.exitCode === null ? {} : { exitCode: moved.exitCode }),
+            stdoutLength: moved.stdout.length,
+            stderrLength: moved.stderr.length,
+          });
+        }
         return { ...result, status: "merged" as const, mergeSha, baseWorktreePath };
       }
 
       // Nobody has the base checked out, so the ref can move on its own; refuse if it raced.
-      yield* executeGit(`${operation}.updateRef`, input.cwd, [
-        "update-ref",
-        `refs/heads/${baseBranch}`,
-        mergeSha,
-        baseSha,
-      ]);
+      const updated = yield* executeGit(
+        `${operation}.updateRef`,
+        input.cwd,
+        ["update-ref", `refs/heads/${baseBranch}`, mergeSha, baseSha],
+        { allowNonZeroExit: true },
+      );
+      if (updated.exitCode !== 0) {
+        return yield* new GitCommandError({
+          ...gitCommandContext({
+            operation: `${operation}.updateRef`,
+            cwd: input.cwd,
+            args: ["update-ref", `refs/heads/${baseBranch}`],
+          }),
+          detail: mergeFailureDetail(updated.stderr) ?? `Could not move '${baseBranch}'.`,
+          ...(updated.exitCode === null ? {} : { exitCode: updated.exitCode }),
+          stdoutLength: updated.stdout.length,
+          stderrLength: updated.stderr.length,
+        });
+      }
       return { ...result, status: "merged" as const, mergeSha };
     });
 

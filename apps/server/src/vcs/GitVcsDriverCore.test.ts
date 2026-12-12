@@ -12049,6 +12049,41 @@ describe("mergeBranchIntoBase", () => {
       yield* git(cwd, ["commit", "-m", message]);
     });
 
+  /** A clone whose `main` comes from `origin`, the way a launched worktree thread finds it. */
+  const makeRemoteBaseRepo = Effect.fn("mergeBranchIntoBase.remoteBaseRepo")(function* () {
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const upstream = yield* makeTmpDir("git-merge-branch-upstream-");
+    yield* initRepoWithCommit(upstream);
+    const mainBranch = (yield* git(upstream, ["symbolic-ref", "--short", "HEAD"])).trim();
+    const repository = yield* makeTmpDir("git-merge-branch-clone-");
+    yield* git(repository, ["clone", "--quiet", upstream, "."]);
+    yield* git(repository, ["config", "user.email", "test@test.com"]);
+    yield* git(repository, ["config", "user.name", "Test"]);
+    return { driver, repository, mainBranch };
+  });
+
+  /** Records the base createWorktree records when the launcher cut the branch from the remote. */
+  const addWorktreeThread = Effect.fn("mergeBranchIntoBase.addThreadWorktree")(function* (
+    repository: string,
+    mainBranch: string,
+  ) {
+    yield* git(repository, [
+      "branch",
+      "--no-track",
+      "feature",
+      `refs/remotes/origin/${mainBranch}`,
+    ]);
+    yield* git(repository, ["config", "branch.feature.t3-merge-base", mainBranch]);
+    yield* git(repository, [
+      "config",
+      "branch.feature.t3-merge-base-ref",
+      `refs/remotes/origin/${mainBranch}`,
+    ]);
+    const worktreePath = yield* makeTmpDir("git-merge-branch-thread-");
+    yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+    return worktreePath;
+  });
+
   it.effect("merges a clean branch into its base and leaves the branch untouched", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -12070,8 +12105,14 @@ describe("mergeBranchIntoBase", () => {
         // The base moved onto the merge commit, and the branch still points where it did.
         assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
         assert.equal(yield* git(worktreePath, ["rev-parse", "HEAD"]), featureHead);
-        assert.equal((yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ").length, 2);
-        assert.isTrue((yield* git(repository, ["cat-file", "-e", `${result.mergeSha}:feature.txt`])) === "");
+        assert.equal(
+          (yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ")
+            .length,
+          2,
+        );
+        assert.isTrue(
+          (yield* git(repository, ["cat-file", "-e", `${result.mergeSha}:feature.txt`])) === "",
+        );
       }),
     ).pipe(Effect.provide(layerTest)),
   );
@@ -12109,7 +12150,12 @@ describe("mergeBranchIntoBase", () => {
 
         assert.equal(result.status, "merged");
         assert.notEqual(result.mergeSha, featureHead);
-        const parents = (yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ");
+        const parents = (yield* git(repository, [
+          "show",
+          "--format=%P",
+          "-s",
+          result.mergeSha!,
+        ])).split(" ");
         assert.equal(parents.length, 1);
         assert.isFalse(parents.includes(featureHead));
         assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
@@ -12221,16 +12267,233 @@ describe("mergeBranchIntoBase", () => {
     ).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("refuses from a detached HEAD", () =>
+  it.effect("merges a detached checkout's commit into the default branch", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", "--detach", worktreePath, "feature"]);
+        // Both sides move, so the merge needs a real merge commit.
+        yield* commitOn(repository, "base.txt", "base\n", "base side");
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.baseBranch, mainBranch);
+        assert.equal(result.headBranch, "HEAD");
+        assert.equal(result.headSha, featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
+        assert.equal(
+          (yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ")
+            .length,
+          2,
+        );
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+        assert.isEmpty(yield* git(worktreePath, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("fast-forwards the base from a detached checkout", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", "--detach", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({
+          cwd: worktreePath,
+          method: "fast-forward",
+        });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.mergeSha, featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), featureHead);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("merges a worktree branch whose recorded base is a remote-tracking ref", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeRemoteBaseRepo();
+        const worktreePath = yield* addWorktreeThread(repository, mainBranch);
+        // Both sides move, so the merge needs a real merge commit.
+        yield* commitOn(repository, "base.txt", "base\n", "base side");
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.baseBranch, mainBranch);
+        assert.equal(result.headBranch, "feature");
+        assert.equal(result.baseWorktreePath, NodeFS.realpathSync.native(repository));
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
+        assert.equal(yield* git(worktreePath, ["rev-parse", "HEAD"]), featureHead);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+
+        const again = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(again.status, "already_merged");
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("fast-forwards the local base recorded as a remote-tracking ref", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeRemoteBaseRepo();
+        const worktreePath = yield* addWorktreeThread(repository, mainBranch);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({
+          cwd: worktreePath,
+          method: "fast-forward",
+        });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.mergeSha, featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), featureHead);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("reports a conflict against a remote-tracking base and changes nothing", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeRemoteBaseRepo();
+        const worktreePath = yield* addWorktreeThread(repository, mainBranch);
+        yield* commitOn(repository, "shared.txt", "base side\n", "base side");
+        yield* commitOn(worktreePath, "shared.txt", "feature side\n", "feature side");
+        const baseBefore = yield* git(repository, ["rev-parse", mainBranch]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "conflict");
+        assert.deepStrictEqual(result.conflictedFiles, ["shared.txt"]);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), baseBefore);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+        assert.isEmpty(yield* git(worktreePath, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("merges a worktree branch recorded against a local base with an upstream", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeRemoteBaseRepo();
+        // A branch cut from the local base records only its name; the base itself tracks origin.
+        yield* git(repository, ["branch", "--no-track", "feature", `refs/heads/${mainBranch}`]);
+        yield* git(repository, ["config", "branch.feature.t3-merge-base", mainBranch]);
+        const worktreePath = yield* makeTmpDir("git-merge-branch-thread-");
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: worktreePath });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.baseBranch, mainBranch);
+        assert.equal(result.mergeSha, featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), featureHead);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("merges from a branch checked out in the main checkout", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        yield* git(repository, ["switch", "feature"]);
+        yield* commitOn(repository, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(repository, ["rev-parse", "HEAD"]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: repository });
+
+        assert.equal(result.status, "merged");
+        assert.isUndefined(result.baseWorktreePath);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", "HEAD"]), featureHead);
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("merges a moved base from a branch in the main checkout", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        yield* commitOn(repository, "base.txt", "base\n", "base side");
+        yield* git(repository, ["switch", "feature"]);
+        yield* commitOn(repository, "feature.txt", "feature\n", "feature side");
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: repository });
+
+        assert.equal(result.status, "merged");
+        assert.isUndefined(result.baseWorktreePath);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), result.mergeSha);
+        assert.equal(
+          (yield* git(repository, ["show", "--format=%P", "-s", result.mergeSha!])).split(" ")
+            .length,
+          2,
+        );
+        assert.isEmpty(yield* git(repository, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("follows the base into the worktree that holds it", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { driver, repository, mainBranch } = yield* makeBranchRepo();
+        const featurePath = yield* makeTmpDir("git-merge-branch-worktree-");
+        yield* git(repository, ["worktree", "add", featurePath, "feature"]);
+        yield* commitOn(featurePath, "feature.txt", "feature\n", "feature side");
+        const featureHead = yield* git(featurePath, ["rev-parse", "HEAD"]);
+        // Free the base so a different worktree can hold it.
+        yield* git(repository, ["switch", "--detach"]);
+        const baseWorktreePath = yield* makeTmpDir("git-merge-branch-base-worktree-");
+        yield* git(repository, ["worktree", "add", baseWorktreePath, mainBranch]);
+
+        const result = yield* driver.mergeBranchIntoBase({ cwd: featurePath });
+
+        assert.equal(result.status, "merged");
+        assert.equal(result.baseWorktreePath, NodeFS.realpathSync.native(baseWorktreePath));
+        assert.equal(yield* git(baseWorktreePath, ["rev-parse", "HEAD"]), featureHead);
+        assert.equal(yield* git(repository, ["rev-parse", mainBranch]), featureHead);
+        assert.isEmpty(yield* git(baseWorktreePath, ["status", "--porcelain"]));
+      }),
+    ).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("surfaces Git's message when the base ref cannot move", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const { driver, repository } = yield* makeBranchRepo();
         const worktreePath = yield* makeTmpDir("git-merge-branch-worktree-");
-        yield* git(repository, ["worktree", "add", "--detach", worktreePath, "feature"]);
+        yield* git(repository, ["worktree", "add", worktreePath, "feature"]);
+        yield* commitOn(worktreePath, "feature.txt", "feature\n", "feature side");
+        // Free the base so the merge moves its ref with update-ref rather than a checkout.
+        yield* git(repository, ["switch", "--detach"]);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const hookPath = pathService.join(repository, ".git", "hooks", "reference-transaction");
+        yield* fileSystem.writeFileString(hookPath, "#!/bin/sh\nexit 1\n");
+        yield* fileSystem.chmod(hookPath, 0o755);
 
         const error = yield* Effect.flip(driver.mergeBranchIntoBase({ cwd: worktreePath }));
 
-        assert.equal(error.operation, "GitVcsDriver.mergeBranchIntoBase");
+        assert.equal(error.operation, "GitVcsDriver.mergeBranchIntoBase.updateRef");
+        assert.match(error.detail, /update aborted by the reference-transaction hook/);
       }),
     ).pipe(Effect.provide(layerTest)),
   );
