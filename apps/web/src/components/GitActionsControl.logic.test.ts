@@ -113,6 +113,53 @@ describe("when: ref is clean, up to date, and has no open PR", () => {
   });
 });
 
+describe("merge into base branch", () => {
+  const mergeItem = (gitStatus: VcsStatusResult, hasPrimaryRemote = true) =>
+    buildMenuItems(gitStatus, false, hasPrimaryRemote).find((item) => item.id === "merge");
+  const mergeDisabledReason = (gitStatus: VcsStatusResult) => {
+    const item = mergeItem(gitStatus);
+    assert.isDefined(item);
+    return getMenuActionDisabledReason({ item, gitStatus, isBusy: false, hasPrimaryRemote: true });
+  };
+
+  it("is offered for a clean branch with commits the base lacks, with or without a remote", () => {
+    const ahead = status({ aheadOfDefaultCount: 2 });
+    assert.deepInclude(mergeItem(ahead), { disabled: false, dialogAction: "merge" });
+    assert.deepInclude(mergeItem(ahead, false), { disabled: false, dialogAction: "merge" });
+    const withOpenPr = status({
+      aheadOfDefaultCount: 2,
+      pr: {
+        number: 7,
+        title: "Open PR",
+        url: "https://example.com/pr/7",
+        baseRef: "main",
+        headRef: "feature/test",
+        state: "open",
+      },
+    });
+    assert.equal(mergeItem(withOpenPr)?.disabled, false);
+  });
+
+  it("explains why it is unavailable", () => {
+    assert.equal(
+      mergeDisabledReason(status({ refName: "main", isDefaultRef: true, aheadCount: 1 })),
+      "This is the base branch. Merge from a branch cut from it.",
+    );
+    assert.equal(
+      mergeDisabledReason(status({ aheadOfDefaultCount: 1, hasWorkingTreeChanges: true })),
+      "Commit or stash local changes before merging.",
+    );
+    assert.equal(
+      mergeDisabledReason(status({ aheadOfDefaultCount: 0 })),
+      "Nothing to merge: the base branch already contains this branch.",
+    );
+    assert.equal(
+      mergeDisabledReason(status({ refName: null, aheadOfDefaultCount: 1 })),
+      "Detached HEAD: checkout a branch before merging.",
+    );
+  });
+});
+
 describe("when: on default ref without open PR", () => {
   it("resolveQuickAction returns commit and push when local changes exist", () => {
     const quick = resolveQuickAction(

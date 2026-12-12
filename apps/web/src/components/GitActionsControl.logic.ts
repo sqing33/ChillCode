@@ -27,7 +27,7 @@ export {
 } from "@t3tools/client-runtime/state/vcs";
 
 export interface GitActionMenuItem {
-  id: "commit" | "push" | "pr";
+  id: "commit" | "push" | "pr" | "merge";
   label: string;
   disabled: boolean;
   icon: GitActionIconName;
@@ -150,6 +150,10 @@ export function buildMenuItems(
     hasDefaultBranchDelta &&
     !isBehind &&
     (gitStatus.hasUpstream || canPushWithoutUpstream);
+  // The merge lands on the local base branch, so it needs no remote, but uncommitted edits
+  // here would be left behind.
+  const canMerge =
+    !isBusy && hasBranch && !gitStatus.isDefaultRef && !hasChanges && hasDefaultBranchDelta;
 
   const commitItem: GitActionMenuItem = {
     id: "commit",
@@ -160,8 +164,17 @@ export function buildMenuItems(
     dialogAction: "commit",
   };
 
+  const mergeItem: GitActionMenuItem = {
+    id: "merge",
+    label: resolve(msg("Merge into base branch")),
+    disabled: !canMerge,
+    icon: "merge",
+    kind: "open_dialog",
+    dialogAction: "merge",
+  };
+
   if (!hasPrimaryRemote) {
-    return [commitItem];
+    return [commitItem, mergeItem];
   }
 
   const pushItem: GitActionMenuItem = {
@@ -174,7 +187,7 @@ export function buildMenuItems(
   };
 
   if (hasOpenPr) {
-    return [commitItem, pushItem];
+    return [commitItem, pushItem, mergeItem];
   }
 
   return [
@@ -192,6 +205,7 @@ export function buildMenuItems(
       kind: "open_dialog",
       dialogAction: "create_pr",
     },
+    mergeItem,
   ];
 }
 
@@ -240,6 +254,22 @@ export function getMenuActionDisabledReason(
       return resolve(msg("No local commits to push."));
     }
     return resolve(msg("Push is currently unavailable."));
+  }
+
+  if (item.id === "merge") {
+    if (!hasBranch) {
+      return resolve(msg("Detached HEAD: checkout a branch before merging."));
+    }
+    if (gitStatus.isDefaultRef) {
+      return resolve(msg("This is the base branch. Merge from a branch cut from it."));
+    }
+    if (hasChanges) {
+      return resolve(msg("Commit or stash local changes before merging."));
+    }
+    if ((gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) <= 0) {
+      return resolve(msg("Nothing to merge: the base branch already contains this branch."));
+    }
+    return resolve(msg("Merge is currently unavailable."));
   }
 
   if (!hasBranch) {
