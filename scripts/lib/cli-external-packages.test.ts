@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { findEsmImportsOfExternalPackages } from "./cli-executable-imports.ts";
 
 import {
+  findExternalWorkspaceImports,
   isRuntimeExternalCliDependency,
   findInlinedExternalPackages,
   selectCliRuntimeExternalDependencies,
@@ -212,6 +213,36 @@ var x = 1;
 
     assert.strictEqual(result.regionCount, 3);
     assert.deepStrictEqual(result.inlined, ["node-addon-api"]);
+  });
+});
+
+describe("findExternalWorkspaceImports", () => {
+  it("reports workspace packages a bundle left external, one entry per package", () => {
+    const source = [
+      'import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";',
+      'import type { ThreadId } from "@t3tools/contracts";',
+      'export { load } from "@t3tools/shared/model";',
+      'import "@t3tools/secret-provider-definitions";',
+      'const lazy = () => import("@t3tools/secret-provider-core/server/driver");',
+    ].join("\n");
+
+    assert.deepStrictEqual(findExternalWorkspaceImports(source), [
+      "@t3tools/contracts",
+      "@t3tools/secret-provider-core",
+      "@t3tools/secret-provider-definitions",
+      "@t3tools/shared",
+    ]);
+  });
+
+  it("ignores inlined modules, runtime externals and relative chunks", () => {
+    const source = [
+      'import * as NodeFS from "node:fs";',
+      'import * as Effect from "effect/Effect";',
+      'import { x } from "./rolldown-runtime-CMoAvOD_.mjs";',
+      'const pty = () => import("node-pty");',
+    ].join("\n");
+
+    assert.deepStrictEqual(findExternalWorkspaceImports(source), []);
   });
 });
 

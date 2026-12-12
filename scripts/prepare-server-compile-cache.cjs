@@ -15,6 +15,15 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
     console.log("[server-compile-cache] Skipping untrusted bundle");
     return;
   }
+  // One cache file ships per server chunk, and NSIS install time tracks file count:
+  // on a fragmented bundle they alone push the payload past WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT.
+  // Local builds that only need startup to be correct can drop them and keep the limit intact.
+  if (process.env.T3CODE_DESKTOP_SKIP_COMPILE_CACHE === "true") {
+    console.log(
+      "[server-compile-cache] Skipping prepared cache (T3CODE_DESKTOP_SKIP_COMPILE_CACHE)",
+    );
+    return;
+  }
   const targetArch = ["ia32", "x64", "armv7l", "arm64", "universal"][arch];
   const runsWithRosetta =
     electronPlatformName === "darwin" &&

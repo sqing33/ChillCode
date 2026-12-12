@@ -37,6 +37,7 @@ import {
 } from "./lib/brand-assets.ts";
 import { getDefaultBuildArch } from "./lib/build-target-arch.ts";
 import {
+  findExternalWorkspaceImports,
   findInlinedExternalPackages,
   selectCliRuntimeExternalDependencies,
 } from "./lib/cli-external-packages.ts";
@@ -618,6 +619,15 @@ export class ExternalizedBundleError extends Schema.TaggedError<ExternalizedBund
 ) {
   override get message(): string {
     return `The server bundle did not inline "${this.sentinel}" (${this.inlinedPackageCount} packages inlined). The bundle is meant to be self-contained apart from the runtime externals; if its dependencies are external again they will be absent from the sidecar, and the backend will fail with ERR_MODULE_NOT_FOUND. Check the deps.alwaysBundle wiring in apps/server/vite.config.ts.`;
+  }
+}
+
+export class ExternalWorkspaceImportError extends Schema.TaggedError<ExternalWorkspaceImportError>()(
+  "ExternalWorkspaceImportError",
+  { packages: Schema.Array(Schema.String) },
+) {
+  override get message(): string {
+    return `The server bundle imports workspace packages instead of inlining them: ${this.packages.join(", ")}. The packaged sidecar installs only apps/server's file-backed externals, and a workspace package is private and links through "workspace:", so server.asar can never contain it; the installed app then fails with "Cannot find package" at startup. Rolldown externalizes a bare specifier it cannot resolve, which usually means pnpm's workspace links are stale: run "pnpm install" in the repo root and rebuild (see packages/provider-pi/package.json).`;
   }
 }
 
@@ -2982,7 +2992,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     if (buildConfig.publish) {
       buildConfig.appImage = {
         artifactName:
-          updateChannel === "nightly" ? "Chill-Code-Nightly-${arch}.${ext}" : "Chill-Code-${arch}.${ext}",
+          updateChannel === "nightly"
+            ? "Chill-Code-Nightly-${arch}.${ext}"
+            : "Chill-Code-${arch}.${ext}",
       };
     }
     buildConfig.deb = {
@@ -3783,12 +3795,20 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     let totalRegions = 0;
     const inlined = new Set<string>();
     const inlinedPackages = new Set<string>();
+    const externalWorkspaceImports = new Set<string>();
     for (const chunkName of chunkNames) {
       const source = yield* fs.readFileString(path.join(distDirs.serverDist, chunkName));
       const scan = findInlinedExternalPackages(source);
       totalRegions += scan.regionCount;
       for (const name of scan.inlined) inlined.add(name);
       for (const name of scan.inlinedPackages) inlinedPackages.add(name);
+      for (const name of findExternalWorkspaceImports(source)) externalWorkspaceImports.add(name);
+    }
+    // The sidecar cannot stage workspace packages, so one external import breaks the installed app.
+    if (externalWorkspaceImports.size > 0) {
+      return yield* new ExternalWorkspaceImportError({
+        packages: [...externalWorkspaceImports].sort(),
+      });
     }
     if (inlined.size > 0) {
       return yield* new InlinedExternalPackageError({

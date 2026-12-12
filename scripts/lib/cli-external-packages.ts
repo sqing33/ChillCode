@@ -59,6 +59,25 @@ export function selectCliRuntimeExternalDependencies(
   );
 }
 
+/**
+ * The desktop sidecar installs only apps/server's file-backed externals. Workspace packages are
+ * private and link through `workspace:`, so pnpm cannot install one into server.asar: a bundle that
+ * leaves one external ships an app that dies with ERR_MODULE_NOT_FOUND on a machine without this
+ * repo's node_modules.
+ */
+export function findExternalWorkspaceImports(source: string): ReadonlyArray<string> {
+  const packages = new Set<string>();
+  // Static imports, re-exports, side-effect imports and dynamic imports all keep the specifier verbatim.
+  const specifiers =
+    /(?:\bfrom\b\s*|(?<![\w$.])\bimport\s*\(\s*|\bimport\s+)(["'])(@t3tools\/[^"'\s]+)\1/g;
+  for (const match of source.matchAll(specifiers)) {
+    const [scope, name] = (match[2] ?? "").split("/");
+    if (scope === undefined || name === undefined || name === "") continue;
+    packages.add(`${scope}/${name}`);
+  }
+  return [...packages].sort();
+}
+
 /** regionCount distinguishes a clean bundle from a changed marker format the scan cannot see. */
 export function findInlinedExternalPackages(source: string): {
   readonly regionCount: number;

@@ -12,6 +12,7 @@ import { WeightedShardSequencer } from "./src/testUtils/weightedShardSequencer.t
 
 // NSIS install time tracks file count, not bytes.
 import {
+  findExternalWorkspaceImports,
   isExternalCliDependency,
   shouldBundleCliDependency,
 } from "../../scripts/lib/cli-external-packages.ts";
@@ -107,6 +108,24 @@ export default mergeConfig(
               code: JSON.stringify({ ...packageJson, version: buildVersion }),
               moduleType: "json",
             };
+          },
+        },
+        {
+          // Workspace packages are private and link through `workspace:`, so the packaged sidecar can
+          // never install one. An external import that survives bundling ships an app that dies with
+          // ERR_MODULE_NOT_FOUND on any machine without this repo's node_modules.
+          name: "t3code:no-external-workspace-imports",
+          generateBundle(_options, bundle) {
+            const external = new Set<string>();
+            for (const output of Object.values(bundle)) {
+              if (output.type !== "chunk") continue;
+              for (const name of findExternalWorkspaceImports(output.code)) external.add(name);
+            }
+            if (external.size > 0) {
+              throw new Error(
+                `The server bundle imports workspace packages externally: ${[...external].sort().join(", ")}. Rolldown externalizes a bare specifier it cannot resolve, which normally means pnpm's workspace links are stale: run "pnpm install" in the repo root and rebuild.`,
+              );
+            }
           },
         },
       ],
