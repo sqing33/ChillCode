@@ -67,10 +67,41 @@ const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## Chill Code interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until Chill Code supplies a different interaction-mode instruction.`;
 
+/** Per-thread opt-in, independent of Chill Code tool injection, so it names both tool paths. */
+export const DELEGATE_MODE_INSTRUCTIONS = `## Delegate mode
+
+The user turned on delegate mode for this thread. Do the user's work through subagents: your native subagent tool, or \`delegate_task\` when available. In this session only split each request into tasks, dispatch them, review what comes back (spot-check key claims against the code), and report. Run a check yourself only to verify a result. This applies only to this thread's top-level agent; subagents you start do their task themselves.`;
+
+/** Sent once after delegate mode is turned off, for providers that cannot withdraw earlier text. */
+export const DELEGATE_MODE_OFF_INSTRUCTIONS = `## Delegate mode
+
+Delegate mode is now off for this thread. Ignore the earlier delegate mode instructions and do the work yourself again.`;
+
+/**
+ * For providers whose instructions ride on the prompt: prefix it with the delegate mode text when
+ * the mode changed since the last delivery. Callers store the returned `delivered` after the turn.
+ */
+export function delegateModePrompt(input: {
+  readonly prompt: string;
+  readonly enabled: boolean;
+  readonly delivered: boolean;
+}): { readonly prompt: string; readonly delivered: boolean } {
+  // Native slash commands must remain at the start of the prompt.
+  if (input.enabled === input.delivered || input.prompt.trimStart().startsWith("/")) {
+    return { prompt: input.prompt, delivered: input.delivered };
+  }
+  const text = input.enabled ? DELEGATE_MODE_INSTRUCTIONS : DELEGATE_MODE_OFF_INSTRUCTIONS;
+  return {
+    prompt: `<delegate_mode_instructions>\n${text}\n</delegate_mode_instructions>\n\n${input.prompt}`,
+    delivered: input.enabled,
+  };
+}
+
 export interface T3AcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
+  readonly delegateMode?: boolean;
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
@@ -78,15 +109,27 @@ export function t3AcpPromptWithInstructions(input: {
   readonly prompt: string;
   readonly state: T3AcpInstructionState;
   readonly previousState?: T3AcpInstructionState;
+  /** A bare thread gets only the delegate mode text, never the rest of the Chill Code block. */
+  readonly bare?: boolean;
 }): string {
   // Native slash commands must remain at the start of the prompt.
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
+  const delegate = input.state.delegateMode === true;
+  const delegateChanged = (input.previousState?.delegateMode === true) !== delegate;
   if (
-    input.previousState?.interactionMode === input.state.interactionMode &&
+    input.previousState !== undefined &&
+    input.previousState.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
-    input.previousState.hasDeviceTools === input.state.hasDeviceTools
+    input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
+    !delegateChanged
   ) {
     return input.prompt;
+  }
+  if (input.bare === true) {
+    // Nothing was ever delivered to an untouched bare thread, so only a change needs words.
+    if (!delegate && (input.previousState === undefined || !delegateChanged)) return input.prompt;
+    const text = delegate ? DELEGATE_MODE_INSTRUCTIONS : DELEGATE_MODE_OFF_INSTRUCTIONS;
+    return `<t3_code_instructions>\n${text}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
   }
   const instructions = [
     input.state.interactionMode === "plan"
@@ -100,6 +143,11 @@ export function t3AcpPromptWithInstructions(input: {
           T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS,
         ]
       : []),
+    ...(delegate
+      ? [DELEGATE_MODE_INSTRUCTIONS]
+      : input.previousState?.delegateMode === true
+        ? [DELEGATE_MODE_OFF_INSTRUCTIONS]
+        : []),
   ];
   return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }

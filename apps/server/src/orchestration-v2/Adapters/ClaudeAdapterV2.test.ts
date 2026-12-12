@@ -468,6 +468,37 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.include(normalText, "<runtime_info>");
   });
 
+  it("adds the delegate mode text only when asked, bare or not, and restarts the query when toggled", () => {
+    const append = (extra: { delegateMode?: boolean; t3Instructions?: boolean }) =>
+      (
+        ClaudeAdapterV2.makeClaudeQueryOptions({
+          modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+          nativeThreadId: "delegate-thread",
+          resume: false,
+          cwd: "/workspace",
+          settings: DEFAULT_CLAUDE_SETTINGS,
+          ...extra,
+        }).systemPrompt as { append?: string }
+      ).append ?? "";
+    assert.notInclude(append({}), "## Delegate mode");
+    const on = append({ delegateMode: true });
+    assert.include(on, "## Delegate mode");
+    assert.include(on, "<runtime_info>");
+    const bare = append({ delegateMode: true, t3Instructions: false });
+    assert.include(bare, "## Delegate mode");
+    assert.notInclude(bare, "<runtime_info>");
+
+    const key = (delegateMode?: boolean) =>
+      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(
+        {} as Parameters<typeof ClaudeAdapterV2.claudeEffectiveQueryPolicyKey>[0],
+        {},
+        undefined,
+        delegateMode,
+      );
+    assert.equal(key(false), key());
+    assert.notEqual(key(true), key());
+  });
+
   it("passes the thread's other folders and every --add-dir and --plugin-dir launch directory to Claude", () => {
     const options = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,

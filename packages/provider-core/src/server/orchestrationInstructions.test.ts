@@ -1,9 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  DELEGATE_MODE_INSTRUCTIONS,
+  DELEGATE_MODE_OFF_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  delegateModePrompt,
   t3AcpPromptWithInstructions,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
@@ -95,6 +98,72 @@ describe("T3 device instructions", () => {
       t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
       "Again.",
     );
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## Chill Code devices");
+    assert.notInclude(
+      t3AcpPromptWithInstructions({ prompt: "Hi.", state }),
+      "## Chill Code devices",
+    );
+  });
+});
+
+describe("Delegate mode instructions", () => {
+  it("name both subagent paths, stay terse and apply only to the top-level agent", () => {
+    assert.isBelow(new TextEncoder().encode(DELEGATE_MODE_INSTRUCTIONS).length, 700);
+    assert.include(DELEGATE_MODE_INSTRUCTIONS, "native subagent tool");
+    assert.include(DELEGATE_MODE_INSTRUCTIONS, "`delegate_task` when available");
+    assert.include(DELEGATE_MODE_INSTRUCTIONS, "only to this thread's top-level agent");
+  });
+
+  it("deliver prompt-prefix text once, again after re-enable, and say when it is off", () => {
+    const send = (enabled: boolean, delivered: boolean) =>
+      delegateModePrompt({ prompt: "fix it", enabled, delivered });
+    const first = send(true, false);
+    assert.include(first.prompt, DELEGATE_MODE_INSTRUCTIONS);
+    assert.isTrue(first.delivered);
+    assert.deepEqual(send(true, true), { prompt: "fix it", delivered: true });
+    const off = send(false, true);
+    assert.include(off.prompt, DELEGATE_MODE_OFF_INSTRUCTIONS);
+    assert.isFalse(off.delivered);
+    assert.deepEqual(send(false, false), { prompt: "fix it", delivered: false });
+    assert.include(send(true, false).prompt, DELEGATE_MODE_INSTRUCTIONS);
+  });
+
+  it("keep a native slash command first and leave delivery for the next prompt", () => {
+    assert.deepEqual(delegateModePrompt({ prompt: "/compact", enabled: true, delivered: false }), {
+      prompt: "/compact",
+      delivered: false,
+    });
+  });
+
+  it("reach ACP agents with and without Chill Code tools, and again when toggled", () => {
+    const state = { interactionMode: "default" as const, hasT3Mcp: false, hasDeviceTools: false };
+    const on = { ...state, delegateMode: true };
+    const first = t3AcpPromptWithInstructions({ prompt: "go", state: on });
+    assert.include(first, DELEGATE_MODE_INSTRUCTIONS);
+    assert.notInclude(first, "Chill Code orchestration");
+    assert.equal(t3AcpPromptWithInstructions({ prompt: "go", state: on, previousState: on }), "go");
+    const off = t3AcpPromptWithInstructions({ prompt: "go", state, previousState: on });
+    assert.include(off, DELEGATE_MODE_OFF_INSTRUCTIONS);
+    assert.notInclude(off, DELEGATE_MODE_INSTRUCTIONS);
+    assert.include(
+      t3AcpPromptWithInstructions({ prompt: "go", state: on, previousState: state }),
+      DELEGATE_MODE_INSTRUCTIONS,
+    );
+  });
+
+  it("reach a bare ACP thread with only the delegate text", () => {
+    const state = { interactionMode: "default" as const, hasT3Mcp: false, hasDeviceTools: false };
+    assert.equal(t3AcpPromptWithInstructions({ prompt: "go", state, bare: true }), "go");
+    const on = { ...state, delegateMode: true };
+    const sent = t3AcpPromptWithInstructions({ prompt: "go", state: on, bare: true });
+    assert.include(sent, DELEGATE_MODE_INSTRUCTIONS);
+    assert.notInclude(sent, "Default");
+    assert.equal(
+      t3AcpPromptWithInstructions({ prompt: "go", state: on, previousState: on, bare: true }),
+      "go",
+    );
+    assert.include(
+      t3AcpPromptWithInstructions({ prompt: "go", state, previousState: on, bare: true }),
+      DELEGATE_MODE_OFF_INSTRUCTIONS,
+    );
   });
 });

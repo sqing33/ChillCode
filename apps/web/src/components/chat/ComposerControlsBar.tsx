@@ -3,7 +3,7 @@ import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
-import { CircleAlertIcon, FileTextIcon } from "lucide-react";
+import { CircleAlertIcon, FileTextIcon, NetworkIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import {
@@ -34,7 +34,13 @@ import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { draftDelegateMode, useDraftDelegateMode } from "../../state/draftDelegateMode";
 import { draftT3Instructions, useDraftT3Instructions } from "../../state/draftT3Instructions";
+
+// Pressed state of the per-thread toggle chips: the shared pressed fill is nearly invisible in dark themes.
+const TOGGLE_CHIP_CLASS =
+  "group/chip shrink-0 aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/15 aria-pressed:hover:text-primary";
+const TOGGLE_CHIP_ICON_CLASS = "text-muted-foreground group-aria-pressed/chip:text-primary";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
@@ -159,6 +165,9 @@ export function ComposerControlsBar(props: {
   const setT3Instructions = useOrchestrationCommand(threadEnvironment.setT3Instructions, {
     reportFailure: false,
   });
+  const setDelegateMode = useOrchestrationCommand(threadEnvironment.setDelegateMode, {
+    reportFailure: false,
+  });
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
@@ -174,24 +183,6 @@ export function ComposerControlsBar(props: {
     onPromptEdit,
   });
   const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
-  const restingBlockDefs = showModeBlock
-    ? [
-        {
-          id: "mode",
-          content: (
-            <ComposerFooterModeControls
-              runtimeMode={compatibleRuntimeMode}
-              runtimeModeOptions={compatibleRuntimeModeOptions}
-              size={controlSize}
-              hidden={composerControlsHidden || restingHiddenBlockCount > 0}
-              accessDisplay={accessDisplay}
-              emphasized={!accessMatchesDefault}
-              onRuntimeModeChange={handleRuntimeModeChange}
-            />
-          ),
-        },
-      ]
-    : [];
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -306,6 +297,81 @@ export function ComposerControlsBar(props: {
         <TooltipPopup side="top">{t3PromptsStateLabel}</TooltipPopup>
       </Tooltip>
     ) : null;
+  const draftDelegateModeEnabled = useDraftDelegateMode(draftId);
+  const delegateModeEnabled =
+    routeKind === "draft" ? draftDelegateModeEnabled : activeThread?.delegateModeEnabled === true;
+  const delegateModeStateLabel = delegateModeEnabled
+    ? gt(
+        "Delegate mode on: this thread splits tasks, hands them to subagents and reviews the results",
+        {
+          $context:
+            "Composer chip tooltip and accessible label while delegate mode is on for the thread",
+        },
+      )
+    : gt("Delegate mode off: this thread does the work itself", {
+        $context:
+          "Composer chip tooltip and accessible label while delegate mode is off for the thread",
+      });
+  const delegateModeToggle =
+    routeKind === "draft" || activeThread ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <ComposerControl
+              size={controlSize}
+              aria-pressed={delegateModeEnabled}
+              aria-label={delegateModeStateLabel}
+              className={TOGGLE_CHIP_CLASS}
+              onClick={() => {
+                if (routeKind === "draft" || activeThread === undefined) {
+                  if (draftId !== null) draftDelegateMode.set(draftId, !delegateModeEnabled);
+                  return;
+                }
+                void setDelegateMode({
+                  environmentId,
+                  input: { threadId: activeThread.id, enabled: !delegateModeEnabled },
+                });
+              }}
+            />
+          }
+        >
+          <ComposerControlIcon
+            icon={NetworkIcon}
+            size={controlSize}
+            className={TOGGLE_CHIP_ICON_CLASS}
+          />
+          <span data-composer-control-label>
+            {gt("Delegate mode", {
+              $context: "Composer chip that toggles delegate mode for this thread",
+            })}
+          </span>
+        </TooltipTrigger>
+        <TooltipPopup side="top">{delegateModeStateLabel}</TooltipPopup>
+      </Tooltip>
+    ) : null;
+  // The toggle chips are blocks too, so a narrow composer collapses them to icons like the mode chip.
+  const restingBlockDefs = [
+    ...(t3PromptsToggle ? [{ id: "t3-prompts", content: t3PromptsToggle }] : []),
+    ...(delegateModeToggle ? [{ id: "delegate-mode", content: delegateModeToggle }] : []),
+    ...(showModeBlock
+      ? [
+          {
+            id: "mode",
+            content: (
+              <ComposerFooterModeControls
+                runtimeMode={compatibleRuntimeMode}
+                runtimeModeOptions={compatibleRuntimeModeOptions}
+                size={controlSize}
+                hidden={composerControlsHidden || restingHiddenBlockCount > 0}
+                accessDisplay={accessDisplay}
+                emphasized={!accessMatchesDefault}
+                onRuntimeModeChange={handleRuntimeModeChange}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
   return showProviderUnavailable ? (
     <ComposerControl
       type="button"
@@ -324,7 +390,6 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
-      {t3PromptsToggle}
 
       <>
         {restingBlockDefs.map((def, index) => {

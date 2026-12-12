@@ -1,6 +1,7 @@
 // DSH orchestration adapter. It drives the `dsh-mobile-plugin` headless host,
 // which composes the same dsh-base + dsh-web-app bundles DeepSeek Harness runs,
 // so a session here is the session the desktop app shows.
+import { delegateModePrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -371,6 +372,7 @@ export const makeDshAdapterV2 = Effect.fn("makeDshAdapterV2")(function* (
       const threads = new Map<ThreadId, OrchestrationV2ProviderThread>();
       const seenRequestIds = new Set<string>();
       let active: ActiveTurn | undefined;
+      let delegateModeDelivered = false;
       let streamedSessionId: string | undefined;
 
       const streamingItems = makeStreamingTurnItems();
@@ -934,12 +936,20 @@ export const makeDshAdapterV2 = Effect.fn("makeDshAdapterV2")(function* (
           return yield* protocolError("This DSH thread has no native session");
         }
         yield* ensureStream(nativeSessionId);
-        const text = yield* providerMessageTextWithAttachmentPaths({
+        const messageText = yield* providerMessageTextWithAttachmentPaths({
           text: args.message.text,
           attachments: args.message.attachments,
           resolveAttachmentPath: providerHost.resolveAttachmentPath,
           resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
         });
+        // This provider has no instruction hook, so the mode rides on the prompt when it changes.
+        const delegated = delegateModePrompt({
+          prompt: messageText,
+          enabled: args.runtimePolicy.delegateMode === true,
+          delivered: delegateModeDelivered,
+        });
+        delegateModeDelivered = delegated.delivered;
+        const text = delegated.prompt;
         const at = yield* DateTime.now;
         const providerTurn: OrchestrationV2ProviderTurn = {
           id: idAllocator.derive.providerTurn({

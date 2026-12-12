@@ -175,6 +175,7 @@ interface StartThreadBootstrap {
     readonly runtimeMode: RuntimeMode;
     readonly interactionMode: ProviderInteractionMode;
     readonly t3InstructionsEnabled?: boolean;
+    readonly delegateModeEnabled?: boolean;
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly createdAt: string;
@@ -641,6 +642,20 @@ export const setThreadT3Instructions = Effect.fn("EnvironmentCommands.setThreadT
   },
 );
 
+export interface SetThreadDelegateModeInput extends ThreadCommandInput {
+  readonly enabled: boolean;
+}
+export const setThreadDelegateMode = Effect.fn("EnvironmentCommands.setThreadDelegateMode")(
+  function* (input: SetThreadDelegateModeInput) {
+    return yield* dispatch({
+      type: "thread.delegate-mode.set",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      enabled: input.enabled,
+    });
+  },
+);
+
 export const reorderPinnedThread = Effect.fn("EnvironmentCommands.reorderPinnedThread")(function* (
   input: ReorderPinnedThreadInput,
 ) {
@@ -852,6 +867,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
       ...(bootstrap?.t3InstructionsEnabled === false ? { t3InstructionsEnabled: false } : {}),
+      ...(bootstrap?.delegateModeEnabled === true ? { delegateModeEnabled: true } : {}),
       workspaceStrategy,
       initialMessage: {
         messageId: input.message.messageId,

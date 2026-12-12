@@ -1,6 +1,7 @@
 // Kimi Code orchestration adapter. It drives Kimi's own server: sessions and
 // prompts over REST, and the whole transcript over the subscribe_v2 WebSocket,
 // so tool calls, reasoning, approvals and usage arrive as Kimi records them.
+import { delegateModePrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -444,6 +445,7 @@ export const makeKimiAdapterV2 = Effect.fn("makeKimiAdapterV2")(function* (
       const framesBeforeTurn: Array<KimiSocketFrame> = [];
       const threads = new Map<ThreadId, OrchestrationV2ProviderThread>();
       let active: ActiveTurn | undefined;
+      let delegateModeDelivered = false;
       let closed = false;
 
       const streamingItems = makeStreamingTurnItems();
@@ -958,12 +960,20 @@ export const makeKimiAdapterV2 = Effect.fn("makeKimiAdapterV2")(function* (
           return yield* protocolError("This Kimi Code thread has no native session");
         }
         yield* ensureSubscription(nativeSessionId);
-        const text = yield* providerMessageTextWithAttachmentPaths({
+        const messageText = yield* providerMessageTextWithAttachmentPaths({
           text: args.message.text,
           attachments: args.message.attachments,
           resolveAttachmentPath: providerHost.resolveAttachmentPath,
           resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
         });
+        // This provider has no instruction hook, so the mode rides on the prompt when it changes.
+        const delegated = delegateModePrompt({
+          prompt: messageText,
+          enabled: args.runtimePolicy.delegateMode === true,
+          delivered: delegateModeDelivered,
+        });
+        delegateModeDelivered = delegated.delivered;
+        const text = delegated.prompt;
 
         // The turn is registered before the prompt goes out: Kimi's transcript
         // emits the prompt's own rows as soon as it is accepted, and a turn that

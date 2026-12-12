@@ -115,6 +115,7 @@ export interface ThreadLaunchInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly t3InstructionsEnabled?: boolean;
+  readonly delegateModeEnabled?: boolean;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   readonly importedNativeThread?: {
@@ -1581,6 +1582,7 @@ const make = Effect.gen(function* () {
                 runtimeMode: input.runtimeMode,
                 interactionMode: input.interactionMode,
                 ...(input.t3InstructionsEnabled === false ? { t3InstructionsEnabled: false } : {}),
+                ...(input.delegateModeEnabled === true ? { delegateModeEnabled: true } : {}),
                 branch: initialBranch,
                 worktreePath: initialWorktreePath,
                 ...(input.importedNativeThread === undefined

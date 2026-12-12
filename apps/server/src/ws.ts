@@ -2297,6 +2297,9 @@ export const layerWsRpc = (
                           ...(input.t3InstructionsEnabled === false
                             ? { t3InstructionsEnabled: false }
                             : {}),
+                          ...(input.delegateModeEnabled === true
+                            ? { delegateModeEnabled: true }
+                            : {}),
                           workspaceStrategy: input.workspaceStrategy,
                           ...(input.initialMessage === undefined
                             ? {}
@@ -3364,18 +3367,20 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.vcsMergeBranch]: (input) =>
           // A conflict changes nothing, so its status refresh is not worth a read.
-          gitWorkflow.mergeBranchIntoBase(input).pipe(
-            Effect.tap((result) =>
-              result.status === "conflict"
-                ? Effect.void
-                : Effect.all([
-                    refreshGitStatus(input.cwd),
-                    ...(result.baseWorktreePath === undefined
-                      ? []
-                      : [refreshGitStatus(result.baseWorktreePath)]),
-                  ]).pipe(Effect.ignore({ log: true })),
+          gitWorkflow
+            .mergeBranchIntoBase(input)
+            .pipe(
+              Effect.tap((result) =>
+                result.status === "conflict"
+                  ? Effect.void
+                  : Effect.all([
+                      refreshGitStatus(input.cwd),
+                      ...(result.baseWorktreePath === undefined
+                        ? []
+                        : [refreshGitStatus(result.baseWorktreePath)]),
+                    ]).pipe(Effect.ignore({ log: true })),
+              ),
             ),
-          ),
         [WS_METHODS.gitRunStackedAction]: (input) =>
           Stream.callback<GitActionProgressEvent, GitManagerServiceError>((queue) =>
             gitWorkflow

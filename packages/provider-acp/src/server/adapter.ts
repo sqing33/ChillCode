@@ -9988,6 +9988,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             interactionMode: turnInput.runtimePolicy.interactionMode,
             hasT3Mcp: mcpSession !== undefined,
             hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
+            delegateMode: turnInput.runtimePolicy.delegateMode === true,
           } satisfies T3AcpInstructionState;
           const userText =
             flavor.rewriteUserText === undefined
@@ -10021,15 +10022,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             deliveredContext,
             isNativeSlashCommand,
           );
-          const text = bare
-            ? messageText
-            : t3AcpPromptWithInstructions({
-                prompt: messageText,
-                state: instructionState,
-                ...(previousInstructionState === undefined || compactionMarker !== undefined
-                  ? {}
-                  : { previousState: previousInstructionState }),
-              });
+          const text = t3AcpPromptWithInstructions({
+            prompt: messageText,
+            state: instructionState,
+            bare,
+            ...(previousInstructionState === undefined || compactionMarker !== undefined
+              ? {}
+              : { previousState: previousInstructionState }),
+          });
           const sessionSetup = yield* Ref.get(activeSessionSetup);
           const runtimeInstructions = bare
             ? ""

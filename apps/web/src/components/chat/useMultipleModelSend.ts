@@ -8,6 +8,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { draftDelegateMode } from "../../state/draftDelegateMode";
 import { draftT3Instructions } from "../../state/draftT3Instructions";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -81,6 +82,8 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     resetLocalDispatch,
     setThreadError,
   } = input;
+  const draftKey =
+    draftId ?? (typeof composerDraftTarget === "string" ? composerDraftTarget : null);
   const navigate = useNavigate();
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
@@ -195,6 +198,9 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       runtimeMode,
                       interactionMode: DEFAULT_INTERACTION_MODE,
                       ...(draftT3Instructions.get() ? {} : { t3InstructionsEnabled: false }),
+                      ...(draftKey !== null && draftDelegateMode.get(draftKey)
+                        ? { delegateModeEnabled: true }
+                        : {}),
                       branch,
                       worktreePath: null,
                       createdAt: createdAt,
@@ -226,6 +232,10 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       resetLocalDispatch();
       releasedComposer = true;
       await starts;
+      // A fully started fanout spends the draft; a partial failure keeps its choice for the retry.
+      if (failedSelections.length === 0 && draftKey !== null) {
+        draftDelegateMode.clear(draftKey);
+      }
       if (startedCount > 0) {
         toastManager.add(
           stackedThreadToast({

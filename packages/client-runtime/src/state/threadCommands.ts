@@ -54,6 +54,7 @@ import {
   reorderActiveThread,
   setThreadAutoSettle,
   setThreadT3Instructions,
+  setThreadDelegateMode,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -328,6 +329,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setT3Instructions: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-t3-instructions",
       execute: setThreadT3Instructions,
+      scheduler,
+      concurrency,
+    }),
+    setDelegateMode: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-delegate-mode",
+      execute: setThreadDelegateMode,
       scheduler,
       concurrency,
     }),
@@ -652,6 +659,10 @@ export function createThreadEnvironmentAtoms<R, E>(
     setT3Instructions: optimistic.wrap(commands.setT3Instructions, (thread, input) => ({
       ...thread,
       t3InstructionsEnabled: input.enabled,
+    })),
+    setDelegateMode: optimistic.wrap(commands.setDelegateMode, (thread, input) => ({
+      ...thread,
+      delegateModeEnabled: input.enabled,
     })),
     pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
       ...thread,

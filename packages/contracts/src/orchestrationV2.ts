@@ -559,6 +559,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** False when the user asked for no T3 prompt or MCP injection on this thread. */
   t3InstructionsEnabled: Schema.optional(Schema.Boolean),
+  /** True when the user turned on delegate mode; absent reads as off. Never inherited by child threads. */
+  delegateModeEnabled: Schema.optional(Schema.Boolean),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Absent on threads written before tags existed; read as empty. */
@@ -2224,6 +2226,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.pinned",
       "thread.auto-settle-set",
       "thread.t3-instructions-set",
+      "thread.delegate-mode-set",
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
@@ -2498,6 +2501,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** False when the user asked for no T3 prompt or MCP injection on this thread. */
   t3InstructionsEnabled: Schema.optional(Schema.Boolean),
+  /** True when the user turned on delegate mode; absent reads as off. Never inherited by child threads. */
+  delegateModeEnabled: Schema.optional(Schema.Boolean),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Absent on threads written before tags existed; read as empty. */
@@ -2672,6 +2677,8 @@ export const OrchestrationV2AppThreadJson = OrchestrationV2AppThread.mapFields((
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   t3InstructionsEnabled: Schema.optional(Schema.Boolean),
+  /** True when the user turned on delegate mode; absent reads as off. Never inherited by child threads. */
+  delegateModeEnabled: Schema.optional(Schema.Boolean),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtcFromString).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -3136,6 +3143,8 @@ export const OrchestrationV2ThreadShellJson = OrchestrationV2ThreadShell.mapFiel
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   t3InstructionsEnabled: Schema.optional(Schema.Boolean),
+  /** True when the user turned on delegate mode; absent reads as off. Never inherited by child threads. */
+  delegateModeEnabled: Schema.optional(Schema.Boolean),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   titleRegeneration: Schema.optional(
     Schema.NullOr(
@@ -3190,6 +3199,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.pinned",
       "thread.auto-settle-set",
       "thread.t3-instructions-set",
+      "thread.delegate-mode-set",
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
@@ -3355,6 +3365,8 @@ export const OrchestrationV2Command = Schema.Union([
     interactionMode: ProviderInteractionMode,
     /** Set by a client that started the thread with T3 prompt injection turned off. */
     t3InstructionsEnabled: Schema.optional(Schema.Boolean),
+    /** True when the user turned on delegate mode; absent reads as off. Never inherited by child threads. */
+    delegateModeEnabled: Schema.optional(Schema.Boolean),
     branch: Schema.NullOr(GitRefName),
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     /** Only the server sets this; a client's thread.create never carries one. */
@@ -3464,6 +3476,12 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("thread.t3-instructions.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    enabled: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.delegate-mode.set"),
     commandId: CommandId,
     threadId: ThreadId,
     enabled: Schema.Boolean,
@@ -4218,6 +4236,8 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   interactionMode: ProviderInteractionMode,
   /** A new thread whose first turn gets no T3 prompt or tool injection. */
   t3InstructionsEnabled: Schema.optional(Schema.Boolean),
+  /** True when the user turned on delegate mode; absent reads as off. Never inherited by child threads. */
+  delegateModeEnabled: Schema.optional(Schema.Boolean),
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   initialMessage: Schema.optional(
     Schema.Struct({

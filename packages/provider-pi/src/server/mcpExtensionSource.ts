@@ -1,5 +1,8 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
-import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  DELEGATE_MODE_INSTRUCTIONS,
+  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
@@ -10,6 +13,7 @@ export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
 export const T3_PI_CHANNEL_PROVIDERS_ENV = "T3_PI_CHANNEL_PROVIDERS";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
+export const PI_DELEGATE_MODE_COMMAND = "chill-delegate-mode";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
 export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
@@ -28,6 +32,8 @@ const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+const DELEGATE_MODE_COMMAND = ${JSON.stringify(PI_DELEGATE_MODE_COMMAND)};
+const DELEGATE_MODE_INSTRUCTIONS = ${JSON.stringify(DELEGATE_MODE_INSTRUCTIONS)};
 const CHANNEL_PROVIDERS_ENV = ${JSON.stringify(T3_PI_CHANNEL_PROVIDERS_ENV)};
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
@@ -371,6 +377,15 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     },
   });
 
+  // Like the service tier, T3 sets this through a command before each turn.
+  let delegateMode = false;
+  pi.registerCommand(DELEGATE_MODE_COMMAND, {
+    description: "Turn Chill Code delegate mode on or off for this session",
+    handler: async (args) => {
+      delegateMode = args.trim() === "on";
+    },
+  });
+
   pi.on("before_provider_request", (event, ctx) => {
     const payload = event.payload;
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return;
@@ -446,6 +461,16 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   const endpoint = env(URL_ENV);
   const token = env(TOKEN_ENV);
   if (endpoint === undefined || token === undefined) {
+    // Delegate mode is independent of tool injection, so a bare thread still gets its text.
+    pi.on("before_agent_start", (event) => {
+      if (!delegateMode) return undefined;
+      const sections = event.systemPromptOptions?.sections;
+      if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
+        sections.chill_delegate_mode = DELEGATE_MODE_INSTRUCTIONS;
+        return undefined;
+      }
+      return { systemPrompt: event.systemPrompt + "\\n\\n" + DELEGATE_MODE_INSTRUCTIONS };
+    });
     pi.on("session_start", async (_event, ctx) => {
       ctx.ui.notify(
         "t3-code MCP unavailable: T3_MCP_URL or T3_MCP_BEARER_TOKEN is missing.",
@@ -614,7 +639,11 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // Keep guidance in the system prompt so leading slash commands still expand.
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const instructions = ORCHESTRATION_INSTRUCTIONS + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS;
+    const instructions =
+      ORCHESTRATION_INSTRUCTIONS +
+      "\\n\\n" +
+      PULL_REQUEST_LINKING_INSTRUCTIONS +
+      (delegateMode ? "\\n\\n" + DELEGATE_MODE_INSTRUCTIONS : "");
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
       // A full prompt override bypasses Pi's later section rendering.

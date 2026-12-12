@@ -60,7 +60,10 @@ import {
   rewriteCursorSkillMentions,
 } from "./skills.ts";
 import { cursorWorkspaceMcpServers } from "./workspaceMcpServers.ts";
-import { t3OrchestrationPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  delegateModePrompt,
+  t3OrchestrationPrompt,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
@@ -1103,6 +1106,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           readonly orchestration: boolean;
           readonly device: boolean;
           readonly backgroundWait: boolean;
+          readonly delegateMode: boolean;
           readonly runtime: string | undefined;
         } | null>(null);
         // Cursor drops a run cancelled before its first checkpoint, so the next message carries its prompt.
@@ -2485,6 +2489,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   orchestration: false,
                   device: false,
                   backgroundWait: false,
+                  delegateMode: false,
                   runtime: undefined,
                 });
                 yield* Ref.update(interruptedPrompt, (current) =>
@@ -2876,6 +2881,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             readonly orchestration: boolean;
             readonly device: boolean;
             readonly backgroundWait: boolean;
+            readonly delegateMode: boolean;
             readonly runtime: string | undefined;
           },
           interrupted: string | undefined,
@@ -2902,10 +2908,15 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
                 providerInstructionsDelivered: delivered.backgroundWait,
               });
+          const delegated = delegateModePrompt({
+            prompt: newText,
+            enabled: turnInput.runtimePolicy.delegateMode === true,
+            delivered: delivered.delegateMode,
+          }).prompt;
           const userText =
             interrupted === undefined
-              ? newText
-              : `Your previous turn was interrupted and is missing from your history. Some of its work may already be done. Its request was:\n\n${interrupted}\n\nThe new message, which may continue or change that request:\n\n${newText}`;
+              ? delegated
+              : `Your previous turn was interrupted and is missing from your history. Some of its work may already be done. Its request was:\n\n${interrupted}\n\nThe new message, which may continue or change that request:\n\n${delegated}`;
           const images = yield* Effect.forEach(
             turnInput.message.attachments.filter(isProviderNativeImageAttachment),
             (attachment: ChatAttachment) =>
@@ -2997,6 +3008,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     orchestration: turnInput.nativeThreadHasTurns ?? turnInput.runOrdinal > 1,
                     device: false,
                     backgroundWait: false,
+                    delegateMode: false,
                     runtime: undefined,
                   };
             const interrupted = yield* Ref.get(interruptedPrompt);
@@ -3104,6 +3116,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 device: !bare && !compacted && hasDeviceTools,
                 backgroundWait:
                   !bare && !compacted && (delivered.backgroundWait || mcpServers !== undefined),
+                delegateMode: !compacted && turnInput.runtimePolicy.delegateMode === true,
                 runtime: compacted ? undefined : delivered.runtime,
               });
             }
@@ -3648,6 +3661,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     orchestration: false,
                     device: false,
                     backgroundWait: false,
+                    delegateMode: false,
                     runtime: undefined,
                   }),
                   Ref.set(interruptedPrompt, null),

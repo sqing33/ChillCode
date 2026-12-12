@@ -42,6 +42,10 @@ import * as Stream from "effect/Stream";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import {
+  DELEGATE_MODE_INSTRUCTIONS,
+  DELEGATE_MODE_OFF_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import { museModelCapabilities, resolveMuseReasoningEffort } from "./modelCatalog.ts";
 import {
@@ -352,6 +356,8 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       let hostEpoch = 0;
       let closed = false;
       let broken = false;
+      // Delegate mode text rode a turn the session has seen, so turning it off needs a notice.
+      let delegateModeSent = false;
       // Only idle host failures can be retried on this runtime.
       let relaunchable = false;
       let nativeSessionId: string | undefined;
@@ -2219,10 +2225,24 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                     }),
                   },
                 ];
+            // Muse keeps its own history, so the text goes every turn and its withdrawal once.
+            const delegateMode = turnInput.runtimePolicy.delegateMode === true;
+            const delegateText = delegateMode
+              ? DELEGATE_MODE_INSTRUCTIONS
+              : delegateModeSent
+                ? DELEGATE_MODE_OFF_INSTRUCTIONS
+                : undefined;
+            delegateModeSent = delegateMode;
             const result = yield* request(
               "turn/start",
               {
-                input: [...instructions, ...parts],
+                input: [
+                  ...instructions,
+                  ...(delegateText === undefined
+                    ? []
+                    : [{ type: "text" as const, text: delegateText }]),
+                  ...parts,
+                ],
                 displayText: turnInput.message.text || "Image attachment",
                 // Resumed sessions retain old roots; pin edits to the current checkouts.
                 workspaceRoots: [workspaceRoot, ...extraWorkspaceRoots],

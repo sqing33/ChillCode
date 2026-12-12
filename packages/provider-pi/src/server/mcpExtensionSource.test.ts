@@ -7,7 +7,11 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
-import { PI_T3_MCP_EXTENSION_SOURCE, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_DELEGATE_MODE_COMMAND,
+  PI_T3_MCP_EXTENSION_SOURCE,
+  PI_T3_SERVICE_TIER_COMMAND,
+} from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
 type RequestHook = (
@@ -45,7 +49,20 @@ async function loadHooks(
     NodePath,
     stripFrontmatter: (content: string) => content,
     pi: {
-      on: (name: string, handler: unknown) => handlers.set(name, handler),
+      // Pi runs every handler registered for an event.
+      on: (name: string, handler: unknown) => {
+        const previous = handlers.get(name) as ((...args: unknown[]) => unknown) | undefined;
+        const next = handler as (...args: unknown[]) => unknown;
+        handlers.set(
+          name,
+          previous === undefined
+            ? next
+            : async (...args: unknown[]) => {
+                await previous(...args);
+                return next(...args);
+              },
+        );
+      },
       registerCommand: () => {},
       getCommands: () => commands,
     },
@@ -94,6 +111,56 @@ describe("Pi orchestration prompt section", () => {
     assert.isUndefined(result);
     assert.include(sections.t3_code_orchestration, "orchestrator_capabilities");
     assert.include(sections.t3_code_orchestration, PULL_REQUEST_LINKING_INSTRUCTIONS);
+  });
+});
+
+describe("Pi delegate mode command", () => {
+  it("adds the delegate text to the system prompt only while the command left it on", async () => {
+    const bridge = await loadMcpBridge();
+    const hook = bridge.handlers.get("before_agent_start")!;
+    const prompt = async () =>
+      (await hook({ systemPrompt: "base" }, { ui: { notify: assert.fail } }))!.systemPrompt;
+    assert.notInclude(await prompt(), "## Delegate mode");
+    await bridge.commands.get(PI_DELEGATE_MODE_COMMAND)!.handler("on");
+    assert.include(await prompt(), "## Delegate mode");
+    await bridge.commands.get(PI_DELEGATE_MODE_COMMAND)!.handler("off");
+    assert.notInclude(await prompt(), "## Delegate mode");
+  });
+
+  it("still delivers the delegate text when no MCP session is configured", async () => {
+    const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+    const commands = new Map<string, CommandHandler>();
+    const source = NodeModule.stripTypeScriptTypes(
+      PI_T3_MCP_EXTENSION_SOURCE.replace(/^import .*;$/gm, "").replace(
+        "export default async function",
+        "async function",
+      ),
+    );
+    await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+      process: { env: {}, argv: [] },
+      NodeFSP,
+      NodePath,
+      stripFrontmatter: (content: string) => content,
+      pi: {
+        on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
+          handlers.set(name, handler),
+        registerCommand: (name: string, command: { handler: CommandHandler }) =>
+          commands.set(name, command.handler),
+        getCommands: () => [],
+      },
+    });
+    const hook = handlers.get("before_agent_start")!;
+    const prompt = async () =>
+      (
+        (await hook({ systemPrompt: "base" }, { ui: { notify: assert.fail } })) as
+          | { systemPrompt: string }
+          | undefined
+      )?.systemPrompt ?? "base";
+    assert.notInclude(await prompt(), "## Delegate mode");
+    await commands.get(PI_DELEGATE_MODE_COMMAND)!("on");
+    assert.include(await prompt(), "## Delegate mode");
+    await commands.get(PI_DELEGATE_MODE_COMMAND)!("off");
+    assert.notInclude(await prompt(), "## Delegate mode");
   });
 });
 

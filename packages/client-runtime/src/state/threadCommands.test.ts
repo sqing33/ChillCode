@@ -453,6 +453,7 @@ describe("remote thread lifecycle commands", () => {
     ["unpin", {}, { pinnedAt: null, pinOrderKey: null }],
     ["setAutoSettle", { enabled: false }, { autoSettleDisabledAt: expect.any(Object) }],
     ["setT3Instructions", { enabled: false }, { t3InstructionsEnabled: false }],
+    ["setDelegateMode", { enabled: true }, { delegateModeEnabled: true }],
     ["reorderPin", { orderKey: "b" }, { pinOrderKey: "b" }],
     ["reorderActive", { orderKey: "b" }, { activeOrderKey: "b" }],
   ] as const;

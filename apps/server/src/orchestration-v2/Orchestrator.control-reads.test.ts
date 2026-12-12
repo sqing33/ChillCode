@@ -630,6 +630,43 @@ it.effect(
         assert.ok(shell);
         assert.equal(shell.t3InstructionsEnabled !== false, enabled);
       }
+      // Delegate mode starts off, follows the toggle both ways, and a new thread never inherits it.
+      assert.notEqual(
+        (yield* projections.getThreadProjection(threadId)).thread.delegateModeEnabled,
+        true,
+      );
+      for (const [step, enabled] of [true, false, true].entries()) {
+        yield* orchestrator.dispatch({
+          type: "thread.delegate-mode.set",
+          commandId: CommandId.make(`delegate-mode-${step}`),
+          threadId,
+          enabled,
+        });
+        const updated = yield* projections.getThreadProjection(threadId);
+        assert.equal(updated.thread.delegateModeEnabled === true, enabled);
+        const shell = yield* projections.getThreadShell(threadId);
+        assert.ok(shell);
+        assert.equal(shell.delegateModeEnabled === true, enabled);
+      }
+      const childId = ThreadId.make("thread:control-dispatch-child");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-control-child"),
+        threadId: childId,
+        projectId: ProjectId.make("project:control-dispatch"),
+        title: "Child",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      assert.notEqual(
+        (yield* projections.getThreadProjection(childId)).thread.delegateModeEnabled,
+        true,
+      );
       yield* sql`INSERT INTO orchestration_v2_projection_messages
       (message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json)
       VALUES ('obsolete', ${threadId}, NULL, NULL, 'assistant', 0, ${DateTime.formatIso(now)}, ${DateTime.formatIso(now)}, '{"obsolete":true}')`;

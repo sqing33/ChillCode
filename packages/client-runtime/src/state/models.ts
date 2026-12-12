@@ -202,6 +202,7 @@ export interface EnvironmentThreadShell {
   readonly pinnedAt: string | null;
   readonly autoSettleDisabledAt?: string | null;
   readonly t3InstructionsEnabled?: boolean;
+  readonly delegateModeEnabled?: boolean;
   readonly pinOrderKey: string | null;
   readonly activeOrderKey: string | null;
   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
@@ -364,6 +365,9 @@ export function presentThreadShell(
     ...(thread.t3InstructionsEnabled === undefined
       ? {}
       : { t3InstructionsEnabled: thread.t3InstructionsEnabled }),
+    ...(thread.delegateModeEnabled === undefined
+      ? {}
+      : { delegateModeEnabled: thread.delegateModeEnabled }),
     pinOrderKey: thread.pinOrderKey ?? null,
     activeOrderKey: thread.activeOrderKey ?? null,
     ...(thread.lastVisitedAt === undefined

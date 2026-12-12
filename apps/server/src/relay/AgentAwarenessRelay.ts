@@ -114,6 +114,7 @@ function shouldPublishAgentAwarenessEvent(
     case "thread.unsnoozed":
     case "thread.auto-settle-set":
     case "thread.t3-instructions-set":
+    case "thread.delegate-mode-set":
     case "thread.pinned":
     case "thread.unpinned":
     case "thread.pin-reordered":

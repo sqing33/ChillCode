@@ -66,6 +66,7 @@ export async function loadMcpBridge(
   } = {},
 ) {
   const handlers = new Map<string, AgentStartHook>();
+  const commands = new Map<string, { handler: (args: string) => Promise<void> }>();
   const tools: RegisteredTool[] = [];
   const requests: Array<{ readonly method: string; readonly params?: unknown }> = [];
   let activeTools = ["read"];
@@ -141,7 +142,8 @@ export async function loadMcpBridge(
     },
     pi: {
       on: (name: string, handler: AgentStartHook) => handlers.set(name, handler),
-      registerCommand: () => {},
+      registerCommand: (name: string, command: { handler: (args: string) => Promise<void> }) =>
+        commands.set(name, command),
       registerTool: (tool: RegisteredTool) => {
         if (options.allowsTool && !options.allowsTool(tool.name)) return;
         const index = tools.findIndex((current) => current.name === tool.name);
@@ -205,6 +207,7 @@ export async function loadMcpBridge(
   };
   return {
     handlers,
+    commands,
     tools,
     declaredTools,
     callableTools: () => callableTools().map((tool) => tool.name),

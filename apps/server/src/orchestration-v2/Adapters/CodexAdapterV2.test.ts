@@ -292,6 +292,34 @@ describe("CodexAdapterV2 runtime policy", () => {
     }),
   );
 
+  it.effect("sends delegate mode as its own entry every turn, bare or not", () =>
+    Effect.gen(function* () {
+      const build = (policy: { delegateMode?: true; t3Instructions?: false }, hasT3Mcp: boolean) =>
+        CodexAdapterV2.buildCodexTurnStartParams({
+          nativeThreadId: "native-delegate",
+          codexInput: [{ type: "text", text: "test" }],
+          runtimePolicy: {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: null,
+            ...policy,
+          },
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          hasT3Mcp,
+        });
+      assert.isUndefined((yield* build({}, true)).additionalContext?.["delegate_mode"]);
+      const on = yield* build({ delegateMode: true }, true);
+      assert.include(on.additionalContext?.["delegate_mode"]?.value, "## Delegate mode");
+      assert.isDefined(on.additionalContext?.["t3_code_runtime"]);
+      const bare = yield* build({ delegateMode: true, t3Instructions: false }, false);
+      assert.deepEqual(Object.keys(bare.additionalContext ?? {}), ["delegate_mode"]);
+      assert.isBelow(
+        new TextEncoder().encode(bare.additionalContext?.["delegate_mode"]?.value ?? "").length,
+        4_000,
+      );
+    }),
+  );
+
   it.effect("sends the chosen cyber access program, else the model's default", () =>
     Effect.gen(function* () {
       const build = (value?: string, cyberAccess?: { defaultProgram: string | undefined }) =>

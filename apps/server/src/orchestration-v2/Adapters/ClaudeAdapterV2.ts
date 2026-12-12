@@ -241,6 +241,7 @@ import {
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+  DELEGATE_MODE_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
@@ -2647,6 +2648,8 @@ export function makeClaudeQueryOptions(input: {
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   /** False on a bare thread: no T3 instruction text at all. */
   readonly t3Instructions?: boolean;
+  /** Adds the delegate mode text to the system prompt, even for a bare thread. */
+  readonly delegateMode?: boolean;
   readonly agentFeedback?: AgentFeedbackMode;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
@@ -2845,6 +2848,7 @@ export function makeClaudeQueryOptions(input: {
                   ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
                   : ""))
           : "",
+        ...(input.delegateMode === true ? [DELEGATE_MODE_INSTRUCTIONS] : []),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -4204,9 +4208,12 @@ export function claudeEffectiveQueryPolicyKey(
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
   workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
+  // The system prompt is fixed when a query starts, so toggling delegate mode needs a new one.
+  delegateMode?: boolean,
 ): string {
   return JSON.stringify({
     workspace,
+    ...(delegateMode === true ? { delegateMode } : {}),
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
       ...(mcpOverrides.allowedTools === undefined
@@ -14126,6 +14133,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             queryPolicy,
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
+            turnInput.runtimePolicy.delegateMode === true,
           );
           // A channel changes the endpoint, so a process opened for another one cannot serve it.
           const channelKey = channelBinding?.channel.id ?? null;
@@ -14346,6 +14354,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {}
               : { mcpServers: mcpOverrides.mcpServers }),
             ...(turnInput.runtimePolicy.t3Instructions === false ? { t3Instructions: false } : {}),
+            ...(turnInput.runtimePolicy.delegateMode === true ? { delegateMode: true } : {}),
             deviceToolsAvailable: mcpSession?.capabilities?.has("device") === true,
             permissionMode: queryPolicy.permissionMode,
             ...(queryPolicy.allowDangerouslySkipPermissions === undefined

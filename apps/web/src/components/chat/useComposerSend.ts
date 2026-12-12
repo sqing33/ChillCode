@@ -130,6 +130,7 @@ import { useLinkedEnvironments } from "../../state/peerLinks";
 import { readEnvironmentScope } from "../../state/session";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { draftDelegateMode } from "../../state/draftDelegateMode";
 import { draftT3Instructions } from "../../state/draftT3Instructions";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
@@ -383,6 +384,8 @@ export function useComposerSend(input: ComposerSendInput) {
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
   } = input;
+  const draftKey =
+    draftId ?? (typeof composerDraftTarget === "string" ? composerDraftTarget : null);
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
@@ -1548,6 +1551,9 @@ export function useComposerSend(input: ComposerSendInput) {
                       runtimeMode,
                       interactionMode: DEFAULT_INTERACTION_MODE,
                       ...(draftT3Instructions.get() ? {} : { t3InstructionsEnabled: false }),
+                      ...(draftKey !== null && draftDelegateMode.get(draftKey)
+                        ? { delegateModeEnabled: true }
+                        : {}),
                       branch: activeThreadBranch,
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
@@ -1647,6 +1653,7 @@ export function useComposerSend(input: ComposerSendInput) {
         acknowledgeActiveThreadWoke();
         // A draft still on screen finalizes once its thread route takes over.
         if (sentDraftThreadRef) {
+          if (draftKey !== null) draftDelegateMode.clear(draftKey);
           if (backgroundDraftOpened || currentRouteThreadKeyRef.current !== routeThreadKey) {
             finalizePromotedDraftThreadByRef(sentDraftThreadRef);
           } else {

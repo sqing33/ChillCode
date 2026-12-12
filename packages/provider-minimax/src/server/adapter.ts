@@ -1,5 +1,6 @@
 // MiniMax Code orchestration adapter. It drives `mcode app-server`, the runtime
 // MiniMax Code Desktop uses against ~/.minimax, so both surfaces share sessions.
+import { delegateModePrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -565,6 +566,7 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
       // MiniMax keys sessions by agent, so a resumed session needs its agent back.
       const agentBySession = new Map<string, string>();
       let active: ActiveTurn | undefined;
+      let delegateModeDelivered = false;
       const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
       const settledTurnByNativeSession = new Map<string, SettledTurn>();
       /** Subagent sessions this runtime has published, keyed by their native session id. */
@@ -1784,12 +1786,20 @@ export const makeMiniMaxAdapterV2 = Effect.fn("makeMiniMaxAdapterV2")(function* 
           agentBySession.get(nativeSessionId) ??
           agentByThread.get(args.threadId) ??
           DEFAULT_MINIMAX_AGENT;
-        const text = yield* providerMessageTextWithAttachmentPaths({
+        const messageText = yield* providerMessageTextWithAttachmentPaths({
           text: args.message.text,
           attachments: args.message.attachments,
           resolveAttachmentPath: providerHost.resolveAttachmentPath,
           resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
         });
+        // This provider has no instruction hook, so the mode rides on the prompt when it changes.
+        const delegated = delegateModePrompt({
+          prompt: messageText,
+          enabled: args.runtimePolicy.delegateMode === true,
+          delivered: delegateModeDelivered,
+        });
+        delegateModeDelivered = delegated.delivered;
+        const text = delegated.prompt;
         const at = yield* DateTime.now;
         const nativeTurnId = args.runId;
         const providerTurn: OrchestrationV2ProviderTurn = {

@@ -1,5 +1,6 @@
 // ZCode orchestration adapter. It drives `zcode app-server`, the same bundle
 // ZCode Desktop runs against ~/.zcode, so both surfaces share their sessions.
+import { delegateModePrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -311,6 +312,7 @@ export const makeZCodeAdapterV2 = Effect.fn("makeZCodeAdapterV2")(function* (
       const pending = new Map<RuntimeRequestId, PendingInteraction>();
       const threads = new Map<ThreadId, OrchestrationV2ProviderThread>();
       let active: ActiveTurn | undefined;
+      let delegateModeDelivered = false;
 
       const streamingItems = makeStreamingTurnItems();
       const emit = (event: ProviderAdapter.ProviderAdapterV2Event) => {
@@ -923,12 +925,20 @@ export const makeZCodeAdapterV2 = Effect.fn("makeZCodeAdapterV2")(function* (
         if (nativeSessionId === null || nativeSessionId === undefined) {
           return yield* protocolError("This ZCode thread has no native session");
         }
-        const text = yield* providerMessageTextWithAttachmentPaths({
+        const messageText = yield* providerMessageTextWithAttachmentPaths({
           text: args.message.text,
           attachments: args.message.attachments,
           resolveAttachmentPath: providerHost.resolveAttachmentPath,
           resolveExtractedTextPath: providerHost.resolveExtractedTextPath,
         });
+        // This provider has no instruction hook, so the mode rides on the prompt when it changes.
+        const delegated = delegateModePrompt({
+          prompt: messageText,
+          enabled: args.runtimePolicy.delegateMode === true,
+          delivered: delegateModeDelivered,
+        });
+        delegateModeDelivered = delegated.delivered;
+        const text = delegated.prompt;
         const at = yield* DateTime.now;
         const nativeTurnId = `${args.runId}`;
         const providerTurn: OrchestrationV2ProviderTurn = {

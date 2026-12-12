@@ -66,7 +66,10 @@ import {
   summarizeNativeProtocolPayload,
 } from "@t3tools/provider-core/server/nativeProtocolLogging";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  DELEGATE_MODE_INSTRUCTIONS,
+  t3OrchestrationSystemPrompt,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
@@ -3519,24 +3522,26 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             getModelSelectionStringOptionValue(turn.modelSelection, "agent") ??
             (turn.runtimePolicy.interactionMode === "plan" ? "plan" : undefined);
           const variant = OpenCodeRuntime.openCodeVariant(turn.modelSelection);
+          const system = [
+            ...(turn.runtimePolicy.t3Instructions === false
+              ? []
+              : [
+                  orchestrationSystemPrompt,
+                  buildRuntimeInstructions({
+                    harness: "OpenCode",
+                    model: turn.modelSelection.model,
+                    agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
+                    runtimePolicy: turn.runtimePolicy,
+                  }),
+                ]),
+            turn.runtimePolicy.delegateMode === true ? DELEGATE_MODE_INSTRUCTIONS : undefined,
+          ]
+            .filter(Boolean)
+            .join("\n\n");
           return {
             ...(agent === undefined ? {} : { agent }),
             ...(variant === undefined ? {} : { variant }),
-            ...(turn.runtimePolicy.t3Instructions === false
-              ? {}
-              : {
-                  system: [
-                    orchestrationSystemPrompt,
-                    buildRuntimeInstructions({
-                      harness: "OpenCode",
-                      model: turn.modelSelection.model,
-                      agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
-                      runtimePolicy: turn.runtimePolicy,
-                    }),
-                  ]
-                    .filter(Boolean)
-                    .join("\n\n"),
-                }),
+            ...(system === "" ? {} : { system }),
           };
         };
 

@@ -92,6 +92,7 @@ import {
 } from "./mcpInjection.ts";
 import {
   PI_FILE_CHANGE_TOOLS,
+  PI_DELEGATE_MODE_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
   T3_PI_CHANNEL_PROVIDERS_ENV,
 } from "./mcpExtensionSource.ts";
@@ -818,6 +819,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       // Pi reloads extensions (resetting the tier) on paths the adapter cannot see, so a chosen tier
       // is resent every turn; Standard sends a clear only when an earlier tier may still be set.
       let serviceTierMayBeSet = false;
+      // Same reload caveat as the tier: delegate mode is resent every turn it is on.
+      let delegateModeMayBeSet = false;
       let appliedSessionName: string | null = null;
       const outOfTurnExtensionErrors: Array<PiRpcRecord> = [];
       let lastKnownLeaf: string | null = null;
@@ -3996,6 +3999,19 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         }
       });
 
+      const applyDelegateMode = Effect.fnUntraced(function* (enabled: boolean) {
+        if (!enabled && !delegateModeMayBeSet) return;
+        delegateModeMayBeSet = enabled;
+        const result = yield* request({
+          type: "prompt",
+          message: `/${PI_DELEGATE_MODE_COMMAND} ${enabled ? "on" : "off"}`,
+        });
+        const disposition = recordString(result, "disposition");
+        if (disposition !== undefined && disposition !== "handled") {
+          return yield* protocolError("T3 Code's Pi extension did not apply delegate mode");
+        }
+      });
+
       const resolvePromptPayload = Effect.fnUntraced(function* (
         text: string,
         attachments: ReadonlyArray<ChatAttachment>,
@@ -4117,6 +4133,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               turnInput.message.createdBy === "agent" &&
               turnInput.message.creationSource === "provider";
             if (!continuation) yield* applySelection(turnInput.modelSelection);
+            if (!continuation) {
+              yield* applyDelegateMode(turnInput.runtimePolicy.delegateMode === true);
+            }
             if (turnInput.appThread.title !== appliedSessionName) {
               yield* request({
                 type: "set_session_name",
