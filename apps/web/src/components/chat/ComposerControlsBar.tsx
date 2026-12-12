@@ -272,7 +272,7 @@ export function ComposerControlsBar(props: {
               size={controlSize}
               aria-pressed={t3InstructionsEnabled}
               aria-label={t3PromptsStateLabel}
-              className={cn("shrink-0", !t3InstructionsEnabled && "opacity-60")}
+              className={TOGGLE_CHIP_CLASS}
               onClick={() => {
                 if (routeKind === "draft" || activeThread === undefined) {
                   draftT3Instructions.set(!t3InstructionsEnabled);
@@ -286,7 +286,11 @@ export function ComposerControlsBar(props: {
             />
           }
         >
-          <ComposerControlIcon icon={FileTextIcon} size={controlSize} />
+          <ComposerControlIcon
+            icon={FileTextIcon}
+            size={controlSize}
+            className={TOGGLE_CHIP_ICON_CLASS}
+          />
           <span data-composer-control-label>
             {gt("Chill Code tool injection", {
               $context:
