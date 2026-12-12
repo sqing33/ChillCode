@@ -22,7 +22,7 @@ import {
   getNewProjectPublishTarget,
   getNewProjectPublishTargets,
   getNewProjectRepository,
-  getAddProjectInitialQuery,
+  getAddProjectInitialQueryWithFallback,
   githubIncompleteOwnerRepositoryMessage,
   normalizePastedCloneUrl,
   addProjectRemoteSourceLabel,
@@ -67,11 +67,13 @@ import {
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
+  ClockIcon,
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  HardDriveIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -124,6 +126,10 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
+import {
+  readAddProjectLastDirectory,
+  rememberAddProjectLastDirectory,
+} from "../state/addProjectLastDirectory";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
@@ -163,8 +169,10 @@ import {
 } from "../lib/chatThreadActions";
 import {
   appendBrowsePathSegment,
+  ensureBrowseDirectoryPath,
   findProjectByPath,
   getBrowseDirectoryPath,
+  getBrowseParentPath,
   hasTrailingPathSeparator,
   inferProjectTitleFromPath,
   isExplicitRelativeProjectPath,
@@ -206,11 +214,16 @@ import {
   ADDON_ICON_CLASS,
   browseInputEndPaddingClass,
   buildBrowseGroups,
+  buildBrowseShortcutGroups,
   buildRootGroups,
   buildLinkedThreadActionItems,
   buildCommandPaletteRows,
   enumerateCommandPaletteItems,
+  getRecentProjectDirectories,
+  isAddProjectBrowseInitialQuery,
+  isAddProjectHomeBrowseQuery,
   newThreadNoProjectIndex,
+  shouldShowBrowseDriveRoots,
   findHighlightedCommandPaletteItem,
   type CommandPaletteActionItem,
   type CommandPaletteOpenIntent,
@@ -743,7 +756,10 @@ function OpenCommandPaletteDialog(props: {
   const paletteMode = getCommandPaletteMode({ currentView, isBrowsing });
   const getAddProjectInitialQueryForEnvironment = (environmentId: EnvironmentId | null): string => {
     const environment = environments.find((candidate) => candidate.environmentId === environmentId);
-    return getAddProjectInitialQuery(environment?.serverConfig?.settings.addProjectBaseDirectory);
+    return getAddProjectInitialQueryWithFallback(
+      environment?.serverConfig?.settings.addProjectBaseDirectory,
+      readAddProjectLastDirectory(environmentId),
+    );
   };
 
   const { projectByKey } = useProjectLookups();
@@ -804,6 +820,11 @@ function OpenCommandPaletteDialog(props: {
     browsePath.directoryPath.length > 0 &&
     browseEnvironmentId !== null &&
     !relativePathNeedsActiveProject;
+  const wantsBrowseDriveRoots =
+    addProjectCloneFlow === null &&
+    isWindowsPlatform(navigator.platform) &&
+    isWindowsPlatform(browseEnvironmentPlatform) &&
+    (isAddProjectHomeBrowseQuery(query) || browsePath.parentPath === null);
   const browseQuery = useEnvironmentQuery(
     browseAccess.canReadFiles && hasBrowseTarget
       ? filesystemEnvironment.browse({
@@ -811,6 +832,7 @@ function OpenCommandPaletteDialog(props: {
           input: {
             partialPath: browsePath.directoryPath,
             ...(currentProjectCwdForBrowse ? { cwd: currentProjectCwdForBrowse } : {}),
+            ...(wantsBrowseDriveRoots ? { includeRoots: true } : {}),
           },
         })
       : null,
@@ -836,6 +858,7 @@ function OpenCommandPaletteDialog(props: {
     partialPath: string,
     environmentId: EnvironmentId | null = browseEnvironmentId,
     cwd: string | null = currentProjectCwdForBrowse,
+    includeRoots = false,
   ): Promise<void> => {
     if (!environmentId) {
       return;
@@ -853,6 +876,7 @@ function OpenCommandPaletteDialog(props: {
       input: {
         partialPath,
         ...(cwd ? { cwd } : {}),
+        ...(includeRoots ? { includeRoots: true } : {}),
       },
     });
   };
@@ -1064,6 +1088,15 @@ function OpenCommandPaletteDialog(props: {
     const initialQuery = getAddProjectInitialQueryForEnvironment(environmentId);
     const initialBrowsePath = getBrowseDirectoryPath(initialQuery);
     const browseCwd = getBrowseCwdForEnvironment(environmentId);
+    const initialEnvironment = environments.find(
+      (candidate) => candidate.environmentId === environmentId,
+    );
+    const initialIncludeRoots =
+      isWindowsPlatform(navigator.platform) &&
+      isWindowsPlatform(
+        getEnvironmentBrowsePlatform(initialEnvironment?.serverConfig?.environment.platform.os),
+      ) &&
+      isAddProjectHomeBrowseQuery(initialQuery);
     const view: CommandPaletteView = {
       addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
       groups: [],
@@ -1073,7 +1106,7 @@ function OpenCommandPaletteDialog(props: {
     await browseNavigation.run(
       () =>
         initialBrowsePath.length > 0
-          ? prefetchBrowsePath(initialBrowsePath, environmentId, browseCwd)
+          ? prefetchBrowsePath(initialBrowsePath, environmentId, browseCwd, initialIncludeRoots)
           : Promise.resolve(),
       () => {
         setAddProjectEnvironmentId(environmentId);
@@ -2119,6 +2152,11 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
+    rememberAddProjectLastDirectory(
+      input.environmentId,
+      getBrowseParentPath(cwd) ?? ensureBrowseDirectoryPath(cwd),
+    );
+
     const navigationResult = await settlePromise(() =>
       openAddedProject(scopeProjectRef(input.environmentId, projectId)),
     );
@@ -2434,24 +2472,82 @@ function OpenCommandPaletteDialog(props: {
     );
   };
 
+  const browseToPath = async (path: string): Promise<void> => {
+    const nextQuery = ensureBrowseDirectoryPath(path);
+    const nextBrowsePath = getFilesystemBrowsePath(nextQuery, browseEnvironmentPlatform);
+    const includeRoots =
+      isWindowsPlatform(navigator.platform) &&
+      isWindowsPlatform(browseEnvironmentPlatform) &&
+      (isAddProjectHomeBrowseQuery(nextQuery) || nextBrowsePath.parentPath === null);
+    await browseNavigation.run(
+      () =>
+        prefetchBrowsePath(
+          getBrowseDirectoryPath(nextQuery),
+          browseEnvironmentId,
+          currentProjectCwdForBrowse,
+          includeRoots,
+        ),
+      () => {
+        setHighlightedItemValue(null);
+        setQuery(nextQuery);
+        setBrowseGeneration((generation) => generation + 1);
+      },
+    );
+  };
+
   const resolvedAddProjectPath = hasTrailingPathSeparator(query)
     ? (browseResult?.parentPath ?? query.trim())
     : (exactBrowseEntry?.fullPath ?? query.trim());
 
   const canBrowseUp = !relativePathNeedsActiveProject && browsePath.canBrowseUp;
 
-  const browseGroups = buildBrowseGroups(
-    {
-      browseEntries: visibleBrowseEntries,
-      browseQuery: query,
-      canBrowseUp,
-      upIcon: <CornerLeftUpIcon className={ITEM_ICON_CLASS} />,
-      directoryIcon: <FolderIcon className={ITEM_ICON_CLASS} />,
-      browseUp,
-      browseTo,
-    },
-    messages,
-  );
+  const showBrowseShortcuts = addProjectCloneFlow === null;
+  const addProjectInitialQuery = getAddProjectInitialQueryForEnvironment(browseEnvironmentId);
+  const recentProjectDirectories =
+    showBrowseShortcuts &&
+    (isAddProjectHomeBrowseQuery(query) ||
+      isAddProjectBrowseInitialQuery(query, addProjectInitialQuery))
+      ? getRecentProjectDirectories({
+          projects,
+          environmentId: browseEnvironmentId,
+          homePath: isAddProjectHomeBrowseQuery(query) ? (browseResult?.parentPath ?? null) : null,
+        })
+      : [];
+  const driveRoots =
+    showBrowseShortcuts &&
+    shouldShowBrowseDriveRoots({
+      clientPlatform: navigator.platform,
+      serverPlatform: browseEnvironmentPlatform,
+      query,
+      parentPath: browsePath.parentPath,
+      roots: browseResult?.roots,
+    })
+      ? (browseResult?.roots ?? [])
+      : [];
+  const browseGroups = [
+    ...buildBrowseShortcutGroups(
+      {
+        recentDirectories: recentProjectDirectories,
+        driveRoots,
+        recentIcon: <ClockIcon className={ITEM_ICON_CLASS} />,
+        driveIcon: <HardDriveIcon className={ITEM_ICON_CLASS} />,
+        browseToPath,
+      },
+      messages,
+    ),
+    ...buildBrowseGroups(
+      {
+        browseEntries: visibleBrowseEntries,
+        browseQuery: query,
+        canBrowseUp,
+        upIcon: <CornerLeftUpIcon className={ITEM_ICON_CLASS} />,
+        directoryIcon: <FolderIcon className={ITEM_ICON_CLASS} />,
+        browseUp,
+        browseTo,
+      },
+      messages,
+    ),
+  ];
   const cloneDestinationBrowseGroups = browseGroups.map((group) =>
     group.value === "directories" ? { ...group, label: gt("Select where to clone") } : group,
   );
@@ -2613,7 +2709,10 @@ function OpenCommandPaletteDialog(props: {
       : (remoteProjectInputPlaceholder(addProjectCloneFlow, messages) ??
         getCommandPaletteInputPlaceholder(paletteMode, messages));
   const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
-  const hasHighlightedBrowseItem = highlightedItemValue?.startsWith("browse:") ?? false;
+  const hasHighlightedBrowseItem =
+    highlightedItemValue?.startsWith("browse:") === true ||
+    highlightedItemValue?.startsWith("browse-recent:") === true ||
+    highlightedItemValue?.startsWith("browse-drive:") === true;
   const canWriteSourceControl = useEnvironmentScope(
     addProjectCloneFlow?.environmentId ?? null,
     AuthSourceControlWriteScope,

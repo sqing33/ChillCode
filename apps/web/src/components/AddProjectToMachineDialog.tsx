@@ -3,10 +3,11 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useParams } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
-  getAddProjectInitialQuery,
+  getAddProjectInitialQueryWithFallback,
   getCloneDestinationPath,
   getCloneDirectoryPath,
 } from "@t3tools/client-runtime/operations/projects";
+import { readAddProjectLastDirectory } from "../state/addProjectLastDirectory";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import {
   type EnvironmentId,
@@ -123,7 +124,10 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
 
   const targetEnvironment = environments.find((env) => env.environmentId === target?.environmentId);
   const defaultPath = getCloneDestinationPath(
-    getAddProjectInitialQuery(targetEnvironment?.serverConfig?.settings.addProjectBaseDirectory),
+    getAddProjectInitialQueryWithFallback(
+      targetEnvironment?.serverConfig?.settings.addProjectBaseDirectory,
+      target ? readAddProjectLastDirectory(target.environmentId) : null,
+    ),
     getCloneDirectoryPath(
       sourceUrl,
       targetEnvironment?.serverConfig?.settings.ghqCloneLayout === true,

@@ -2,22 +2,45 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { AuthOrchestrationOperateScope, AuthSourceControlWriteScope } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
+  EnvironmentId,
+  ProjectId,
+} from "@t3tools/contracts";
 import { act, render } from "../../test/render";
 import { CommandPalette } from "./CommandPalette";
 import { openCommandPalette } from "../commandPaletteBus";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { AsyncResult } from "effect/reactivity";
+import type { Project } from "../types";
+
+type TestPlatform = "linux" | "windows" | "darwin";
 
 const scopes = vi.hoisted(() => ({
   denied: undefined as string | undefined,
   sourceControl: undefined as unknown,
   lookupRepository: vi.fn(),
+  projects: [] as ReadonlyArray<Project>,
+  settings: {} as Record<string, unknown>,
+  platform: "linux" as "linux" | "windows" | "darwin",
 }));
-const setup = (deniedScope?: string, sourceControl?: unknown) => {
+const setup = (
+  deniedScope?: string,
+  sourceControl?: unknown,
+  overrides: {
+    projects?: ReadonlyArray<Project>;
+    settings?: Record<string, unknown>;
+    platform?: TestPlatform;
+  } = {},
+) => {
   scopes.denied = deniedScope;
   scopes.sourceControl = sourceControl;
+  scopes.projects = overrides.projects ?? [];
+  scopes.settings = overrides.settings ?? { addProjectBaseDirectory: "/workspace/" };
+  scopes.platform = overrides.platform ?? "linux";
+  window.localStorage.removeItem("chill.addProject.lastDirectory.local");
 };
 const githubAvailable = {
   versionControlSystems: [],
@@ -56,7 +79,11 @@ vi.mock("../hooks/useSettings", async (original) => ({
   useUpdateEnvironmentSettings: () => () => undefined,
 }));
 vi.mock("../hooks/useScratchProject", () => ({
-  useScratchProject: () => ({ scratchEnvironmentId: () => null }),
+  useScratchProject: () => ({
+    scratchEnvironmentId: () => null,
+    scratchWorkspaceRootFor: () => null,
+    startScratchThread: async () => undefined,
+  }),
 }));
 vi.mock("../hooks/useNewProject", () => ({ useNewProject: () => async () => undefined }));
 vi.mock("../hooks/useHandleNewThread", () => ({
@@ -91,8 +118,11 @@ vi.mock("../state/environments", async (original) => ({
         connection: { phase: "connected" },
         entry: { target: { _tag: "PrimaryConnectionTarget" } },
         serverConfig: {
-          environment: { platform: { os: "linux" }, capabilities: { projectCloneTracking: true } },
-          settings: { addProjectBaseDirectory: "/workspace/" },
+          environment: {
+            platform: { os: scopes.platform },
+            capabilities: { projectCloneTracking: true },
+          },
+          settings: { ...scopes.settings },
           newProjectsRoot: "/workspace/",
         },
       },
@@ -103,7 +133,7 @@ vi.mock("../state/environments", async (original) => ({
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
-  useProjects: () => [],
+  useProjects: () => scopes.projects,
   useThreadShells: () => [],
   useVisibleThreadShells: () => [],
   useHiddenThreadKeys: () => new Set(),
@@ -277,4 +307,62 @@ it("keeps the source list visible after a dismissed repository lookup succeeds",
     await lookup.promise;
   });
   expect(sources.element()).toBeVisible();
+});
+
+function makeProject(workspaceRoot: string): Project {
+  return {
+    id: ProjectId.make("acme"),
+    environmentId: EnvironmentId.make("local"),
+    title: "Acme",
+    workspaceRoot,
+    repositoryIdentity: null,
+    defaultModelSelection: null,
+    createdAt: "2026-03-01T00:00:00.000Z",
+    updatedAt: "2026-03-01T00:00:00.000Z",
+    scripts: [],
+  };
+}
+
+it("lists recent project folders above the folder listing", async () => {
+  setup(
+    undefined,
+    { parentPath: "/home/tester", entries: [] },
+    {
+      projects: [makeProject("/work/acme/app")],
+      settings: { addProjectBaseDirectory: undefined },
+    },
+  );
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await act(() => openCommandPalette({ open: "add-project" }));
+  await page.getByText("Local folder", { exact: true }).click();
+
+  const input = page.getByRole("combobox");
+  await expect.element(input).toHaveValue("~/");
+  await expect.element(page.getByText("Recent", { exact: true })).toBeVisible();
+  const recent = page.getByRole("option", { name: /acme/ });
+  await expect.element(recent).toBeVisible();
+
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  await expect.element(input).toHaveValue("/work/acme/");
+});
+
+it("offers other Windows drives at the picker's starting point", async () => {
+  setup(
+    undefined,
+    { parentPath: "C:\\Users\\tester", entries: [], roots: ["C:\\", "D:\\"] },
+    { settings: { addProjectBaseDirectory: undefined }, platform: "windows" },
+  );
+  Object.defineProperty(window.navigator, "platform", { configurable: true, value: "Win32" });
+  try {
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    await act(() => openCommandPalette({ open: "add-project" }));
+    await page.getByText("Local folder", { exact: true }).click();
+
+    await expect.element(page.getByRole("combobox")).toHaveValue("~/");
+    await expect.element(page.getByText("Drives", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "C:\\", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "D:\\", exact: true })).toBeVisible();
+  } finally {
+    Reflect.deleteProperty(window.navigator, "platform");
+  }
 });

@@ -29,6 +29,8 @@ export type FilesystemGetMetadataResult = typeof FilesystemGetMetadataResult.Typ
 export const FilesystemBrowseInput = Schema.Struct({
   partialPath: TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH)),
   cwd: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH))),
+  /** Windows only: also list the drive roots, so a remote picker can offer them. */
+  includeRoots: Schema.optional(Schema.Boolean),
 });
 export type FilesystemBrowseInput = typeof FilesystemBrowseInput.Type;
 
@@ -41,6 +43,8 @@ export type FilesystemBrowseEntry = typeof FilesystemBrowseEntry.Type;
 export const FilesystemBrowseResult = Schema.Struct({
   parentPath: TrimmedNonEmptyString,
   entries: Schema.Array(FilesystemBrowseEntry),
+  /** Present only when the caller asked with `includeRoots` on a Windows host, in letter order. */
+  roots: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
 });
 export type FilesystemBrowseResult = typeof FilesystemBrowseResult.Type;
 

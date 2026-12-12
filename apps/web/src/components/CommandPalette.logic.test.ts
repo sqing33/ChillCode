@@ -15,6 +15,10 @@ import {
   resolveAddProjectEntry,
   createCommandPaletteSearchState,
   reduceCommandPaletteSearchState,
+  buildBrowseShortcutGroups,
+  getRecentProjectDirectories,
+  isAddProjectBrowseInitialQuery,
+  shouldShowBrowseDriveRoots,
   type CommandPaletteUiState,
 } from "./CommandPalette.logic";
 
@@ -985,5 +989,138 @@ describe("newThreadNoProjectIndex", () => {
   it("keeps a pinned or current scratch project in its own place", () => {
     expect(newThreadNoProjectIndex([entry(false, true, true), entry()])).toBe(0);
     expect(newThreadNoProjectIndex([entry(true), entry(true, false, true), entry()])).toBe(1);
+  });
+});
+
+describe("add-project browse shortcuts", () => {
+  const local = EnvironmentId.make("local");
+  const remote = EnvironmentId.make("remote");
+  const project = (
+    workspaceRoot: string,
+    updatedAt: string,
+    extra: Partial<{
+      environmentId: EnvironmentId;
+      archivedAt: string | null;
+      isScratch: boolean;
+    }> = {},
+  ) => ({
+    environmentId: extra.environmentId ?? local,
+    workspaceRoot,
+    updatedAt,
+    ...(extra.archivedAt === undefined ? {} : { archivedAt: extra.archivedAt }),
+    ...(extra.isScratch === undefined ? {} : { isScratch: extra.isScratch }),
+  });
+
+  it("dedupes parent folders across environments and orders them by recency", () => {
+    expect(
+      getRecentProjectDirectories({
+        environmentId: local,
+        homePath: "/home/tester",
+        projects: [
+          project("/work/beta/one", "2026-03-01T00:00:00.000Z"),
+          project("/work/alpha/two", "2026-02-01T00:00:00.000Z"),
+          project("/work/beta/three", "2026-01-01T00:00:00.000Z"),
+          project("/work/other", "2026-04-01T00:00:00.000Z", { environmentId: remote }),
+        ],
+      }),
+    ).toEqual(["/work/beta/", "/work/alpha/"]);
+  });
+
+  it("skips home, archived and scratch projects, drive roots, and caps the list", () => {
+    expect(
+      getRecentProjectDirectories({
+        environmentId: local,
+        homePath: "/home/tester/",
+        limit: 2,
+        projects: [
+          project("/home/tester/in-home", "2026-04-01T00:00:00.000Z"),
+          project("/work/archived", "2026-03-01T00:00:00.000Z", { archivedAt: "2026-03-02" }),
+          project("/work/scratch", "2026-03-01T00:00:00.000Z", { isScratch: true }),
+          project("/work/one/a", "2026-02-01T00:00:00.000Z"),
+          project("/work/two/b", "2026-01-01T00:00:00.000Z"),
+          project("/work/three/c", "2026-01-01T00:00:00.000Z"),
+        ],
+      }),
+    ).toEqual(["/work/one/", "/work/two/"]);
+    expect(
+      getRecentProjectDirectories({
+        environmentId: local,
+        homePath: null,
+        projects: [project("C:\\", "2026-04-01T00:00:00.000Z")],
+      }),
+    ).toEqual([]);
+  });
+
+  it("compares Windows folders case-insensitively and skips home there too", () => {
+    expect(
+      getRecentProjectDirectories({
+        environmentId: local,
+        homePath: "C:\\Users\\Tester",
+        projects: [
+          project("C:\\Users\\tester\\one", "2026-03-01T00:00:00.000Z"),
+          project("C:\\Dev\\First\\child", "2026-02-01T00:00:00.000Z"),
+          project("c:\\dev\\first\\other", "2026-01-01T00:00:00.000Z"),
+        ],
+      }),
+    ).toEqual(["C:\\Dev\\First\\"]);
+  });
+
+  it("recognizes the picker's starting query", () => {
+    expect(isAddProjectBrowseInitialQuery("~/", "~/")).toBe(true);
+    expect(isAddProjectBrowseInitialQuery("~", "~/")).toBe(true);
+    expect(isAddProjectBrowseInitialQuery("", "~/")).toBe(true);
+    expect(isAddProjectBrowseInitialQuery("D:\\dev\\", "D:\\dev\\")).toBe(true);
+    expect(isAddProjectBrowseInitialQuery("D:\\other\\", "D:\\dev\\")).toBe(false);
+  });
+
+  it("offers drives only on Windows at home or at a drive root", () => {
+    const roots = ["C:\\", "D:\\"];
+    const base = { clientPlatform: "Win32", serverPlatform: "Win32", roots };
+    expect(shouldShowBrowseDriveRoots({ ...base, query: "~/", parentPath: "~/" })).toBe(true);
+    expect(shouldShowBrowseDriveRoots({ ...base, query: "C:\\", parentPath: null })).toBe(true);
+    expect(shouldShowBrowseDriveRoots({ ...base, query: "C:\\Users\\", parentPath: "C:\\" })).toBe(
+      false,
+    );
+    expect(
+      shouldShowBrowseDriveRoots({
+        ...base,
+        clientPlatform: "MacIntel",
+        query: "~/",
+        parentPath: null,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBrowseDriveRoots({
+        ...base,
+        serverPlatform: "Linux",
+        query: "~/",
+        parentPath: null,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBrowseDriveRoots({ ...base, roots: undefined, query: "~/", parentPath: null }),
+    ).toBe(false);
+    expect(shouldShowBrowseDriveRoots({ ...base, roots: [], query: "~/", parentPath: null })).toBe(
+      false,
+    );
+  });
+
+  it("builds recent and drive groups above the directories group", async () => {
+    const browseToPath = vi.fn(async () => {});
+    const groups = buildBrowseShortcutGroups({
+      recentDirectories: ["C:\\Dev\\"],
+      driveRoots: ["C:\\", "D:\\"],
+      recentIcon: null,
+      driveIcon: null,
+      browseToPath,
+    });
+
+    expect(groups.map((group) => group.label)).toEqual(["Recent", "Drives"]);
+    expect(groups[0]?.items[0]?.title).toBe("Dev");
+    expect(groups[1]?.items.map((item) => item.title)).toEqual(["C:\\", "D:\\"]);
+    const recentItem = groups[0]?.items[0];
+    if (recentItem?.kind !== "action") throw new Error("expected a recent action row");
+    await recentItem.run();
+    expect(browseToPath).toHaveBeenCalledWith("C:\\Dev\\");
   });
 });

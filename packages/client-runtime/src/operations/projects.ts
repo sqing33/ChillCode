@@ -238,6 +238,15 @@ export function getAddProjectInitialQuery(baseDirectory: string | null | undefin
   return ensureBrowseDirectoryPath(isAnchored ? trimmed : `~/${trimmed}`);
 }
 
+/** The configured base directory wins; otherwise the picker opens where the last add started. */
+export function getAddProjectInitialQueryWithFallback(
+  baseDirectory: string | null | undefined,
+  lastDirectory: string | null | undefined,
+): string {
+  const configured = baseDirectory?.trim() ?? "";
+  return getAddProjectInitialQuery(configured.length > 0 ? configured : lastDirectory);
+}
+
 export function getCloneDirectoryName(repositoryOrRemoteUrl: string | null | undefined): string {
   const trimmed = (repositoryOrRemoteUrl ?? "").trim();
   // Local paths keep both delimiters. SCP paths keep a literal # in the repository name.

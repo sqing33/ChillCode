@@ -4,6 +4,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { FileFinder } from "@ff-labs/fff-node";
 import { it, afterEach, describe, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Duration from "effect/Duration";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -1191,6 +1193,52 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           { name: "real-dir", fullPath: path.join(cwd, "real-dir") },
         ]);
       }),
+    );
+
+    it.effect("lists only the drive roots that answer, in letter order", () =>
+      Effect.gen(function* () {
+        const probed: string[] = [];
+        const roots = yield* WorkspaceEntries.collectBrowseDriveRoots(
+          { includeRoots: true },
+          "win32",
+          async (root) => {
+            probed.push(root);
+            return root === "C:\\" || root === "D:\\";
+          },
+        );
+
+        expect(roots).toEqual(["C:\\", "D:\\"]);
+        expect(probed).toEqual(WorkspaceEntries.WINDOWS_DRIVE_ROOTS);
+      }),
+    );
+
+    it.effect("skips drive roots unless asked on a Windows host", () =>
+      Effect.gen(function* () {
+        const probe = vi.fn(async () => true);
+        expect(yield* WorkspaceEntries.collectBrowseDriveRoots({}, "win32", probe)).toBeUndefined();
+        expect(
+          yield* WorkspaceEntries.collectBrowseDriveRoots({ includeRoots: true }, "linux", probe),
+        ).toBeUndefined();
+        expect(
+          yield* WorkspaceEntries.collectBrowseDriveRoots({ includeRoots: false }, "win32", probe),
+        ).toBeUndefined();
+        expect(probe).not.toHaveBeenCalled();
+      }),
+    );
+
+    it.effect("stops waiting for a drive root that never answers", () =>
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(
+          WorkspaceEntries.probeWindowsDriveRoot(
+            "Z:\\",
+            () => new Promise<boolean>(() => undefined),
+            Duration.millis(50),
+          ),
+          { startImmediately: true },
+        );
+        yield* TestClock.adjust(Duration.millis(50));
+        expect(yield* Fiber.join(fiber)).toBeNull();
+      }).pipe(Effect.provide(TestClock.layer())),
     );
   });
 });

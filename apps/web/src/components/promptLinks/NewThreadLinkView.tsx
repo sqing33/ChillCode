@@ -2,7 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  getAddProjectInitialQuery,
+  getAddProjectInitialQueryWithFallback,
   getCloneDestinationPath,
   getCloneDirectoryPath,
 } from "@t3tools/client-runtime/operations/projects";
@@ -35,6 +35,7 @@ import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { newProjectId } from "~/lib/utils";
 import { useProjects, useThreadShells, waitForProject } from "~/state/entities";
+import { readAddProjectLastDirectory } from "~/state/addProjectLastDirectory";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
@@ -235,7 +236,10 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
         remoteUrl,
         destinationPath: getCloneDestinationPath(
           settings.ghqCloneLayout
-            ? getAddProjectInitialQuery(settings.addProjectBaseDirectory)
+            ? getAddProjectInitialQueryWithFallback(
+                settings.addProjectBaseDirectory,
+                readAddProjectLastDirectory(environmentId),
+              )
             : newProjectsRoot,
           getCloneDirectoryPath(remoteUrl, settings.ghqCloneLayout === true),
         ),

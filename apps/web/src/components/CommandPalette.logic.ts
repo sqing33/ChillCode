@@ -32,6 +32,13 @@ import {
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/filesystem";
+import {
+  ensureBrowseDirectoryPath,
+  getBrowseParentPath,
+  inferProjectTitleFromPath,
+  isWindowsPlatform,
+  normalizeProjectPathForComparison,
+} from "@t3tools/client-runtime/state/projects";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { type ReactNode } from "react";
 import { msg } from "gt-react";
@@ -781,6 +788,126 @@ export function buildBrowseGroups(
   }
 
   return [{ value: "directories", label: resolve(msg("Directories")), items }];
+}
+
+const RECENT_PROJECT_DIRECTORY_LIMIT = 8;
+
+/** Parent folders of an environment's projects, most recently updated first. */
+export function getRecentProjectDirectories(input: {
+  readonly projects: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly workspaceRoot: string;
+    readonly updatedAt: string;
+    readonly archivedAt?: string | null | undefined;
+    readonly isScratch?: boolean | undefined;
+  }>;
+  readonly environmentId: EnvironmentId | null;
+  readonly homePath: string | null;
+  readonly limit?: number;
+}): string[] {
+  if (input.environmentId === null) return [];
+  const homeKey =
+    input.homePath === null ? null : normalizeProjectPathForComparison(input.homePath);
+  const seen = new Set<string>();
+  const directories: string[] = [];
+  const candidates = input.projects
+    .filter(
+      (project) =>
+        project.environmentId === input.environmentId &&
+        project.archivedAt == null &&
+        project.isScratch !== true,
+    )
+    .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  for (const project of candidates) {
+    const parentPath = getBrowseParentPath(project.workspaceRoot);
+    if (parentPath === null) continue;
+    const directory = ensureBrowseDirectoryPath(parentPath);
+    const key = normalizeProjectPathForComparison(directory);
+    if (key.length === 0 || key === homeKey || seen.has(key)) continue;
+    seen.add(key);
+    directories.push(directory);
+    if (directories.length >= (input.limit ?? RECENT_PROJECT_DIRECTORY_LIMIT)) break;
+  }
+  return directories;
+}
+
+/** Whether the browser sits at the add-project picker's starting point, where the shortcuts belong. */
+export function isAddProjectBrowseInitialQuery(query: string, initialQuery: string): boolean {
+  if (query.trim().length === 0) return true;
+  return (
+    normalizeProjectPathForComparison(query) === normalizeProjectPathForComparison(initialQuery)
+  );
+}
+
+export function isAddProjectHomeBrowseQuery(query: string): boolean {
+  const trimmed = query.trim();
+  return trimmed.length === 0 || trimmed === "~" || trimmed === "~/" || trimmed === "~\\";
+}
+
+export function shouldShowBrowseDriveRoots(input: {
+  readonly clientPlatform: string;
+  readonly serverPlatform: string;
+  readonly query: string;
+  readonly parentPath: string | null;
+  readonly roots: ReadonlyArray<string> | undefined;
+}): boolean {
+  return (
+    input.roots !== undefined &&
+    input.roots.length > 0 &&
+    isWindowsPlatform(input.clientPlatform) &&
+    isWindowsPlatform(input.serverPlatform) &&
+    (isAddProjectHomeBrowseQuery(input.query) || input.parentPath === null)
+  );
+}
+
+/** Groups the picker offers above a directory listing: where projects came from, and other drives. */
+export function buildBrowseShortcutGroups(
+  input: {
+    readonly recentDirectories: ReadonlyArray<string>;
+    readonly driveRoots: ReadonlyArray<string>;
+    readonly recentIcon: ReactNode;
+    readonly driveIcon: ReactNode;
+    readonly browseToPath: (path: string) => void | Promise<void>;
+  },
+  resolve: MessageResolver = m,
+): CommandPaletteGroup[] {
+  const groups: CommandPaletteGroup[] = [];
+  if (input.recentDirectories.length > 0) {
+    groups.push({
+      value: "browse-recent",
+      label: resolve(msg("Recent", { $context: "recently used project folders" })),
+      items: input.recentDirectories.map((path) => ({
+        kind: "action",
+        value: `browse-recent:${path}`,
+        searchTerms: [path, inferProjectTitleFromPath(path)],
+        title: inferProjectTitleFromPath(path),
+        description: path,
+        icon: input.recentIcon,
+        keepOpen: true,
+        run: async () => {
+          await input.browseToPath(path);
+        },
+      })),
+    });
+  }
+  if (input.driveRoots.length > 0) {
+    groups.push({
+      value: "browse-drives",
+      label: resolve(msg("Drives")),
+      items: input.driveRoots.map((root) => ({
+        kind: "action",
+        value: `browse-drive:${root}`,
+        searchTerms: [root],
+        title: root,
+        icon: input.driveIcon,
+        keepOpen: true,
+        run: async () => {
+          await input.browseToPath(root);
+        },
+      })),
+    });
+  }
+  return groups;
 }
 
 export function filterPinnedBrowseEntries(input: {

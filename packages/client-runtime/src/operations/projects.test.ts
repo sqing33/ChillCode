@@ -10,6 +10,7 @@ import {
   getCloneDirectoryName,
   getCloneDirectoryPath,
   getAddProjectInitialQuery,
+  getAddProjectInitialQueryWithFallback,
   getDefaultCloneUrl,
   githubIncompleteOwnerRepositoryMessage,
   normalizePastedCloneUrl,
@@ -26,6 +27,13 @@ describe("add project shared logic", () => {
     expect(getAddProjectInitialQuery("~")).toBe("~/");
     expect(getAddProjectInitialQuery("./work")).toBe("./work/");
     expect(getAddProjectInitialQuery("C:\\dev")).toBe("C:\\dev\\");
+  });
+
+  it("remembers the last add directory only until a base directory is configured", () => {
+    expect(getAddProjectInitialQueryWithFallback(undefined, "D:\\dev\\")).toBe("D:\\dev\\");
+    expect(getAddProjectInitialQueryWithFallback("  ", "D:\\dev\\")).toBe("D:\\dev\\");
+    expect(getAddProjectInitialQueryWithFallback("/srv/code", "D:\\dev\\")).toBe("/srv/code/");
+    expect(getAddProjectInitialQueryWithFallback(undefined, null)).toBe("~/");
   });
 
   it("offers only GitHub until other hosts are turned on", () => {

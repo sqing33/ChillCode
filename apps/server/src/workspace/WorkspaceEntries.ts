@@ -161,6 +161,52 @@ const SYMLINK_TARGET_STAT_TIMEOUT = Duration.seconds(1);
 // so cap target stats in flight to leave most of the pool to other fs work.
 const MAX_PENDING_SYMLINK_TARGET_STATS = 2;
 
+/** Drive roots a Windows picker can offer, in letter order. @public */
+export const WINDOWS_DRIVE_ROOTS = Array.from(
+  { length: 26 },
+  (_, index) => `${String.fromCharCode(65 + index)}:\\`,
+);
+
+// A mapped drive on a dead share can block a stat until the OS gives up, so the reader stops
+// waiting early; probing two at once cannot take the whole libuv worker pool like A:-Z: would.
+const DRIVE_ROOT_PROBE_TIMEOUT = Duration.millis(250);
+const MAX_PENDING_DRIVE_ROOT_PROBES = 2;
+
+/** @public */
+export const probeWindowsDriveRoot = (
+  root: string,
+  probe: (root: string) => Promise<boolean>,
+  timeout: Duration.Duration = DRIVE_ROOT_PROBE_TIMEOUT,
+): Effect.Effect<string | null> =>
+  Effect.tryPromise({
+    try: () => probe(root),
+    catch: () => null,
+  }).pipe(
+    Effect.timeoutOption(timeout),
+    Effect.map(Option.getOrNull),
+    Effect.catchCause(() => Effect.succeed(null)),
+    Effect.map((isDirectory) => (isDirectory === true ? root : null)),
+  );
+
+const listWindowsDriveRoots = (
+  probe: (root: string) => Promise<boolean>,
+  timeout: Duration.Duration = DRIVE_ROOT_PROBE_TIMEOUT,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.forEach(WINDOWS_DRIVE_ROOTS, (root) => probeWindowsDriveRoot(root, probe, timeout), {
+    concurrency: MAX_PENDING_DRIVE_ROOT_PROBES,
+  }).pipe(Effect.map((roots) => roots.filter((root): root is string => root !== null)));
+
+/** The roots to attach to a listing, or `undefined` when this host or request has none. @public */
+export const collectBrowseDriveRoots = (
+  input: Pick<FilesystemBrowseInput, "includeRoots">,
+  platform: NodeJS.Platform,
+  probe: (root: string) => Promise<boolean>,
+  timeout: Duration.Duration = DRIVE_ROOT_PROBE_TIMEOUT,
+): Effect.Effect<ReadonlyArray<string> | undefined> =>
+  input.includeRoots === true && platform === "win32"
+    ? listWindowsDriveRoots(probe, timeout)
+    : Effect.undefined;
+
 /** @public */
 export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -252,6 +298,11 @@ export const make = Effect.gen(function* () {
       const parentPath = endsWithSeparator ? resolvedInputPath : path.dirname(resolvedInputPath);
       const prefix = endsWithSeparator ? "" : path.basename(resolvedInputPath);
 
+      const platform = yield* HostProcess.Platform;
+      const roots = yield* collectBrowseDriveRoots(input, platform, (root) =>
+        NodeFSP.stat(root).then((stats) => stats.isDirectory()),
+      );
+
       const dirents = yield* Effect.tryPromise({
         try: () => NodeFSP.readdir(parentPath, { withFileTypes: true }),
         catch: (cause) =>
@@ -307,6 +358,7 @@ export const make = Effect.gen(function* () {
       return {
         parentPath,
         entries: entries.toSorted((left, right) => left.name.localeCompare(right.name)),
+        ...(roots === undefined ? {} : { roots: [...roots] }),
       };
     },
   );
